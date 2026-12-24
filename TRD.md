@@ -73,7 +73,7 @@ See CONTEXT.md and docs/architecture.md for detailed boundaries.
   linked gaming accounts. The app and jobs Workers call the private MyTuums-Gaming service over an
   optional Service Binding (`GAMING_API`), outside any transaction and with a timeout per method. No other
   route calls it, and in an outage profiles list the accounts without their data and the Steam library answers 503.
-- `/api/auth/*`: Better Auth HTTP endpoints except `/api/auth/admin/*` (404).
+- `/api/auth/*`: Better Auth HTTP endpoints except `/api/auth/admin/*` and `/api/auth/verify-password` (404).
   A bearer token is accepted only on `get-session` and `sign-out` here, on `/api/v1/*` (except `POST /native/authorizations`)
   and on `/media/*`; everywhere else it is refused with 403.
 - `/media/*`: authorized media delivery. Game covers and link-card images are public and need no session.
@@ -81,7 +81,7 @@ See CONTEXT.md and docs/architecture.md for detailed boundaries.
 - `/events/messages`: authenticated SSE invalidations.
 - `/monitoring`: the web app's own error reports. `POST` only, same-origin JSON, no
   session, 4 KiB.
-- `/live` and `/health`: operational health endpoints.
+- `/live` and `/health`: operational health endpoints. `/health` also names the deployed release.
 
 See `packages/api/openapi.json` for the REST contract and
 `docs/architecture-target.md` for what remains (native apps).
@@ -108,7 +108,8 @@ unresolved report, an open appeal or a ban or suspension still in force. The sam
 Workflow then erases for good what people deleted 30 days earlier (post and
 message text, edit history, files; the rows stay as tombstones), deletes groups
 nobody has been in for 30 days, and logins expired for 12 months, never content
-an open report or appeal shows.
+an open report or appeal shows. It also deletes link cards last fetched 90 days
+earlier, except those a moderator purged.
 
 `user_gaming_account`, `gaming_link_attempt` and `gaming_sync_intent` (migrations
 `0016`, `0017`) hold linked gaming accounts: Core keeps the consent and who may see
@@ -152,7 +153,7 @@ off for privacy.
 PlanetScale Postgres through TLS-protected PgBouncer.
 Separate local, preview and production resources.
 
-Apply committed migrations before replacing Workers.
+Apply committed migrations before replacing Workers, from the branch's latest commit.
 Never share destructive maintenance targets across environments.
 
 ## Non-functional requirements
@@ -180,6 +181,26 @@ Playwright HTTP and browser journeys against isolated resources.
 Follow TESTING_STRATEGY.md. Verify UI changes in a browser.
 
 ## Decisions log
+
+2026-12-24 — A deploy takes only its branch's latest commit on GitHub, from a checkout that does not change meanwhile, and ends when `/health` names that release (needs approval) — re-running an old CI run replaced the newer release that was live, and a healthy answer from the old version passed for the new one. `--allow-rollback` deploys an older commit on purpose; CI never passes it — rejected: accepting any healthy version.
+
+2026-12-24 — A migration gives up and rolls back after waiting 10 seconds for a busy table (needs approval) — a schema change that waits behind a long query makes every later query on that table wait too — rejected: waiting without a limit, as before.
+
+2026-12-24 — An account can have 30 link-preview pages fetched a minute, charged only when no fresh card is stored (needs approval) — each is an outbound request to an address the author chose, and the only limit was the 300 a minute for reading cards. Past it, a link shows its old card or none — rejected: lowering the 300, which would also limit reading the cards that are stored.
+
+2026-12-24 — Building a ranked feed has its own limit of 30 a minute per account (needs approval) — a build scores up to 500 posts and stores a snapshot, yet it shared the 300 a minute of ordinary reads — rejected: a lower limit for all reads, which would interrupt scrolling.
+
+2026-12-24 — Better Auth's `/verify-password` is off and answers 404 (needs approval) — nothing calls it, and its only limit was the default 100 requests in 10 seconds, so a stolen session could guess the password with it — rejected: a stricter limit on a route nothing uses.
+
+2026-12-24 — Consent is accepted only for the current version of the legal documents, and the server dates it (needs approval) — a client could store any version and any date, so the record proved nothing — rejected: checking that the client's date is plausible.
+
+2026-12-24 — The minute purge draws its ten accounts at random from all that are due (needs approval) — it took the ten due longest, so ten accounts whose deletion kept failing would have blocked every other one — rejected: a retry column on `user`, which needs a migration.
+
+2026-12-24 — A link card and its image are deleted 90 days after the card's last fetch, whatever `CONTENT_ERASURE` says (needs approval) — nothing ever removed one, and it is a cache: the next signed-in view of the link fetches it again. A card a moderator purged stays, because its row is what keeps the link from showing one again — rejected: a delete trigger that queues the image, which needs a migration for one caller.
+
+2026-12-24 — When IGDB gives a game the slug another game held, that game gets it here too and the old holder moves to `<slug>-<igdb id>` (needs approval) — the unique index refused the whole catalog, on that day's sync and every one after it. A link to `/games/<slug>` then opens the game IGDB means — rejected: giving the suffix to the new holder, which leaves the address on a game IGDB no longer calls that.
+
+2026-12-24 — Animated PNG and WebP are refused in posts, messages, link cards and a profile's displayed images; GIF stays the animated format (needs approval) — their header gives the size of one frame and nothing limits how many follow, so a small file could decode to gigabytes for everyone who scrolled past it — rejected: counting their frames as for GIF, two more parsers to maintain.
 
 2026-12-24 — A game feed looks up the posts that may carry its tag first (needs approval) — a rare tag read and tested every post: with 120,000 posts, a tag on 40 of them took 500 ms ranked and 167 ms chronological, now 19 and 6. Migration 0018 adds the immutable SQL function `mytuums_hashtags` and a partial GIN index on it (208 kB; 14 µs more per new post without a tag, 31 µs with tags). Up to 500 posts are looked up; a more common tag keeps the previous plan, and `containsHashtag` still decides what matches — rejected: a hashtag column or table (one more thing to keep in step).
 

@@ -124,7 +124,7 @@ auth, media and the message stream do not pass through it.
 | Order | Match                                    | Gate                                                                                                                                                                                                                                                                                 |
 | ----- | ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | 0     | any other host                           | 404 (the app Worker serves only its own origin)                                                                                                                                                                                                                                      |
-| 1     | `GET/HEAD /live`, `/health`              | after Access; `/live` is process liveness only, `/health` also pings Postgres                                                                                                                                                                                                        |
+| 1     | `GET/HEAD /live`, `/health`              | after Access; `/live` is process liveness only, `/health` also pings Postgres and names the deployed release                                                                                                                                                                         |
 | 2     | normalized `/api/auth/admin/*`           | always 404                                                                                                                                                                                                                                                                           |
 | 2b    | any request with `Authorization: Bearer` | a native app's token is accepted only on `/api/v1` (not `POST /api/v1/native/authorizations`), `/media` and two `/api/auth` endpoints (`get-session`, `sign-out`), otherwise 403; with a session cookie too, 400 ([native sign-in](native-auth.md))                                  |
 | 2c    | `/monitoring`                            | `POST` only, same-origin JSON, no session, also during maintenance; 60 a minute per client address, 4 KiB, allowlisted fields; answers 204 and logs one `client_error_reported`                                                                                                      |
@@ -260,8 +260,10 @@ those exact prefixes.
 `packages/auth/src/env.ts`, `apps/web/src/lib/auth-client.ts`
 
 One better-auth instance serves the whole app, mounted at `/api/auth` by
-`apps/server/worker/application.ts`. Plugins: username, twoFactor, passkey, oneTap,
-lastLoginMethod, admin, i18n. `trustedOrigins` is `[webOrigin]` only.
+`apps/server/worker/application.ts`. Plugins: bearer, username, admin, twoFactor,
+passkey, oneTap, lastLoginMethod, i18n, and one of our own,
+`account-deletion-cancel`, which must stay after twoFactor.
+`trustedOrigins` is `[webOrigin]` only.
 
 Session resolution goes through `auth.api.getSession` on every request — there
 is deliberately no session cookie cache, because a revoked session must stop
@@ -396,7 +398,9 @@ refuses to start without all three credential pairs. See [operations.md](operati
 - **Upload.** `PUT /api/v1/me/images/{kind}` accepts bytes, sniffs the actual type rather
   than trusting the declared one (`sniffImageType`), parses dimensions from the
   header (`packages/api/src/dimensions.ts`), and enforces per-slot byte and
-  megapixel bounds. The display variant and the untouched original share one
+  megapixel bounds. GIF is the only animated format: an animated PNG or WebP is
+  refused in posts, messages, link previews and profile display images, because
+  neither format limits its frames. The display variant and the untouched original share one
   uuid, distinguished by an `.orig` infix. The row is written **before** the
   old object is deleted.
 - **Retrieval.** The stored value is a relative `/media/<key>` path. The
@@ -477,14 +481,17 @@ need the Access-protected deployed checks.
 `packages/api/src/moderation-actions.ts`, `packages/api/src/moderation-post.ts`,
 `packages/api/src/moderation-user.ts`, `packages/db/src/schema/app.ts`
 
-1. **Report.** `moderation.report` writes a row keyed
+1. **Report.** `POST /api/v1/reports` writes a row keyed
    `(reporterId, targetType, targetId)`. A repeat report refreshes the
    timestamp and keeps the first reason, so a resolved case reopens.
-2. **Queue.** `moderation.queue` merges unresolved report groups with open
+2. **Queue.** `listModerationQueue` merges unresolved report groups with open
    appeals in JS behind a single keyset cursor. It is the one paginated list
    that does not go through `keysetPage`, because the merge does not fit the
    single-query skeleton; each side carries a correlated not-exists exclusion
-   so a dual report-and-appeal case is never emitted twice. Each case then
+   so a dual report-and-appeal case is never emitted twice. Both sides leave out
+   the viewer's own cases (reports about them, their posts or their messages, and
+   appeals they opened) before their limits; such a case can't be opened either.
+   Each case then
    carries a `preview` of its target — the reported post's author and a
    bounded excerpt, or the reported account and its effective ban state —
    loaded for the page after the merge and the slice, so a row says which
@@ -507,9 +514,9 @@ need the Access-protected deployed checks.
    Any failed statement rolls back all preceding effects; no email is sent
    before commit. The committed notice is delivered through the jobs Worker's
    durable email recovery path.
-5. **Appeal intake.** `moderation.appealOpen` and `POST /api/v1/appeals` delegate to
+5. **Appeal intake.** `POST /api/v1/appeals` delegates to
    `packages/api/src/appeal-intake.ts`. The HMAC email link works signed out;
-   the removed-post stub requires the author's session. Each adapter proves
+   the removed-post stub requires the author's session. Each way in proves
    its capability and spends its own budget before normalizing to an action,
    appellant and nonce. One Postgres transaction conditionally inserts and reads the
    refusal if no row was created. The insert checks appealability, ownership,
@@ -517,7 +524,7 @@ need the Access-protected deployed checks.
    an action match; a final review prevents fresh-link retries too. Shared
    current/latest SQL lives in `moderation-state.ts`; suspension expiry
    is evaluated against the database clock. Unique indexes remain the backstop.
-6. **Appeal review.** `moderation.appealReview` delegates to `appeal-review.ts`.
+6. **Appeal review.** `POST /api/v1/appeals/{appealId}/reviews` delegates to `appeal-review.ts`.
    A preliminary read chooses the inverse statements; the batch rechecks open
    status, original actor, current/latest action state and target rank. It
    composes the inverse with the review stamp, `appeal_resolved` audit and
@@ -538,27 +545,30 @@ need the Access-protected deployed checks.
 **Source of truth:** `packages/api/src/game-catalog.ts`,
 `packages/api/src/games-sync.ts`, `packages/api/src/game-media.ts`
 
-The sync acquires a 30-minute database lease before reading the current catalog or
-fetching Twitch/IGDB. It stages a complete validated catalog in invisible version
-rows. Publication checks the lease, expected row count, permanent hashtag keys,
-retained game IDs and any new cover's upload intent. A single Postgres transaction stamps
-the version, updates the indexed live game table, switches the active-version
-pointer and consumes published upload intents. A failure rolls back that whole
-transition; concurrent requests see a complete catalog. Favorites reference the
-permanent game IDs, and publication preserves counts and creation timestamps.
+The sync takes a 30-minute lease, one `game_catalog_lease` row fenced by a UUID
+per run, before it reads the current catalog or calls Twitch and IGDB. It builds
+and validates the whole catalog in memory, then uploads the covers that changed.
+One Postgres transaction publishes it: it locks the lease, checks that the run
+still holds it, that every known game is there, that no permanent hashtag key
+changed and that each new cover has a live upload intent, then upserts the rows
+in batches of 100 and skips the unchanged ones. A failed run leaves the previous
+catalog as it was, and readers never see half of one. Favorites reference the
+permanent game IDs, and the upsert leaves counts and creation timestamps alone.
 
-A replacement publisher fences an expired run. Replaying an already active
-version succeeds without republishing it. Cleanup removes up to 250 obsolete
-staged rows and ten empty versions per pass, protecting active and running
-versions. The jobs Worker's minute maintenance schedules those recovery passes.
+IGDB sometimes gives a slug to another game. The game it names now gets the slug,
+and the row still holding it from an earlier run moves to `<slug>-<igdb id>`.
 
-New cover paths contain a catalog version token. Unchanged covers are retained;
+The lease row remembers the last 50 published runs, so a retry of a run that
+committed writes nothing, and a scheduled replay never replaces an identical or
+newer catalog. The jobs Worker's minute maintenance clears an expired lease.
+
+New cover paths contain the run's UUID. Unchanged covers are retained;
 a later return to an older IGDB image gets a new path. Upload intents protect
 storage writes before publication, and triggers record replaced cover paths in
 the publication transaction. Failed storage deletions remain retryable. The
 shared image reconciler reads game covers and pending intents alongside other
 image references, after listing the bucket. The jobs Worker runs the daily
-game-sync Workflow and bounded catalog cleanup against the matching Postgres/R2 pair.
+game-sync Workflow against the matching Postgres/R2 pair.
 
 ## Text search
 
@@ -581,7 +591,7 @@ normalized shadow column or asynchronous search index needs synchronization.
 ## Ranked feeds
 
 **Source of truth:** `packages/api/src/feed-rank.ts`,
-`packages/api/src/posts.ts` (`post.list`'s ranked branch), `packages/api/src/cursor.ts`
+`packages/api/src/posts.ts` (`listPosts`' ranked branch), `packages/api/src/cursor.ts`
 (`createRankCursorCodec`), `packages/db/src/schema/app.ts` (`feedRankSnapshot`)
 
 The home **For you** (`global`), **Following**, and **Discover** feeds are
@@ -624,11 +634,13 @@ for paging.
    walk (root plus immediate parent per thread); the thread's author earns no
    endorsement from it. The repeated-author penalty (`1 / (1 + n * 0.12)`)
    applies after the pure score orders the pool: mild, deterministic, never a
-   hard cap — the pure score never knows about it.
+   hard cap — the pure score never knows about it. Equal scores stay newest first,
+   which decides the order of the current hour's posts.
 3. **Serving (frozen snapshot).** The first ranked page builds and persists a
    `feedRankSnapshot` row — ordered IDs with repost attribution and the event
    instant, never content — bound to viewer, scope and filters with a 30-minute
-   expiry. Pages resume it by an offset cursor carrying the snapshot id; an
+   expiry. A build has its own budget (`feedSnapshot`, 30 a minute per account).
+   Pages resume it by an offset cursor carrying the snapshot id; an
    unknown, foreign, differently-scoped, differently-filtered or expired id is
    an explicit `BAD_REQUEST` asking for a Refresh, and a cursor naming a
    different snapshot than the query param is refused the same way. Every page
@@ -640,13 +652,13 @@ for paging.
    Discover first pages also carry the first three
    snapshot-derived follow suggestions, filtered live with no refill until
    Refresh (cursor pages carry an empty list) — Following carries none, its candidates being accounts already
-   followed. Chronological branches of `post.list` (profiles, bookmarks,
+   followed. Chronological branches of `listPosts` (profiles, bookmarks,
    search, replies, continuations) carry `ranking: null` and are untouched;
    `discover` has no chronological mode and a non-ranked `discover` call is
    refused. After the frozen selection is exhausted, `rankContinuation`
    continues through the remaining eligible authored/repost events newest
    first, without an age or total-post limit. It excludes the snapshot's IDs
-   and events newer than its database creation time, and shows each original
+   and events newer than the snapshot, and shows each original
    once, at its latest visible event, in `(event_at, post_id)` keyset order.
    The cursor retains the snapshot binding and adds this continuation key;
    existing offset-only cursors still work. The shared hydrator enforces the
@@ -680,7 +692,7 @@ for paging.
    `FEED_RANK_MAX_SNAPSHOTS_PER_VIEWER` (10). Insert, global sweep, viewer
    expiry cleanup and one-row overflow trim commit in one Postgres transaction, preserving
    the cap across concurrent builds. The new ID is protected from the trim;
-   expiry uses the database clock. Resume paths only read and validate the snapshot. There
+   expiry uses the Worker's clock. Resume paths only read and validate the snapshot. There
    is no impressions table, no Redis, no background job.
 
 ## Schemas and migrations
@@ -691,13 +703,12 @@ for paging.
 The schema is split in two and joined by a barrel:
 
 - `packages/db/src/schema/app.ts` — hand-written: every application table (posts
-  and reactions, follows, moderation and appeals, messages, games and catalog
-  versions, media and cleanup intents, job intents, notifications, push and more —
+  and reactions, follows, moderation and appeals, messages, games and the catalog
+  lease, media and cleanup intents, job intents, notifications, push and more —
   read the file for the list).
 - `packages/db/src/schema/auth.ts` — generated by the better-auth CLI:
-  `user`, `session`, `account`, `verification`, `two_factor`, `passkey`,
-  `rate_limit`. App tables must never move into this file; regenerating would
-  wipe them.
+  `user`, `session`, `account`, `verification`, `two_factor`, `passkey`. App
+  tables must never move into this file; regenerating would wipe them.
 
 Lifecycle: edit the schema → `pnpm db:generate` writes SQL and a snapshot into
 `packages/db/drizzle-pg` → commit both → apply them with `pnpm db:migrate`,
@@ -712,7 +723,7 @@ command validates the selected environment's recorded host and branch id
 the committed SQL through Drizzle's migration ledger. Its nonzero exit must
 prevent deployment. Hosted releases apply these migrations through the
 CI-gated deployment command. `db:test:setup` instead starts the local Docker
-Postgres and drops stale `*_test` databases.
+Postgres and drops this checkout's leftover test databases.
 
 Handle canonicalisation is also enforced by the triggers in
 `packages/db/drizzle-pg/0001_triggers.sql`: `username` is lowercased and

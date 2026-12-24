@@ -119,8 +119,9 @@ delays them instead of dropping them; an outage longer than that still drops the
 email, and an address that is refused for good fails at once.
 
 **Purge.** The maintenance Workflow's `purge-deleted-accounts` duty hard-deletes
-accounts whose `deletion_scheduled_for` has passed, ten per minute, oldest
-first. Each deletion re-checks the deadline, so a sign-in racing it wins, and a
+accounts whose `deletion_scheduled_for` has passed, ten per minute, drawn at
+random from the due ones so that accounts whose deletion keeps failing cannot
+hold back the rest. Each deletion re-checks the deadline, so a sign-in racing it wins, and a
 replay finds nothing to do. Deleting the `user` row is the whole job: foreign
 keys and database triggers do the rest exactly as for any account deletion, and
 the media and Stream cleanup duties then remove the objects. A **ban placed
@@ -253,13 +254,17 @@ and the reported one stay as long as the report does, and the group with them.
   URL, so every post carrying it shares one card; a URL with no Open Graph
   payload is cached as "no card" the same way (a week). When MyTuums's own link
   service is busy or unavailable nothing is learned about the link: a saved card
-  is kept as it is and the URL is tried again after about a minute. The post's stored text is never
+  is kept as it is and the URL is tried again after about a minute. One account
+  can have 30 pages a minute fetched; past that a link shows its saved card or
+  none. The post's stored text is never
   modified. A fetched lead image is stored in the media bucket and served
   from `/media/` like any other object, never hot-linked from the target.
   Every failure mode — a dead or refused target, a timeout, a missing payload
   — leaves the post with the plain link it always had. A moderator can purge
-  a URL's card (`moderation.purgeLinkCard`), which removes the preview from
-  every post carrying the URL and stops the URL from ever unfurling again.
+  a URL's card (`POST /api/v1/moderation/link-card-purges`), which removes the
+  preview from every post carrying the URL and stops the URL from ever unfurling
+  again. Any other card, with its image, is deleted 90 days after its last fetch;
+  the next signed-in view of the link fetches it again.
 - A reply is a post with a parent. Threads show the focused post, up to 20
   ancestors of context, and keyset-paginated direct replies. Beneath each
   direct reply, the thread groups the deterministic descendant branch first
@@ -592,8 +597,8 @@ safe-area inset.
   The last selects only quotes authored by the profile owner and their own
   repost events, newest event first, with the same visibility rules and
   pagination as the other profile views. It is shareable as `?filter=shares`
-  and reads `post.list({ authorId, kind: "shares" })`; this API mode requires
-  a profile and includes reposts without a separate `includeReposts` flag.
+  and reads `GET /api/v1/users/{userId}/posts?kind=shares`; this mode
+  includes reposts without a separate `includeReposts` flag.
 - A profile carries a display name, lowercase handle, bio (160 characters),
   avatar, banner, join date, follower/following counts, and earned badges. Bios
   use the same safe linkification as posts and replies.
@@ -636,7 +641,7 @@ one dependency-free module shared by server and browser
   and the count recedes.
 - **Post-like tiers** (`noticed` >10k, `trendy` >100k, `big` >1M, `exploding`
   > 10M, `giant` >100M likes on one post), measured by the author's most-liked
-  > post: stamped inside `post.like`'s transaction the first time a post passes
+  > post: stamped inside the like's own transaction the first time a post passes
   > a threshold, raised by whichever post first passes the next one, and kept
   > even if likes recede.
 - **Join badges**: `super_early_access` for the first 50 accounts,
@@ -646,10 +651,10 @@ one dependency-free module shared by server and browser
   exists, and the count is capped so the check costs the same forever after),
   with the join badges of earlier accounts already stamped in the data.
 - **Founder** (`founder`): granted out of band to the three founder accounts
-  by the committed one-off script (`pnpm db:grant:founder <username>` locally,
-  `--remote --environment=preview|production` for a hosted database); no API, no
-  UI, and the mechanism refuses a re-grant and refuses once three accounts
-  hold it.
+  by the committed one-off script (`pnpm db:grant:founder <username>
+--environment=development`, or `preview|production` for a hosted database); no
+  API, no UI, and the mechanism refuses a re-grant and refuses once three
+  accounts hold it.
 
 Not implemented: badges on post cards, staff-granted badges, and any
 notification when a badge is earned.
@@ -701,7 +706,9 @@ whether the library shows. The stats-site choice has no control yet and stays of
   game cards show the name and available release year without the IGDB count.
 - Every game the catalog has ever tracked stays listed — a game that drops
   out of the popularity scan keeps its row and its last-known rank, so a
-  page that once resolved always resolves.
+  page that once resolved always resolves. When IGDB gives a slug to another
+  game, that page shows the game IGDB names now, and the previous one moves to
+  `/games/<slug>-<igdb id>`.
 - Games surface in search alongside people and posts: the header typeahead
   offers up to three games (name or hashtag-key match, popularity order),
   and `/search` carries a Games section.
@@ -767,11 +774,13 @@ isolated persistent bucket; preview and production each bind their own bucket.
 - Accepted types are WebP, PNG, JPEG and GIF (animated GIFs are re-encoded
   frame by frame in the browser), decided by sniffing the bytes — never by the
   declared content type — with per-slot size limits and a 50-megapixel ceiling.
+  GIF is the only animated format: animated PNG and WebP files are refused,
+  because nothing limits how many frames they unpack to.
 - Avatars and banners are stored as a pair: the browser uploads a
   display-sized WebP variant plus the untouched original, sharing one
   identifier. The original keeps whatever metadata it arrived with, so a
-  picture can be refitted or re-cropped later without lost pixels; only
-  signed-in viewers authorized for the profile can read it either way.
+  picture can be refitted or re-cropped later without lost pixels; only its
+  owner can read it.
 - The banner crop editor centers a fixed outline around the actual 3:1 region
   that will be stored, with the wider source context visible around it.
   Dragging moves the image beneath that frame and scrolling zooms it; zoom-out
@@ -793,7 +802,8 @@ isolated persistent bucket; preview and production each bind their own bucket.
 - A link preview's lead image lives under `link-cards/<uuid>.<ext>` and is
   public to every viewer: it is web content this app mirrored into
   its own bucket, owned by no user, and validated from its bytes before
-  storage exactly like an upload.
+  storage exactly like an upload. It goes when its card does, 90 days after
+  the last fetch.
 
 ## Locale and theme
 
@@ -844,8 +854,9 @@ A role can only be granted or revoked by someone strictly above it.
   changed, keeps the first text reported beside the latest, shown as `[1]` and
   `[2]` in the case. Versions in between are in the edit history only.
 - **Queue.** Moderators see unresolved reports grouped by target, merged with
-  every independently open appeal, newest first. Resolving a case marks it
-  actioned or dismissed.
+  every independently open appeal, newest first. Their own cases are left out:
+  reports about them, their posts or their messages, and appeals they opened.
+  Resolving a case marks it actioned or dismissed.
 - **Moderator powers.** Remove and restore posts; suspend users for a fixed
   term between one hour and one year. A moderator may extend a live suspension
   but cannot lift or shorten it directly; an expired suspension does not count.
@@ -1006,7 +1017,8 @@ id and building fresh. _Avoid:_ ranking cache, feed cache.
 current Twitch popularity snapshot, hydrated from IGDB, and never shrunk: a
 game that leaves the popularity scan keeps its row
 and its last-known rank. Each game has a page (`/games/{slug}`) carrying
-strictly game data — no post feed. _Avoid:_ games list, IGDB database.
+strictly game data — no post feed. A slug can move to another game when IGDB
+moves it. _Avoid:_ games list, IGDB database.
 
 **Hashtag key** — a game's resolution key: its name lowercased with every
 non-alphanumeric character stripped (`Baldur's Gate 3` → `baldursgate3`).

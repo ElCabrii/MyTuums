@@ -37,22 +37,22 @@ URLs remain disabled.
 `apps/server/src/worker-request-handler.ts` and
 `packages/api/src/constants.ts`):
 
-| Surface                                    | Notes                                                                                                                                   |
-| ------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET /live`                                | native process liveness; no DB or session; environment admission still applies                                                          |
-| `GET /health`                              | exact match, DB-backed, returns `{"status":"ok"}`                                                                                       |
-| `/api/auth/*`                              | better-auth's own endpoints, minus `/api/auth/admin/*`                                                                                  |
-| Paths in `SIGNED_OUT_PATHS`                | the auth and legal pages, plus `/verify-email` and `/appeal`                                                                            |
-| `/post/<id>` permalinks                    | the app's public read surface (0.4.0) — see below                                                                                       |
-| `/games` and `/games/<slug>`               | public game directory pages                                                                                                             |
-| `GET /api/v1/games*`                       | public game catalog reads (REST, plan 004)                                                                                              |
-| `/media/*`                                 | session-optional; every key is still authorized per viewer                                                                              |
-| The branding page                          | `about.mytuums.com` — a separate Worker with built SPA assets                                                                           |
-| Static assets                              | anything with a file extension — the SPA cannot boot otherwise                                                                          |
-| `POST /api/v1/native/sessions`             | a native app redeeming its one-time code; PKCE-bound, single-use, rate-limited by client address — see [native sign-in](native-auth.md) |
-| `POST /monitoring`                         | the browser's error beacon — see [below](#the-browser-error-beacon-post-monitoring)                                                     |
-| `POST /api/v1/appeals`                     | the appeal intake: capability-gated, not session-gated — see below                                                                      |
-| post thread, list (reply modes), link card | session-optional reads; the list admits an anonymous caller only on its `parentId`/`continuationRootId` modes — the permalink's halves  |
+| Surface                                    | Notes                                                                                                                                          |
+| ------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /live`                                | native process liveness; no DB or session; environment admission still applies                                                                 |
+| `GET /health`                              | exact match, DB-backed, returns `{"status":"ok"}`; a deployed Worker adds `release`, the version and short commit the web bundle already shows |
+| `/api/auth/*`                              | better-auth's own endpoints, minus `/api/auth/admin/*`                                                                                         |
+| Paths in `SIGNED_OUT_PATHS`                | the auth and legal pages, plus `/verify-email` and `/appeal`                                                                                   |
+| `/post/<id>` permalinks                    | the app's public read surface (0.4.0) — see below                                                                                              |
+| `/games` and `/games/<slug>`               | public game directory pages                                                                                                                    |
+| `GET /api/v1/games*`                       | public game catalog reads (REST, plan 004)                                                                                                     |
+| `/media/*`                                 | session-optional; every key is still authorized per viewer                                                                                     |
+| The branding page                          | `about.mytuums.com` — a separate Worker with built SPA assets                                                                                  |
+| Static assets                              | anything with a file extension — the SPA cannot boot otherwise                                                                                 |
+| `POST /api/v1/native/sessions`             | a native app redeeming its one-time code; PKCE-bound, single-use, rate-limited by client address — see [native sign-in](native-auth.md)        |
+| `POST /monitoring`                         | the browser's error beacon — see [below](#the-browser-error-beacon-post-monitoring)                                                            |
+| `POST /api/v1/appeals`                     | the appeal intake: capability-gated, not session-gated — see below                                                                             |
+| post thread, list (reply modes), link card | session-optional reads; the list admits an anonymous caller only on its `parentId`/`continuationRootId` modes — the permalink's halves         |
 
 **`/api/auth/admin/*` returns 404 before the auth handler sees it.** The
 better-auth admin plugin gates on its own `adminRoles` option, which cannot
@@ -91,7 +91,9 @@ along — now does real work keeping the subdomain HTTPS-only, which is intended
 
 ### The signed-out appeal mutation: `POST /api/v1/appeals`
 
-This is the only session-optional mutation. A banned or suspended user cannot
+This and `POST /api/v1/native/sessions`, which redeems a native app's one-time
+code ([native sign-in](native-auth.md)), are the only API mutations that need no
+session. A banned or suspended user cannot
 sign in, so the appeal link in their notification email must work signed out.
 `POST /api/v1/appeals` (`packages/api/src/rest/moderation/`) has no session
 middleware, but refuses NUL and calls `openAppeal` with the
@@ -115,14 +117,14 @@ oversized body (411/413). It is not unguarded — it is
   comparison performed before any database work, and only a holder of a valid
   link can get past it to consume budget.
 
-The procedure itself only validates the input shape. Everything the paragraph
+The route itself only validates the input shape. Everything the paragraph
 above describes is enforced in `packages/api/src/appeal-intake.ts`, which owns
 intake as one module: the two capability sources (the email link, and a
 signed-in author's own removed post — never a session on the token path, and
 never the post path for an anonymous caller), the budget each spends, the
 appealable/current/latest gates, the replay policy and the insert whose unique
 constraints settle a race the pre-read cannot. That ordering — verify, then
-charge, then read — is the module's invariant, not the procedure's.
+charge, then read — is the module's invariant, not the route's.
 
 ### The browser error beacon: `POST /monitoring`
 
@@ -292,6 +294,13 @@ maintenance. Everything in it is untrusted: anyone can forge a report, and a for
   `POST /api/v1/appeals` — a banned
   account must be able to appeal without first being asked to accept
   anything.
+- **A client cannot choose which documents it accepted, or when.** Consent sent
+  with a sign-up or `update-user` is accepted only for the current legal version
+  (400 otherwise), and the recorded time is always the server's
+  (`stampLegalConsent`).
+- **`/verify-password` answers 404.** Nothing here calls it, and it would only
+  have Better Auth's default budget of 100 requests in 10 seconds: with a stolen
+  session, a fast way to guess the password.
 
 ### Native app sign-in
 
@@ -378,7 +387,9 @@ unconfigured, so there is one deletion path. It is rate limited per account
 - **The purge is conservative.** `purge-deleted-accounts` deletes only rows whose
   stored `deletion_scheduled_for` has passed, re-checking that in the delete
   itself, ten at a time, and runs inside the jobs Worker's environment-identity
-  check like every duty. Tests use local `_test` databases only.
+  check like every duty. The ten are drawn at random, so accounts whose deletion
+  keeps failing never stop the others from being erased. Tests use local `_test`
+  databases only.
 - **What survives is what already survived, for a bounded time.** Audit and
   report evidence has no foreign key to the account and outlives it by design
   (see Moderation authority), but not forever: the daily pruning job deletes
@@ -448,14 +459,16 @@ lookup), so deriving it earlier would mean doing that work twice. It is never
 keyed on an IP, so the "no anonymous IP-keyed bucket" property holds there
 too.
 
-The twenty policies in `packages/api/src/rate-limit.ts` are per-minute:
-read 300, like 120, bookmark 120, favoriteGame 120, follow 60, repost 60,
-write 15, upload 10, search 120, report 20, block 30, moderate 60,
-notification markRead 60, linkCard 300, messageSend 60, nativeAuthorize 10,
+The twenty-two policies in `packages/api/src/rate-limit.ts` are per-minute:
+read 300, feedSnapshot 30, like 120, bookmark 120, favoriteGame 120, follow 60,
+repost 60, write 15, upload 10, search 120, report 20, block 30, moderate 60,
+notification markRead 60, linkCard 300, linkCardFetch 30, messageSend 60, nativeAuthorize 10,
 accountDeletion 5 (both per account) and nativeExchange 20 (per client address, `publicRateLimit`). Gaming accounts: gamingLink 10
 and gamingRefresh 10, per account. The `linkCard`
 tier is sized like `read` because its middleware charges every call —
 cache-served cards included — and a feed asks for one card per post.
+`linkCardFetch` is charged only when a page is about to be fetched, and
+`feedSnapshot` when a ranked feed is built, the heaviest read there is.
 
 The deployed API limiter is **fixed-window and durable**. A policy/caller pair
 maps to an opaque, hashed Durable Object name; an atomic SQLite counter keeps
@@ -472,10 +485,12 @@ Better Auth uses a separate durable counter with inactivity-window semantics.
 makes the server dial out (issue #260):
 
 - Only `http`/`https` targets are fetched — the same scheme rule the client's
-  linkifier applies. The procedure is session-optional so the public permalink
+  linkifier applies. The read is session-optional so the public permalink
   can render cached cards, but only a signed-in member's cache miss dials out or
   stores a row; an anonymous caller is served the cached card, fresh or stale,
-  or none. The `linkCard` tier still rates anonymous reads by IP.
+  or none. The `linkCard` tier still rates anonymous reads by IP. One account can
+  have 30 pages a minute fetched (`linkCardFetch`); past that nothing is fetched
+  and no row is written.
 - The hostname is resolved inside the private link-fetcher Container (the app
   Worker only sends it a bounded URL request) and **every** resolved address must
   be global unicast before any request is made. IPv4 is a deny-list of the
@@ -511,15 +526,21 @@ makes the server dial out (issue #260):
   and an HTML content type is required before parsing. Every refusal — plus a
   missing Open Graph payload — is cached as "no card" for the window, so a
   hostile or dead URL is asked about once, not per view.
+- The page is read with expressions that must stay linear: 512 KiB of unclosed
+  `<meta` tags once held the CPU for 100 seconds. It is decoded in the charset
+  it declares (byte-order mark, HTTP header, then `<meta>`), and an unknown name
+  falls back to UTF-8.
 - A target's lead image is fetched through the same guard, validated from its
   bytes like an upload, and stored in this app's own bucket under
   `link-cards/` — never hot-linked. `/media/link-cards/*` is readable without
   a session by design: it mirrors already-public web content, and the
   anonymous permalink needs it (see `isPublicMediaKey`).
 - A card is shared by every post carrying its URL, so a hostile unfurl is a
-  viewer-wide object: `moderation.purgeLinkCard` (moderator gate, `moderate`
-  tier) nulls the row, removes the stored image, and stops the URL from ever
+  viewer-wide object: `POST /api/v1/moderation/link-card-purges` (moderator gate,
+  `moderate` tier) nulls the row, removes the stored image, and stops the URL from ever
   unfurling again — the purge's actor and reason are recorded on the row.
+- A card and its image are deleted 90 days after the last fetch. A purged card
+  is kept, because its row is what stops the URL from unfurling again.
 
 ## Media
 
@@ -587,6 +608,11 @@ for native recovery and maintenance procedures.
   not an image this app can reason about.
 - Bounds: per-slot byte limits for the display and original variants, and a
   50-megapixel ceiling that stops a decompression bomb before any decode.
+- An animated PNG or WebP is refused in posts, messages, link previews and
+  profile display images: its header sizes one frame and nothing limits how many
+  follow, so a small file could decode to gigabytes. A GIF's frames, duration and
+  total pixels are bounded. A profile original may be animated, since only its
+  owner can read it.
 - `isSafeObjectKey` is the path-traversal guard; `objectKeyFromMediaPath`
   returns `null` for anything that is not one of this app's own keys
   (an absolute URL, for instance).
@@ -672,7 +698,7 @@ not the boundary:
   anyone else (including anonymous) gets a 404. The one relaxation is that the
   **author of a moderation-removed post may still read its attachments** — it discloses
   nothing they did not upload, the objects deliberately survive a removal so a
-  restore is lossless, and it is what lets `moderation.appealPreview` show
+  restore is lossless, and it is what lets `GET /api/v1/appeals/previews` show
   someone the images they are contesting. Ban and block visibility still
   applies to them, and an author-_deleted_ post stays closed to everyone but a
   moderator because those objects are reaped. Profile display objects stay
@@ -752,15 +778,16 @@ write, notification and badge effects. `block` atomically severs pending request
 in both directions along with the follow edges. Approval and withdrawal cannot
 act on a request read outside their write batch.
 
-`post.unlike` and `post.unrepost` always allow removal of the caller's own
-interaction, including after losing visibility. Their count reads apply the
+Removing a like or a repost (`DELETE /api/v1/posts/{postId}/likes` and
+`/reposts`) is always allowed, including after losing visibility. Their count reads apply the
 full post visibility predicate in the same query as the aggregate. Hidden
 and nonexistent posts both return success with a zero count and a false
 viewer flag, preventing retained post IDs from exposing private activity.
 
 **Ranked snapshots store IDs, never content.** A `feedRankSnapshot` row holds
-ordered post IDs with repost attribution and the event instant — no text, no
-media, no scores. Every ranked page re-reads its slice live through the
+ordered post IDs with repost attribution and the event instant — no post text, no
+media, no scores — and the filters it was built with, so a search in a ranked
+feed keeps its words for up to the snapshot's lifetime. Every ranked page re-reads its slice live through the
 shared projection and re-applies the full visibility treatment (banned,
 blocked, private) plus live follow state and scope/filter membership, so a
 row hidden since the build drops instead of rendering; removed or deleted
@@ -797,7 +824,8 @@ view-history store to leak.
   one, nor can an intake attach to an action a reversal already settled.
 - Appeal review excludes the moderator who took the original action.
 - Nobody moderates their own post, reviews their own appeal, or opens or
-  resolves a case about themselves. Appeal review requires the reviewer to
+  resolves a case about themselves, and their queue leaves those cases out: it
+  would tell them how many people reported them and why. Appeal review requires the reviewer to
   outrank the account concerned, for both outcomes, inside the review batch.
 - **Moderation emails keep both sides apart.** The sanctioned person learns whether
   a report existed, never who filed it, how many there were or the reason chosen.
@@ -826,12 +854,13 @@ view-history store to leak.
   the encoded audio length. Video access uses the existing short-lived Stream
   capability, with the same revocation window as post videos.
 - The bootstrap promotion (`pnpm db:promote`, with
-  `--remote --environment=preview|production` for the hosted database) is the one deliberate
+  `--environment=preview|production` for the hosted database) is the one deliberate
   exception to "role changes go through the moderation API": it exists to appoint the first
   admin before anyone can moderate. It is bootstrap-only by construction —
   `promoteUserPg` in `packages/db/src/promote.ts` atomically refuses to run once an
-  admin already exists, including concurrent invocations. The CLI validates the
-  selected environment's account/database pair and defaults to local bindings, so
+  admin already exists, including concurrent invocations. The CLI requires an
+  environment, checks that the login belongs to its recorded host and branch, and
+  asks for both to be typed back, so
   it cannot become an unrestricted role setter that bypasses the rank guard and
   the audit log.
 

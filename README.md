@@ -113,9 +113,10 @@ Package-level database commands: `pnpm --filter @my-tuums/db db:check`,
 `deploy:preview --target=preview|production`, the one deployment implementation (CI
 runs it; the operator fallback is in [operations](docs/operations.md#cloudflare-deployment)).
 
-Maintenance commands (`db:promote`, `db:grant:founder`, `games:*`,
-`reconcile:media`, `prune:notifications`) default to the local Postgres database and R2; hosted use
-names `--remote --environment=preview|production`. See
+Maintenance commands: `games:*` and `reconcile:media` default to the local Postgres
+database and R2, and hosted use names `--remote --environment=preview|production`.
+`db:promote`, `db:grant:founder` and `prune:notifications` always need
+`--environment` and refuse `--remote`. See
 [operations](docs/operations.md#maintenance).
 
 ## Repository layout

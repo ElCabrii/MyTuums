@@ -1,6 +1,6 @@
 /**
- * Start the local Postgres 18 and PgBouncer containers (compose.postgres.yml) and drop every
- * leftover `mytuums_*_test` database. Run before `pnpm --filter @my-tuums/db
+ * Start the local Postgres 18 and PgBouncer containers (compose.postgres.yml) and drop the
+ * test databases this checkout left behind. Run before `pnpm --filter @my-tuums/db
  * test:integration`; CI needs the same two commands after its existing steps.
  * `pnpm verify` runs this itself; `pnpm verify:ci` does not need Docker.
  *

@@ -81,8 +81,9 @@ stay text.
     the attempt through its session, so the other order deadlocks. End a `verifying`
     attempt by deleting it: moving it to `abandoned` first skips the undo.
 - **Connections are explicit.** No database is constructed at module import;
-  callers supply the environment's `DATABASE_URL` and get one pool per request
-  or Workflow step. Test databases are guarded `_test` Postgres databases.
+  callers supply the environment's `DATABASE_URL` and get one client per request
+  or Workflow step, not a pool (`withRequestDatabase`). Test databases are guarded
+  `_test` Postgres databases.
 - **Atomic changes are explicit transactions.** Keep every guard in the same
   transaction as its write, and keep provider I/O (storage, video, AI, email)
   outside it.
@@ -121,6 +122,8 @@ stay text.
   recorded by database triggers inside the transition that creates it (cancel,
   supersede, post or account cascade) and has no owner foreign key; intents
   hold IDs and retry timestamps, never text. Provider I/O happens outside the transaction.
+  No trigger covers a deleted link card, so the 90-day sweep
+  (`deleteStaleLinkCards` in `packages/api`) writes those intents itself.
 - **Video state.** Rows require a creator identity and keep a private upload
   capability, provider UID, deadline and verified Stream metadata; publication's
   first transaction statement latches author/target/deadline eligibility, and a
@@ -129,9 +132,10 @@ stay text.
   `feedRankSnapshot` holds ordered IDs with repost attribution, never post text;
   expiry is enforced by the reader, and rows are reaped opportunistically.
 - **Test execution has no remote path.** `src/testing/index.ts` applies committed
-  migrations to a loopback `_test` database only. The maintenance CLIs default to
-  local state; hosted data needs `--remote --environment=preview|production` and a
-  `DATABASE_URL` matching `pg-environments.json`.
+  migrations to a loopback `_test` database only. No maintenance CLI touches hosted
+  data without `--environment=preview|production` and a `DATABASE_URL` matching
+  `pg-environments.json`; the ones that open the bucket or queue a sync also need
+  `--remote`.
 
 ## Migrations
 
@@ -141,6 +145,10 @@ Drizzle-generated baseline, `0001_triggers.sql` the hand-written triggers,
 hand-written `0013_search_fold_plpgsql.sql`), and later files
 Drizzle-generated except where noted as hand-written. `0018_post_hashtags_gin.sql`
 is both: the generated index needs the hand-written function above it.
+
+`scripts/migrate.ts` runs them under a 10-second `lock_timeout`: every later query
+on a table waits behind a blocked schema change, so a migration stuck behind a long
+query gives up, rolls back and says so. Run it again later.
 
 ## Postgres layout
 
@@ -162,8 +170,8 @@ output with `timestamptz(3)`, and text IDs throughout.
 - **Five D1 triggers are gone on purpose.** `user_delete_post_tree` is replaced by
   `post.parent_id ... ON DELETE CASCADE`; `game_favorite_move_count`,
   `link_card_media_deleted`, `game_cover_deleted` and `stream_video_deleted` were
-  checked against the code before dropping (only test truncation and the video
-  cleanup job delete those rows, and neither needs a cleanup intent).
+  checked against the code before dropping. New code that deletes such a row must
+  queue its files itself, as the link-card sweep does.
 - **The 13 kept triggers behave as they did on D1, with one exception:** since `0014`,
   `message_content_immutable` lets a deleted message's text be emptied. Functions pin
   `search_path = ''` and name `public.` explicitly.
@@ -172,6 +180,8 @@ output with `timestamptz(3)`, and text IDs throughout.
 - **Test databases are guarded.** `src/testing/index.ts` refuses any name not ending in
   `_test` and any host other than localhost, and copies every per-file database from
   one template migrated once per migration-set hash. Column defaults use `now()`.
+  Worktrees share one local server, so names carry a mark made from the checkout's
+  path and `pnpm db:test:setup` drops only its own checkout's leftovers.
 - **Local server.** `pnpm dev` starts `compose.dev.yml` (image pinned by digest,
   `127.0.0.1:55434`, named volume `mytuums-dev-data`, database
   `mytuums_development`) and migrates it through `src/development.ts`; the
@@ -192,8 +202,8 @@ output with `timestamptz(3)`, and text IDs throughout.
 
 - `scripts/admin.ts` backs `pnpm db:promote <username> <role>` (bootstrap-only:
   refuses once an admin exists, atomically) and `pnpm db:grant:founder <username>`
-  (refuses a re-grant; capped at three holders). Both accept
-  `--remote --environment=preview|production`.
+  (refuses a re-grant; capped at three holders). Both always need
+  `--environment=development|test|preview|production` and refuse `--remote`.
 - `scripts/maintenance-environment.ts` (`resolveMaintenanceEnvironment`,
   `openMaintenanceMedia`) binds local resources by
   default. Preview and production require `--remote` plus the environment,
@@ -206,7 +216,7 @@ output with `timestamptz(3)`, and text IDs throughout.
   tested in `scripts/preview-deploy-checks.test.ts`. Its first step,
   `resolveMaintenance` (`scripts/deploy.ts`, tested in `src/deploy.test.ts`),
   keeps a write freeze: no `--maintenance` flag means read the live mode, never
-  default to `off`.
+  default to `off`. Its last waits until `/health` names the release it gave the app.
 - `scripts/reuse-proof.ts` answers CI's push runs: were these exact files already
   tested on a pull request? The proof is `requireTestedTree` in
   `scripts/preview-deploy-checks.ts`, which the deploy also runs for itself
@@ -222,7 +232,7 @@ output with `timestamptz(3)`, and text IDs throughout.
 | Subpath                                                     | Exports                                                    | Consumers                                                   |
 | ----------------------------------------------------------- | ---------------------------------------------------------- | ----------------------------------------------------------- |
 | `.`                                                         | `createPgPool`, `createPgDatabase`, `PgDatabase`, `pingDb` | `packages/api`, `packages/auth`, `apps/server`, `apps/jobs` |
-| `./schema`                                                  | tables and relations                                       | `packages/api`, `e2e`                                       |
+| `./schema`                                                  | tables, and the relations Better Auth's joins read         | `packages/api`, `e2e`                                       |
 | `./migrate`                                                 | `runPgMigrations`                                          | `scripts/migrate.ts`                                        |
 | `./grants`                                                  | `applyAppGrants`                                           | `scripts/grant.ts`                                          |
 | `./environment-identity`                                    | the environment marker read/write                          | deploy/grant CLIs, `apps/server`                            |

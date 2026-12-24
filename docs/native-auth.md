@@ -83,7 +83,8 @@ else is refused.
 at another machine. So are userinfo, queries, fragments, `..`, encoded
 characters and lookalike hosts such as `127.0.0.1.evil.com`. `state` is 1 to
 256 printable ASCII characters; `device_name` is optional, at most 64
-characters, with no control or bidirectional-format characters.
+characters, with no control or bidirectional-format characters and no link
+(`https://…`), since the sign-in email repeats it.
 
 Adding a custom scheme or a universal link is a code change to
 `NATIVE_APP_REDIRECT_URIS`, reviewed like any other security rule.

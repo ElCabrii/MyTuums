@@ -123,7 +123,10 @@ gates and the operator fallback are in
   checks that its non-root user can read the generated bundle. It keeps its
   historical name because branch protection requires it.
 - The comment-triggered `opencode` workflow retains its own authorization and
-  provider configuration and is separate from CI. It starts only
+  provider configuration and is separate from CI. It downloads one pinned
+  OpenCode release, checks its SHA-256 and runs the upstream action's one command
+  itself, because that action, even pinned, installs the newest release of the day
+  beside the provider key. It starts only
   when an owner, member or collaborator comment begins with `/oc` or
   `/opencode` as a whole leading token (the bare command or the command followed
   by a space); a command appearing elsewhere in a comment does not start it.
@@ -136,7 +139,9 @@ gates and the operator fallback are in
   The branch workflow waits for `Native clients` as well as `Fast checks` and
   `Postgres suites` before preview deployment; the manual deploy command still
   checks the latter two on the exact commit, or their reuse proof when CI skipped
-  them. That command proves the reuse itself and trusts no job output.
+  them. That command proves the reuse itself and trusts no job output. It also
+  refuses a commit that is no longer the branch's tip on GitHub, so re-running an
+  older run fails at its deploy job.
   The deploy jobs use the repository's `CLOUDFLARE_API_TOKEN` secret and public
   `VITE_GOOGLE_CLIENT_ID` variable. Runtime Worker secrets stay in Cloudflare.
 

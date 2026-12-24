@@ -150,7 +150,7 @@ Each of these is a deliberate, non-default setting. The inline comment in
   is rejected (and re-sends the verification email via `sendOnSignIn`) until the
   email is verified. An unverified password account never holds a session, so
   the existing session gates cover every access path; no blanket `emailVerified`
-  check is added to `protectedProcedure` because that would lock out OAuth
+  check is added to the API's account gate because that would lock out OAuth
   accounts whose provider returned an unverified email.
 - **A repeated email does not create another account (issue #380).** Better
   Auth lowercases the submitted email and answers 200 with no session when that

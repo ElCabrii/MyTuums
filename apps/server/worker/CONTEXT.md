@@ -8,7 +8,8 @@ and preview. The deployment entrypoint is `index.ts`; resource identities are in
 `createWorkerRequestHandler`: exact-origin and environment admission first, trusted
 edge identity, `/live` and `/health` probes, normalized admin endpoint denial, the
 `/monitoring` error beacon, auth, REST, media, the message event stream and gated static assets, registered in that
-order. `/live` answers without the database; `/health` pings Postgres. Hono matches routes on the
+order. `/live` answers without the database; `/health` pings Postgres and names the
+deployed release (`RELEASE`, a variable only the deploy command sets). Hono matches routes on the
 canonical path; the media key is read from the raw URL instead, so Hono never
 normalizes it.
 The native client version gate runs for `/api/v1` before maintenance, session

@@ -261,15 +261,16 @@ app's build from the same origin.
   (`src/lib/api-error-message.ts`) picks the sentence: a translation of a known
   refusal, else what the error code says, else the page's own fallback. Better
   Auth's messages go through `localizeAuthError` instead.
-- **Like and follow serialise per entity.** One `scope` id per entity,
-  per-entity intent atoms drop superseded responses, and rollback rides on
-  mutation-level `onError` — per-call callbacks never fire for write-only
-  atoms read with `useSetAtom`. `src/atoms/repost.ts` is the same contract again
-  (the file points back at `src/atoms/like.ts` for the reasoning), with one
-  addition: success in either direction invalidates the post-list queries,
-  because a repost is a feed _event_ whose position is server-ordered — a new
-  one lands at the top of the home feeds, and an unrepost removes one from
-  them.
+- **The five toggles share `src/atoms/optimistic-toggle.ts`**: like, repost,
+  bookmark, follow and favorite game. Clicks on one entity share a `scope`, so
+  they are sent one at a time, in order. Nothing is reconciled or undone while a
+  newer click waits; refused clicks are then undone, newest first, to the last
+  state the server confirmed. That happens in a mutation-level `onSettled`:
+  per-call callbacks never fire for write-only atoms read with `useSetAtom`. A
+  repost (`src/atoms/repost.ts`) also invalidates the post-list queries, in
+  either direction, because it is a feed _event_ whose position is
+  server-ordered — a new one lands at the top of the home feeds, and an unrepost
+  removes one from them.
 - **A confirmed bookmark refreshes the saved list.** Cancel any older bookmarks
   read before invalidating that feed, including an unfinished first load:
   navigation can reach the saved page while the write is still pending.
@@ -366,13 +367,17 @@ app's build from the same origin.
   Twitter mirrors.
 - **`isSignedOutPath` decides whether any of this is externally visible.**
   The route heads are client-rendered, so only a JS-rendering browser sees
-  them live; every main content route except `/post/$postId` (`/`,
-  `/discover`, `/search`, `/@{username}`, `/moderation`, `/settings/account`)
-  is outside the signed-out allowlist, so the server 302s every signed-out
-  fetcher — search engines and non-JS unfurlers included — to `/login before
-any of it could be served. Post permalinks are the public exception
-(0.4.0): the shell reaches an anonymous fetcher with a server-injected
-head (`apps/server/src/public-heads.ts`substitutes the`[data-app-fallback]`block inside the`app-head-fallback-start/end`markers), and the thread renders through the anonymous thread, reply and continuation routes with the action bar replaced by a sign-in link.
+  them live; every main content route except `/post/$postId`, `/games` and
+  `/games/$slug` (`/`, `/discover`, `/search`, `/@{username}`, `/moderation`,
+  `/settings/account`) is outside the signed-out allowlist, so the server 302s
+  every signed-out fetcher — search engines and non-JS unfurlers included — to
+  `/login` before any of it could be served. Post permalinks (0.4.0) and the game
+  directory are the public exceptions: the shell reaches an anonymous fetcher
+  with a server-injected head (`packages/api/src/public-head-transform.ts`
+  replaces the `[data-app-fallback]` tags between the `app-head-fallback-start`
+  and `app-head-fallback-end` markers). The thread then renders through the
+  anonymous thread, reply and continuation routes with the action bar replaced by
+  a sign-in link, and the game pages through the public `/api/v1/games` reads.
 - **`src/index.css` owns scrollbars globally.** Its Firefox properties and
   WebKit pseudo-elements style the viewport and every nested overflow surface
   from the existing theme variables, so components should not introduce their
@@ -498,15 +503,17 @@ head (`apps/server/src/public-heads.ts`substitutes the`[data-app-fallback]`block
 
 ## Dependencies and boundaries
 
-- Import exactly eight runtime workspace modules and no others:
+- Import exactly nine runtime workspace modules and no others:
   `@my-tuums/api/constants`, `@my-tuums/api/badges`,
   `@my-tuums/api/dimensions`, `@my-tuums/api/post-image`,
   `@my-tuums/api/roles`, `@my-tuums/api/rest/codes` (the error codes the REST
-  client accepts), `@my-tuums/auth/rules` and `@my-tuums/observability`.
-  All eight must stay free of
+  client accepts), `@my-tuums/auth/rules`, `@my-tuums/auth/native` (the native
+  sign-in page's request check) and `@my-tuums/observability`.
+  All nine must stay free of
   `@my-tuums/db`, which
-  throws at module load in a browser. The production bundle contains the
-  eight and nothing else from the packages. Production builds have no source
+  throws at module load in a browser. The production bundle contains nothing
+  else from the packages, and not `api/badges` either while only its types are
+  used. Production builds have no source
   maps; to confirm it after a change, build with `--sourcemap` and check the
   maps' `sources`.
 - **`src/lib/auth-validation.ts` is a form adapter, not a rule book.** The
@@ -669,12 +676,13 @@ A first message moves from `/messages/new/…` to its new thread, which has a
 composer of its own. `composerFocusAtom` hands it the focus in the commit that
 removes the old one, so nothing typed meanwhile is lost.
 
-Below the `md` breakpoint, a half-second touch hold on a message opens its
-actions dialog; deletion still requires a separate tap. Movement, scrolling,
-cancellation and early release cancel the hold. Media controls and links keep
-their normal interactions. Mobile has no invisible action column; desktop keeps
-hover/focus controls. `message-hold-actions.tsx` owns the gesture and an
-accessible button alternative. The native-touch browser regression lives in
+At any width, a half-second touch hold on a message opens its actions dialog;
+deletion still requires a separate tap. Movement, scrolling, cancellation and
+early release cancel the hold. Media controls and links keep their normal
+interactions. The action column with hover/focus controls exists only from the
+`md` breakpoint up and with a pointer that can hover; a phone or tablet has no
+invisible one. `message-hold-actions.tsx` owns the gesture and an accessible
+button alternative. The native-touch browser regression lives in
 `e2e/tests/specs/message-hold.spec.ts`.
 
 `src/components/message-thread.tsx` owns the recipient-scoped composer: up to

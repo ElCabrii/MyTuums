@@ -7,7 +7,7 @@ import { invisibleAuthor, privatePostHidden } from "./visibility.js";
 /**
  * One query for the crawler
  * head of a public permalink. The anonymous visibility rule is the same one
- * `post.thread` applies, so a page the API would 404 never leaks a head.
+ * `getThread` applies, so a page the API would 404 never leaks a head.
  */
 
 const TITLE_MAX_LENGTH = 68;

@@ -139,16 +139,24 @@ pnpm --filter @my-tuums/db deploy:preview --target=preview
 pnpm --filter @my-tuums/db deploy:preview --target=production
 ```
 
-Both targets deploy on Postgres; the command refuses a `--database` flag.
+Both targets deploy on Postgres; the command refuses a `--database` flag. It
+deploys only the commit the branch is at on GitHub, so re-running an old workflow
+run cannot replace a newer release; `--allow-rollback` deploys an older one on
+purpose, and CI never passes it. The checkout must be clean and at that commit,
+and is read again before every step.
 
 The command derives the target origin and analytics build flag, builds the
 repository, deploys and verifies the link fetcher, applies the committed
 Postgres migrations, then deploys jobs and the application. The link fetcher has no
 database binding, so it is replaced and proven ready before any schema change.
-Production also deploys branding and then requires `/health` to report ok within
-a minute. Preview's `/health` sits behind the same Access policy as the
-application, so a plain request only reaches the Access login page; check it
-through Access before reopening writes. Both hosted jobs Workers keep their
+A migration that waits 10 seconds for a table another query is using gives up and
+rolls back, because every later query on that table waits behind it: run the
+deploy again. Production also deploys branding and then requires `/health` to
+report ok, and to name the release just deployed, within a minute. Preview's
+`/health` sits behind the same Access policy as the application. With
+`CF_ACCESS_CLIENT_ID` and `CF_ACCESS_CLIENT_SECRET` in the environment the
+command checks it the same way; without them it prints `NOT VERIFIED` (a warning
+on the run in CI), so check it through Access before reopening writes. Both hosted jobs Workers keep their
 minute Cron schedule so durable video, notification and game-sync recovery
 continues after deployment.
 
@@ -566,24 +574,34 @@ eligible pushes to `release/**` deploy preview. Other branches do not deploy.
 
 ## Maintenance
 
-All operator commands default to the persistent local resource pair. Hosted
-work always names the environment and includes `--remote`:
+The commands that use the media bucket or queue a sync default to the persistent
+local resource pair; for hosted work they need the environment and `--remote`:
 
 ```bash
-pnpm db:promote <username> <moderator|staff|admin>
-pnpm db:grant:founder <username>
 pnpm games:seed
 pnpm games:sync
 pnpm games:add 55220
 pnpm --filter @my-tuums/api reconcile:media
-pnpm --filter @my-tuums/api prune:notifications --retention-days=90
 
 pnpm games:sync --remote --environment=preview
 pnpm games:sync --remote --environment=production
 pnpm games:add 55220 --remote --environment=production
 pnpm --filter @my-tuums/api reconcile:media --remote --environment=preview
-pnpm --filter @my-tuums/api prune:notifications --retention-days=90 --apply --remote --environment=production
 ```
+
+The commands that only write to the database always need `--environment`, locally
+too, and refuse `--remote`:
+
+```bash
+pnpm db:promote <username> <moderator|staff|admin> --environment=development
+pnpm db:grant:founder <username> --environment=development
+pnpm --filter @my-tuums/api prune:notifications --retention-days=90 --environment=local
+
+pnpm db:grant:founder <username> --environment=production
+pnpm --filter @my-tuums/api prune:notifications --retention-days=90 --environment=production --apply
+```
+
+Every command that writes asks for its target to be typed back first.
 
 `games:sync` records an intent; the selected jobs Worker's scheduled recovery
 dispatches it. `games:add <igdb-id>` publishes one game immediately through the
@@ -643,7 +661,8 @@ blind, and For you went from 32 ms to 1,244 ms on 12,000 posts.
 Every day at 04:00 UTC the pruning Workflow permanently erases what people deleted,
 empty groups and old logins (docs/product.md, "Content people deleted"). The jobs
 Worker's `CONTENT_ERASURE` variable, `on` or `off`, controls that part alone: with
-`off`, old notifications and moderation records are still pruned. Any other value,
+`off`, old notifications, moderation records and link previews not fetched for 90
+days are still pruned. Any other value,
 or none, erases nothing and ends the whole run errored, every retry included.
 
 - **At once:** in the Cloudflare dashboard, open the `mytuums-production-jobs`
@@ -674,7 +693,10 @@ To resume, set it back to `on` the same way. The next run catches up.
 `writes-blocked` on both the app and jobs Workers before copying a database:
 pages, public reads, `/live`, `/health` and media reads keep working, while
 API mutations, auth POSTs, uploads, media writes and push subscriptions answer
-503, and the jobs Cron writes nothing. Workflows that are already running are
+503, and the jobs Cron writes nothing. So do the auth GETs that write: OAuth
+callbacks, email verification and the two that start a passkey, which each store
+a challenge. Reads leave expired sessions and verifications in place, so the
+database stays still. Workflows that are already running are
 not cancelled; wait for them to finish. The daily jobs a freeze made Cron miss start
 at the first full hour after it, on the same UTC day, the media inventory and the
 permanent erasures included: after a restore, check the database against the bucket
@@ -699,7 +721,8 @@ for `--maintenance`:
   cannot be read for any other reason, pass `--maintenance=off`.
 
 So a merge that lands during a freeze makes the CI deploy fail rather than reopen
-writes. Re-run it after the copy: when the freeze is lifted it passes unchanged.
+writes. Re-run it after the copy: when the freeze is lifted it passes unchanged,
+as long as the branch has not moved on since.
 To deploy on purpose during a freeze, run the command by hand with
 `--maintenance=writes-blocked` (deploy and keep the freeze) or
 `--maintenance=off` (lift it). The mode is read at the start and once more just

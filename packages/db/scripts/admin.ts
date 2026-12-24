@@ -19,7 +19,7 @@ import {
 
 const usage =
   "Usage: pnpm db:promote <username> <moderator|staff|admin> --environment=preview|production|development|test\n" +
-  "       pnpm db:grant:founder:pg <username> --environment=preview|production|development|test";
+  "       pnpm db:grant:founder <username> --environment=preview|production|development|test";
 
 /** The command body, injectable so tests can confirm a local target and stub the prompt. */
 export async function runAdminCommand(args: {
