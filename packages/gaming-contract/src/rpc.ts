@@ -1,4 +1,4 @@
-import { z } from "zod";
+import * as z from "zod";
 
 /** 96 random bits as base64url: link IDs and Gaming's opaque account IDs. */
 export const opaqueIdSchema = z.string().regex(/^[A-Za-z0-9_-]{16}$/);

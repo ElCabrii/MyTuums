@@ -1,4 +1,4 @@
-import { z } from "zod";
+import * as z from "zod";
 import type { RiotGame } from "./dto.js";
 
 export const localeSchema = z.enum(["en", "fr"]);

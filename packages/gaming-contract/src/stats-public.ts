@@ -1,4 +1,4 @@
-import { z } from "zod";
+import * as z from "zod";
 import { matchCardDtoSchema, rankDtoSchema, riotGameSchema, syncDtoSchema } from "./dto.js";
 import { opaqueIdSchema, rpcMethod, rpcResultSchema, type Call, type RpcSignature } from "./rpc.js";
 import { regionSchema } from "./url.js";

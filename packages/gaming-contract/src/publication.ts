@@ -1,4 +1,4 @@
-import { z } from "zod";
+import * as z from "zod";
 import type { Environment } from "./rpc.js";
 
 /** A ceiling, never a grant. "official-public" needs its own legal review before it exists here. */
