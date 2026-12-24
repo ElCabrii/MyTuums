@@ -143,10 +143,10 @@ describe("toggleFollowAtomFamily", () => {
     expect(profile?.followerCount).toBe(6);
   });
 
-  // Same reasoning as `atoms/like.ts`: rollback rides on a MUTATION-LEVEL
-  // `onError`, because `toggleFollowAtomFamily` is write-only and this test
-  // never mounts (`store.sub`) anything — a per-call `onError` would be
-  // gated on `hasListeners()` and would silently never run.
+  // Same reasoning as `atoms/optimistic-toggle.ts`: rollback rides on a
+  // MUTATION-LEVEL callback, because `toggleFollowAtomFamily` is write-only and
+  // this test never mounts (`store.sub`) anything — a per-call `onError` would
+  // be gated on `hasListeners()` and would silently never run.
   it("rolls back a rejected mutation", async () => {
     const { store, queryClient } = freshStoreWithTarget(
       makeProfile({
@@ -205,6 +205,36 @@ describe("toggleFollowAtomFamily", () => {
 
     await vi.waitFor(() => expect(fakeClient.unfollow).toHaveBeenCalled());
     expect(queryClient.getQueryData<Profile>(profileKey("target"))?.viewerIsFollowing).toBe(false);
+  });
+
+  // `like.test.ts` covers the orderings of two quick clicks. What only a follow
+  // has is the viewer's own following count: each click moves it by one, and
+  // undoing must take every one of those steps back.
+  it("ends on the confirmed state, own following count included, after two refused clicks", async () => {
+    const { store, queryClient } = freshStoreWithTarget(
+      makeProfile({
+        id: "target-1",
+        username: "target",
+        followerCount: 5,
+        viewerIsFollowing: false,
+      }),
+    );
+    queryClient.setQueryData(
+      profileKey("viewer"),
+      makeProfile({ id: "viewer-1", username: "viewer", followingCount: 10 }),
+    );
+    fakeClient.follow.mockRejectedValue(new Error("network down"));
+    fakeClient.unfollow.mockRejectedValue(new Error("network down"));
+
+    store.set(toggleFollowAtomFamily("target-1"));
+    store.set(toggleFollowAtomFamily("target-1"));
+
+    await vi.waitFor(() => expect(queryClient.isMutating()).toBe(0));
+    expect(queryClient.getQueryData<Profile>(profileKey("target"))).toMatchObject({
+      viewerIsFollowing: false,
+      followerCount: 5,
+    });
+    expect(queryClient.getQueryData<Profile>(profileKey("viewer"))?.followingCount).toBe(10);
   });
 
   it("scopes the mutation to the target user only, with no viewer identity in it", () => {
@@ -489,9 +519,9 @@ describe("toggleFollowAtomFamily", () => {
   });
 
   // Issue #328: a private-target follow answers `{ viewerIsFollowing: false,
-  // requested: true }` — the intent guard must treat the request as the
-  // fulfilment of a follow intent, so reconcile corrects the optimistic
-  // Following flip (and its +1) to Requested instead of dropping it.
+  // requested: true }`. It disagrees with the click but it still answers it, so
+  // reconcile corrects the optimistic Following flip (and its +1) to Requested
+  // instead of dropping it.
   it("reconciles a private-target follow to Requested instead of stuck Following", async () => {
     const { store, queryClient } = freshStoreWithTarget(
       makeProfile({
@@ -520,10 +550,10 @@ describe("toggleFollowAtomFamily", () => {
     expect(queryClient.getQueryData<Profile>(profileKey("target"))?.followerCount).toBe(5);
   });
 
-  // The requested match must stay two-sided: follow-then-unfollow on a
-  // private target leaves a stale `{ requested: true }` in flight, and both
-  // it and the unfollow share `viewerIsFollowing: false` — the stale request
-  // must still be dropped rather than flip the row to Requested.
+  // Follow-then-unfollow on a private target leaves a stale
+  // `{ requested: true }` in flight. It answers a click the user has undone, so
+  // it must be dropped rather than flip the row to Requested, even though it
+  // shares `viewerIsFollowing: false` with the unfollow.
   it("drops a stale requested response after a fast unfollow", async () => {
     const { store, queryClient } = freshStoreWithTarget(
       makeProfile({

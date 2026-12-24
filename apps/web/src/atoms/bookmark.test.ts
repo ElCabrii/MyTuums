@@ -133,8 +133,8 @@ describe("toggleBookmarkAtomFamily", () => {
     expect(patched?.likeCount).toBe(4);
   });
 
-  // Rollback lives on a MUTATION-LEVEL `onError`, not a per-call callback —
-  // the full reasoning is in `atoms/like.ts`; this test never mounts
+  // Rollback lives on a MUTATION-LEVEL callback, not a per-call one — the
+  // full reasoning is in `atoms/optimistic-toggle.ts`; this test never mounts
   // (`store.sub`) anything, so a passing rollback is only possible because
   // the callback fires regardless of what is mounted.
   it("rolls back a rejected mutation", async () => {

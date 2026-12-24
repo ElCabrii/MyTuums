@@ -24,7 +24,7 @@ export function CtaBand() {
             <Button
               size="lg"
               variant="ghost"
-              className="text-primary-foreground hover:bg-primary-foreground/10"
+              className="text-primary-foreground hover:bg-primary-foreground/10 hover:text-primary-foreground"
               render={<a href={signInUrl} />}
             >
               {m.cta_sign_in()}

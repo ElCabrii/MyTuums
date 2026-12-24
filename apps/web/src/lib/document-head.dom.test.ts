@@ -78,6 +78,12 @@ describe("document head resolution", () => {
     expect(title.length).toBeLessThanOrEqual(68);
   });
 
+  it("keeps an emoji at the limit whole", () => {
+    // The 66 letters put the cut between the emoji's two UTF-16 halves.
+    const letters = "a".repeat(66);
+    expect(postPageName(`${letters}🎮 and more`)).toBe(`${letters}🎮…`);
+  });
+
   it("falls back to the localized page name and description while data loads", () => {
     expect(postPageName(null)).toBe(m.post_title());
     expect(postPageDescription(null)).toBe(m.app_document_description());

@@ -8,6 +8,7 @@ import type { NotificationItem, NotificationListPage } from "@/lib/api-types";
 import { removeRows, restoreRows } from "@/lib/optimistic-rows";
 import type { RemovedRow } from "@/lib/optimistic-rows";
 import { protectedProductReadyAtom } from "@/atoms/query-readiness";
+import { viewerIdAtom } from "@/atoms/session";
 import {
   notificationUnreadCountQueryKeyPrefix,
   notificationsListQueryOptions,
@@ -118,14 +119,17 @@ interface DeleteNotificationVariables {
  * server refuses. The badge is NOT patched optimistically — its damped tick
  * count cannot be derived from one row (two same-actor rows can share one
  * tick), so success invalidates it and the header refetches the truth.
- * Rollback rides on mutation-level `onError` (see `src/atoms/like.ts`): the
- * action below is write-only, so per-call callbacks would never fire.
+ * Rollback rides on mutation-level `onError` (see
+ * `src/atoms/optimistic-toggle.ts`): the action below is write-only, so
+ * per-call callbacks would never fire. It runs only for the viewer who clicked:
+ * signing out cannot cancel a request, and by the time this one fails the list
+ * may be the next person's (like issue #408).
  */
 export const deleteNotificationAtom = atomWithMutation<
   { success: true; id: string },
   DeleteNotificationVariables,
   Error,
-  { removed: Array<RemovedRow<NotificationItem>> }
+  { viewerId: string | undefined; removed: Array<RemovedRow<NotificationItem>> }
 >((get) => {
   const queryClient = get(queryClientAtom);
 
@@ -141,10 +145,10 @@ export const deleteNotificationAtom = atomWithMutation<
         notificationKey,
         (item) => item.id === variables.id,
       );
-      return { removed };
+      return { viewerId: get(viewerIdAtom), removed };
     },
     onError: (_error, _variables, context) => {
-      if (!context) return;
+      if (!context || context.viewerId !== get(viewerIdAtom)) return;
       // Only this row returns; rows another delete removed, or that arrived
       // since, stay as the cache holds them now.
       restoreRows(queryClient, context.removed, notificationKey);
@@ -164,7 +168,7 @@ export const clearAllNotificationsAtom = atomWithMutation<
   { deletedCount: number },
   Record<string, never>,
   Error,
-  { snapshot: NotificationListSnapshot }
+  { viewerId: string | undefined; snapshot: NotificationListSnapshot }
 >((get) => {
   const queryClient = get(queryClientAtom);
 
@@ -187,10 +191,10 @@ export const clearAllNotificationsAtom = atomWithMutation<
         (data) =>
           data ? { pages: [{ items: [], nextCursor: null }], pageParams: [undefined] } : data,
       );
-      return { snapshot };
+      return { viewerId: get(viewerIdAtom), snapshot };
     },
     onError: (_error, _variables, context) => {
-      if (!context) return;
+      if (!context || context.viewerId !== get(viewerIdAtom)) return;
       for (const [queryKey, data] of context.snapshot) {
         queryClient.setQueryData(queryKey, data);
       }

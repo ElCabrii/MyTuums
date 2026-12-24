@@ -52,7 +52,7 @@ export type PostSnapshotScope = "like" | "bookmark" | "repost";
  * it can be undone.
  *
  * Scoped to a single id on purpose: likes on two different posts are
- * genuinely concurrent (see the `scope` note in `atoms/like.ts`), so a
+ * genuinely concurrent (see `atoms/optimistic-toggle.ts`), so a
  * failed like on post A must not replay cached state that post B's mutation
  * — or confirmation — has since written into the same feed/thread/search
  * entries. The snapshot is therefore just A's own row, and
@@ -260,7 +260,7 @@ export function removePostFromBookmarksFeed(queryClient: QueryClient, postId: st
  * rediscovered shorter (issue #127). Cancellation is initiated (fire-and-forget)
  * before the snapshot; the snapshot and patch then run synchronously with no
  * `await` between them, so no refetch can land between the read and the write
- * to poison the rollback. Returns the snapshot for `onError` to feed
+ * to poison the rollback. Returns the snapshot to feed
  * {@link restorePosts} — `undefined` when the post was cached nowhere (then
  * the patch is a no-op and there is nothing to undo). `owns` records which
  * mutation family the patch belongs to, so the rollback below stays

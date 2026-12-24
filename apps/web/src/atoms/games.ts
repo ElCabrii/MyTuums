@@ -1,15 +1,8 @@
-import { atom, type PrimitiveAtom } from "jotai";
 import { atomFamily } from "jotai-family";
-import {
-  atomWithInfiniteQuery,
-  atomWithMutation,
-  atomWithQuery,
-  queryClientAtom,
-} from "jotai-tanstack-query";
-import { store } from "@/lib/store";
+import { atomWithInfiniteQuery, atomWithQuery, queryClientAtom } from "jotai-tanstack-query";
+import { optimisticToggleFamily } from "@/atoms/optimistic-toggle";
 import { protectedProductReadyAtom, publicReadReadyAtom } from "@/atoms/query-readiness";
 import { deleteApiV1MeFavoriteGamesSlug, putApiV1MeFavoriteGamesSlug } from "@/api/generated/api";
-import type { PutApiV1MeFavoriteGamesSlug200 } from "@/api/generated/model";
 import { type GamePageData } from "@/lib/api-types";
 import {
   gameFavoritesQueryOptions,
@@ -27,8 +20,8 @@ import {
  *
  * The LIST is public data with no viewer-relative field, so its family
  * deliberately skips the sign-out sweep (the `linkCardAtom` precedent). The
- * PAGE atom carries `viewerHasFavoritedGame`, and the favorite families hold
- * per-slug *intent* — both viewer-owned, both swept
+ * PAGE atom carries `viewerHasFavoritedGame`, and the favorite family holds
+ * the clicks still waiting for an answer — both viewer-owned, both swept
  * (`clearGameFamilies`, registered in `session-teardown.ts`). The RAIL is
  * another user's showcase with no viewer-relative field; it skips the sweep
  * like the list does.
@@ -85,134 +78,55 @@ export const gameFavoritesAtomFamily = atomFamily((username: string) =>
 );
 
 /**
- * The state the *last* click asked for, per slug — `like.ts`'s intent
- * reasoning, verbatim: serialized responses for superseded clicks still
- * arrive, and this is how `onSuccess` drops a confirmation the user has
- * already undone instead of flickering through it.
+ * Adds one game to the viewer's favorites, or takes it out. Both directions
+ * return the authoritative count, so success reconciles the page from the
+ * response; the rail and the favorites-sorted listings are other queries, simply
+ * invalidated and cheap to refetch on next view.
  */
-const favoriteIntentFamily = atomFamily<string, PrimitiveAtom<boolean | null>>(() =>
-  atom<boolean | null>(null),
-);
+export const toggleFavoriteAtomFamily = optimisticToggleFamily("game-favorite", (get, slug) => {
+  const queryClient = get(queryClientAtom);
+  const { queryKey } = gameQueryOptions(slug);
 
-interface FavoriteContext {
-  snapshot: GamePageSnapshot | undefined;
-}
-
-/** The favorite pair's answer — the authoritative count both directions return. */
-type FavoriteResult = PutApiV1MeFavoriteGamesSlug200;
-
-/** A captured `GET /api/v1/games/{slug}` cache entry — enough to undo an optimistic patch. */
-interface GamePageSnapshot {
-  key: readonly unknown[];
-  data: GamePageData;
-}
-
-function toggleFavoriteMutationAtom(slug: string, direction: "favorite" | "unfavorite") {
-  return atomWithMutation<FavoriteResult, { slug: string }, Error, FavoriteContext>((get) => {
-    const queryClient = get(queryClientAtom);
-    const request =
-      direction === "favorite" ? putApiV1MeFavoriteGamesSlug : deleteApiV1MeFavoriteGamesSlug;
-    const favorited = direction === "favorite";
-
-    return {
-      mutationFn: ({ slug: target }: { slug: string }) => request(target),
-
-      // Both directions share one scope id, so a quick favorite-then-
-      // unfavorite applies in click order and the UI settles on the user's
-      // last intent — `like.ts`'s serialization reasoning, one game at a
-      // time.
-      scope: { id: `game-favorite:${slug}` },
-
-      // Runs synchronously inside `mutate()`; nothing awaits, so cancel +
-      // snapshot + patch are one atomic block. Rollback lives on the
-      // mutation options (not per-call callbacks) for exactly the reason
-      // `like.ts` documents: nothing ever mounts this atom's observer.
-      onMutate: (): FavoriteContext => {
-        const key = gameQueryOptions(slug).queryKey;
-        // Cancellation is fire-and-forget (like.ts's reasoning): the
-        // snapshot and patch run back-to-back below with no await between
-        // them, so a refetch cannot land in that gap and poison the rollback.
-        void queryClient.cancelQueries({ queryKey: key });
-        const current = queryClient.getQueryData<GamePageData>(key);
-        if (!current || current.viewerHasFavoritedGame === favorited) {
-          return { snapshot: undefined };
-        }
-        queryClient.setQueryData<GamePageData>(key, {
-          ...current,
-          viewerHasFavoritedGame: favorited,
-          favoriteCount: current.favoriteCount + (favorited ? 1 : -1),
-        });
-        return { snapshot: { key, data: current } };
-      },
-
-      // The pair returns the authoritative count, so success reconciles from
-      // the response; the rail and the favorites-sorted listings are simply
-      // invalidated — they are other queries, cheap to refetch on next view.
-      onSuccess: (result: FavoriteResult) => {
-        const intent = store.get(favoriteIntentFamily(slug));
-        if (intent !== null && result.viewerHasFavoritedGame !== intent) return;
-
-        const key = gameQueryOptions(slug).queryKey;
-        queryClient.setQueryData<GamePageData>(key, (current) =>
-          current
-            ? {
-                ...current,
-                favoriteCount: result.favoriteCount,
-                viewerHasFavoritedGame: result.viewerHasFavoritedGame,
-              }
-            : current,
-        );
-        void queryClient.invalidateQueries({
-          predicate: (query) => isFavoritesRailKey(query.queryKey),
-        });
-        void queryClient.invalidateQueries({ queryKey: gameListQueryKeyPrefix });
-      },
-
-      onError: (
-        _error: Error,
-        _variables: { slug: string },
-        context: FavoriteContext | undefined,
-      ) => {
-        // No snapshot means nothing was cached at `onMutate` time, so the
-        // optimistic patch was a no-op and there is nothing to undo.
-        if (context?.snapshot) {
-          queryClient.setQueryData(context.snapshot.key, context.snapshot.data);
-        }
-      },
-    };
-  });
-}
-
-const favoriteFamily = atomFamily((slug: string) => toggleFavoriteMutationAtom(slug, "favorite"));
-const unfavoriteFamily = atomFamily((slug: string) =>
-  toggleFavoriteMutationAtom(slug, "unfavorite"),
-);
-
-/**
- * Write-only: `useSetAtom(toggleFavoriteAtomFamily(slug))` gives the page's
- * button the action without subscribing it to mutation status — the
- * optimistic flip is the feedback, `like.ts`'s contract.
- */
-export const toggleFavoriteAtomFamily = atomFamily((slug: string) =>
-  atom(null, (get) => {
-    const queryClient = get(queryClientAtom);
-    // Read the current state from the cache rather than a prop: a prop is a
-    // render-time snapshot, so a burst of clicks would all see the same
-    // starting value and resolve to the same direction.
-    const favorited = queryClient.getQueryData<GamePageData>(
-      gameQueryOptions(slug).queryKey,
-    )?.viewerHasFavoritedGame;
-    const next = !(favorited ?? false);
-    store.set(favoriteIntentFamily(slug), next);
-    get(next ? favoriteFamily(slug) : unfavoriteFamily(slug)).mutate({ slug });
-  }),
-);
+  return {
+    isOn: () => queryClient.getQueryData<GamePageData>(queryKey)?.viewerHasFavoritedGame ?? false,
+    request: (favorited) =>
+      favorited ? putApiV1MeFavoriteGamesSlug(slug) : deleteApiV1MeFavoriteGamesSlug(slug),
+    patch: (favorited) => {
+      // Cancellation is fire-and-forget: the read and the write below run
+      // back-to-back with no await between them, so a refetch cannot land in
+      // that gap and poison the rollback.
+      void queryClient.cancelQueries({ queryKey });
+      const before = queryClient.getQueryData<GamePageData>(queryKey);
+      if (!before || before.viewerHasFavoritedGame === favorited) return () => {};
+      queryClient.setQueryData<GamePageData>(queryKey, {
+        ...before,
+        viewerHasFavoritedGame: favorited,
+        favoriteCount: before.favoriteCount + (favorited ? 1 : -1),
+      });
+      return () => {
+        queryClient.setQueryData<GamePageData>(queryKey, before);
+      };
+    },
+    reconcile: (result) => {
+      queryClient.setQueryData<GamePageData>(queryKey, (current) =>
+        current
+          ? {
+              ...current,
+              favoriteCount: result.favoriteCount,
+              viewerHasFavoritedGame: result.viewerHasFavoritedGame,
+            }
+          : current,
+      );
+      void queryClient.invalidateQueries({
+        predicate: (query) => isFavoritesRailKey(query.queryKey),
+      });
+      void queryClient.invalidateQueries({ queryKey: gameListQueryKeyPrefix });
+    },
+  };
+});
 
 /** Sweeps the viewer-owned families at sign-out — see the module doc. */
 export function clearGameFamilies(): void {
   for (const key of gamePageAtomFamily.getParams()) gamePageAtomFamily.remove(key);
-  for (const key of favoriteFamily.getParams()) favoriteFamily.remove(key);
-  for (const key of unfavoriteFamily.getParams()) unfavoriteFamily.remove(key);
-  for (const key of favoriteIntentFamily.getParams()) favoriteIntentFamily.remove(key);
   for (const key of toggleFavoriteAtomFamily.getParams()) toggleFavoriteAtomFamily.remove(key);
 }

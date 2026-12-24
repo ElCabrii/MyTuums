@@ -260,7 +260,7 @@ export const caseReviewNoteFamily = atomFamily(() => atom(""));
 /** The role picked in the set-role dialog — "" until one is chosen. */
 export const roleSelectAtom = atom("");
 
-/** The appeal page's draft text — reset on successful submission. */
+/** The appeal page's draft text — reset on successful submission and at sign-out. */
 export const appealReasonAtom = atom("");
 
 /**
@@ -580,9 +580,9 @@ export const appealReviewFamily = atomFamily((appealId: string) =>
 
 /**
  * Removes every entry the moderation families have created, and closes the
- * dialogs and empties the drafts that belong to the signed-out staff member —
- * part of the sign-out sweep (see `atoms/session-teardown.ts`), run while
- * nothing is mounted against them.
+ * dialogs and empties the drafts that belong to whoever signed out — part of
+ * the sign-out sweep (see `atoms/session-teardown.ts`), run while nothing is
+ * mounted against them.
  */
 export function clearModerationFamilies(): void {
   store.set(caseDialogAtom, null);
@@ -593,6 +593,7 @@ export function clearModerationFamilies(): void {
   store.set(caseSuspendReasonAtom, "");
   store.set(caseSuspendDurationAtom, DEFAULT_SUSPENSION_SECONDS);
   store.set(caseBanReasonAtom, "");
+  store.set(appealReasonAtom, "");
   store.set(resetTeamSearchAtom);
   for (const key of caseFamily.getParams()) caseFamily.remove(key);
   for (const key of caseReviewNoteFamily.getParams()) caseReviewNoteFamily.remove(key);
