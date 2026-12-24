@@ -162,9 +162,7 @@ export function LoginPage() {
                 value={identifier}
                 onChange={(e) => setIdentifier(e.target.value)}
                 className="bg-background/50 h-10 pl-10"
-                // The `webauthn` token must come last, and enables the
-                // browser's conditional-UI passkey suggestion in this field.
-                autoComplete="username webauthn"
+                autoComplete="username"
                 required
               />
             </div>
