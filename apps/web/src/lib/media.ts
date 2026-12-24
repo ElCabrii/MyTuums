@@ -436,7 +436,8 @@ export async function stageImages(
 
     let accepted: boolean;
     try {
-      accepted = acceptPostImage(await readFileBytes(file), file.type).ok;
+      // A long side is no reason to refuse: processing shrinks it below.
+      accepted = acceptPostImage(await readFileBytes(file), file.type, { anySide: true }).ok;
     } catch {
       accepted = false;
     }

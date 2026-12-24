@@ -1163,6 +1163,19 @@ describe("case", () => {
     expect(result.target.banExpires).toBeInstanceOf(Date);
   });
 
+  it("doesn't show a suspension that has ended as one still in force", async () => {
+    const victim = await createTestUser();
+    const mod = await moderatorUser();
+    // Nothing clears `banned` when the time is up, so the row still says true.
+    await setUserBan(victim.id, { reason: "old", expiresAt: new Date(Date.now() - 60_000) });
+
+    const result = await api.moderation.case(contextFor(mod), {
+      targetType: "user",
+      targetId: victim.id,
+    });
+    expect(result.target).toMatchObject({ kind: "user", id: victim.id, banned: false });
+  });
+
   it("is NOT_FOUND for a target that doesn't exist", async () => {
     const mod = await moderatorUser();
     await expect(

@@ -99,7 +99,8 @@ async function tick(database: string, maintenanceMode: string) {
       `http://localhost/cdn-cgi/local/scheduled?time=${Date.now()}&format=json`,
     );
     const text = await response.text();
-    await expect.poll(() => logs.length).toBeGreaterThan(0);
+    // A failed tick logs its cause first; every tick ends on one of these two events.
+    await expect.poll(() => JSON.stringify(logs)).toMatch(/jobs_cron_(heartbeat|failed)/);
     return { status: response.status, text, logs: JSON.stringify(logs) };
   } finally {
     await runtime.dispose();

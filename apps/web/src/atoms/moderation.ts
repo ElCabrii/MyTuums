@@ -593,6 +593,7 @@ export function clearModerationFamilies(): void {
   store.set(caseSuspendReasonAtom, "");
   store.set(caseSuspendDurationAtom, DEFAULT_SUSPENSION_SECONDS);
   store.set(caseBanReasonAtom, "");
+  store.set(reportReasonAtom, "");
   store.set(appealReasonAtom, "");
   store.set(resetTeamSearchAtom);
   for (const key of caseFamily.getParams()) caseFamily.remove(key);

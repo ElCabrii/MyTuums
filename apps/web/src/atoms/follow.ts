@@ -30,7 +30,7 @@ export const toggleFollowAtomFamily = optimisticToggleFamily("follow", (get, use
       return () => restoreFollowCaches(queryClient, snapshot);
     },
     reconcile: (result) => {
-      reconcileFollow(queryClient, result);
+      reconcileFollow(queryClient, result, viewerId);
       // A request changes no membership: the Following feed has no new posts to
       // fetch until the request is accepted (issue #328).
       if (result.requested) return;

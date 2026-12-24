@@ -90,9 +90,7 @@ type JobParams = { entityId: string };
 /**
  * Longer than a visitor's ten seconds. The slowest measured job query is the
  * catalog sync's 100-row upsert batch at 12 ms for the real 5,000-game catalog,
- * so 30 s leaves large headroom. The app role's server-side `statement_timeout`
- * is also 30 s, so a stuck query is cut off even if the client timer does not
- * fire.
+ * so 30 s leaves large headroom.
  */
 const JOB_QUERY_TIMEOUT_MILLIS = 30_000;
 let identityCheck: (() => Promise<EnvironmentIdentityResult>) | undefined;

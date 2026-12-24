@@ -242,6 +242,22 @@ it("shares the ranked snapshot and cursor with the service layer, and GET never 
   ).toEqual({ items: [], nextCursor: null, gameMentions: {}, ranking: null });
 });
 
+it("refuses to build ranked feeds past their own budget, while the feeds still read", async () => {
+  const viewer = await createTestUser();
+  const rateLimiter = createRateLimiter();
+  const policy = RATE_LIMITS.feedSnapshot;
+  for (let i = 1; i < policy.limit; i += 1)
+    await rateLimiter.consume(`${policy.name}:user:${viewer.id}`, policy);
+  const build = () => send(snapshots, json("POST", { limit: 1 }), viewer, { rateLimiter });
+
+  const { ranking } = await success(build(), rankedPostPageSchema);
+  await failure(build(), 429, "TOO_MANY_REQUESTS");
+
+  const resume = `${snapshots}?snapshotId=${ranking?.snapshotId}`;
+  await success(send(resume, {}, viewer, { rateLimiter }), rankedPostPageSchema);
+  await success(send("/api/v1/feeds/global", {}, viewer, { rateLimiter }), postPageSchema);
+});
+
 it("publishes repeated multipart attachments in order, and edit and delete keep legacy results", async () => {
   const [author, viewer] = await Promise.all([createTestUser(), createTestUser()]);
   const [root] = await seedPosts(author.id, 1);

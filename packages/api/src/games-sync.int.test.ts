@@ -3,7 +3,12 @@ import { closeDb, db, local } from "./testing/runtime.js";
 
 import { game, mediaIntent } from "@my-tuums/db/schema";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
-import { GAME_SLUG_MAX_LENGTH, GAMES_CATALOG_SIZE, GAMES_TWITCH_SIZE } from "./constants.js";
+import {
+  GAME_SLUG_MAX_LENGTH,
+  GAME_SUMMARY_MAX_LENGTH,
+  GAMES_CATALOG_SIZE,
+  GAMES_TWITCH_SIZE,
+} from "./constants.js";
 import {
   addGameToCatalog,
   syncGamesCatalog,
@@ -767,6 +772,15 @@ describe("addGameToCatalog", () => {
     expect(key.startsWith(`games/${String(NOSTALE)}-co55220.`)).toBe(true);
     expect(object).toEqual({ contentType: "image/jpeg", bytes: JPEG });
     expect(await db.select().from(mediaIntent)).toEqual([]);
+  });
+
+  it("never stores half an emoji where a long summary is cut", async () => {
+    const kept = "a".repeat(GAME_SUMMARY_MAX_LENGTH - 1);
+    const long = { ...nostaleRow(), summary: `${kept}😀 and more`, cover: null };
+    await runAdd({ top: [], games: new Map([[NOSTALE, long]]), covers: new Map() });
+
+    const [stored] = await db.select({ summary: game.summary }).from(game);
+    expect(stored?.summary).toBe(kept);
   });
 
   it("gives the added game its slug and moves the game that held it aside, once", async () => {

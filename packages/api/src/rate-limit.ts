@@ -41,6 +41,13 @@ const MINUTE = 60_000;
 export const RATE_LIMITS = {
   /** Feed and profile reads. Generous: scrolling paginates. */
   read: { name: "read", limit: 300, windowMs: MINUTE },
+  /**
+   * Building a ranked feed. It scores up to 500 posts and stores a snapshot,
+   * by far the heaviest read, so it can't share the `read` budget. A visit
+   * builds one and then pages through it, so 30 leaves room for quick filter
+   * changes; reading a snapshot that exists stays a `read`.
+   */
+  feedSnapshot: { name: "feedSnapshot", limit: 30, windowMs: MINUTE },
   /** Likes. A human can't out-click this; a script can. */
   like: { name: "like", limit: 120, windowMs: MINUTE },
   /**

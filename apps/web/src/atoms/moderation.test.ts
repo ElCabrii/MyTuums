@@ -29,6 +29,7 @@ import {
   caseRemoveReasonAtom,
   clearModerationFamilies,
   reportAtom,
+  reportReasonAtom,
   resolveAtom,
   roleSelectAtom,
   setRoleDialogAtom,
@@ -267,6 +268,7 @@ describe("clearModerationFamilies", () => {
     singletonStore.set(setRoleDialogAtom, { userId: "u1", handle: "kim", currentRole: "user" });
     singletonStore.set(caseRemoveReasonAtom, "half-typed reason");
     singletonStore.set(caseBanReasonAtom, "another draft");
+    singletonStore.set(reportReasonAtom, "harassment");
     singletonStore.set(appealReasonAtom, "why I think the removal was wrong");
     singletonStore.set(roleSelectAtom, "moderator");
     singletonStore.set(setTeamSearchAtom, "kim");
@@ -277,6 +279,7 @@ describe("clearModerationFamilies", () => {
     expect(singletonStore.get(setRoleDialogAtom)).toBeNull();
     expect(singletonStore.get(caseRemoveReasonAtom)).toBe("");
     expect(singletonStore.get(caseBanReasonAtom)).toBe("");
+    expect(singletonStore.get(reportReasonAtom)).toBe("");
     expect(singletonStore.get(appealReasonAtom)).toBe("");
     expect(singletonStore.get(roleSelectAtom)).toBe("");
     expect(singletonStore.get(teamSearchInputAtom)).toBe("");

@@ -75,9 +75,9 @@ function sweepFamily<Module>(
  *
  * The families go because clearing the cache does not empty them: they would
  * keep one stale atom instance per handle, post id, feed key and case ref for
- * the next session, and the like/follow ones additionally hold per-entity
- * *intent*, which is viewer-relative — a stale `true` would make the next
- * viewer's first response look superseded and be dropped.
+ * the next session. The five on/off buttons (`atoms/optimistic-toggle.ts`) also
+ * hold the undos of clicks the server has not confirmed yet, which must never
+ * run against the next viewer's rows.
  *
  * One thing stays: the saved post draft, which records its owner and is erased
  * only by a deliberate sign-out ({@link clearSavedDraft}).
@@ -200,7 +200,7 @@ export function clearViewerState(queryClient: QueryClient): void {
       clearLikeFamilies();
     },
   );
-  // Repost toggles are per-post intent, same reasoning as likes.
+  // Same reasoning as likes: these hold unconfirmed clicks too.
   sweepFamily(
     "repost",
     () => import("@/atoms/repost"),

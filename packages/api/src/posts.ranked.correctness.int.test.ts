@@ -105,6 +105,28 @@ async function buildCount(
   return built.items.length;
 }
 
+it("keeps the posts of the current hour, which all score the same, newest first", async () => {
+  const q = "case-tie";
+  const authors = await Promise.all([createTestUser(), createTestUser(), createTestUser()]);
+  // The ids go up with the time, so an order by id would put the oldest first.
+  await insertPosts(
+    authors.map(({ id }, index) => ({
+      id: `${q}-${index}`,
+      authorId: id,
+      content: q,
+      createdAt: new Date(NOW.getTime() + (index + 1) * 60_000),
+    })),
+  );
+  const built = await buildRankSnapshot(db, {
+    viewerId: viewer.id,
+    scope: "global",
+    q,
+    gameSlug: undefined,
+    now: new Date(NOW.getTime() + HOUR / 2),
+  });
+  expect(built.items.map((item) => item.postId)).toEqual([`${q}-2`, `${q}-1`, `${q}-0`]);
+});
+
 it("Following reaches the followed posts behind 1,200 newer stranger posts", async () => {
   const q = "case-a";
   await followUser(viewer.id, author.id);

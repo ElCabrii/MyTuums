@@ -543,7 +543,7 @@ export async function getModerationCase(
         .select({
           ...publicUserColumns,
           role: user.role,
-          banned: user.banned,
+          banned: effectivelyBanned,
           banExpires: user.banExpires,
           banReason: user.banReason,
         })

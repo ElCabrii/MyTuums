@@ -92,8 +92,15 @@ export function isAllowedImageType(value: string): value is AllowedImageType {
  * Validates one post attachment from its actual bytes. The declared type is
  * checked against both the allowlist and the file signature; dimensions come
  * from the image header rather than a client-provided field.
+ *
+ * `anySide` is for the composer, which shrinks a picked file to the side limit
+ * after this check. It lifts that limit only, and never for stored bytes.
  */
-export function acceptPostImage(bytes: Uint8Array, declaredType: string): PostImageAcceptance {
+export function acceptPostImage(
+  bytes: Uint8Array,
+  declaredType: string,
+  { anySide = false }: { anySide?: boolean } = {},
+): PostImageAcceptance {
   if (!isAllowedImageType(declaredType)) return { ok: false, reason: "type" };
   if (bytes.byteLength === 0 || bytes.byteLength > POST_ATTACHMENT_MAX_BYTES) {
     return { ok: false, reason: "size" };
@@ -118,9 +125,10 @@ export function acceptPostImage(bytes: Uint8Array, declaredType: string): PostIm
   if (!dimensions || dimensions.width <= 0 || dimensions.height <= 0) {
     return { ok: false, reason: "content" };
   }
+  const sideTooLong =
+    dimensions.width > POST_ATTACHMENT_MAX_WIDTH || dimensions.height > POST_ATTACHMENT_MAX_HEIGHT;
   if (
-    dimensions.width > POST_ATTACHMENT_MAX_WIDTH ||
-    dimensions.height > POST_ATTACHMENT_MAX_HEIGHT ||
+    (sideTooLong && !anySide) ||
     dimensions.width * dimensions.height > POST_ATTACHMENT_MAX_MEGAPIXELS * 1_000_000
   ) {
     return { ok: false, reason: "size" };

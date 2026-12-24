@@ -45,6 +45,11 @@ import { wireCreatedPost, wireLinkCard, wirePost, wirePostPage, wireRanking } fr
 export function registerPostRoutes(app: OpenAPIHono<RestEnv>) {
   const publicRead = [publicReadGates(), publicRateLimit(RATE_LIMITS.read)];
   const feedRead = [requireSignedIn(), ...publicRead];
+  const buildSnapshot = [
+    requireSignedIn(),
+    publicReadGates(),
+    publicRateLimit(RATE_LIMITS.feedSnapshot),
+  ];
   const writePost = memberGates(RATE_LIMITS.write);
 
   app.openapi({ ...listFeedRoute, middleware: feedRead }, async (c) => {
@@ -68,7 +73,7 @@ export function registerPostRoutes(app: OpenAPIHono<RestEnv>) {
     return c.json({ ...wirePostPage(page), ranking: wireRanking(page.ranking) }, 200);
   });
 
-  app.openapi({ ...createFeedSnapshotRoute, middleware: feedRead }, async (c) => {
+  app.openapi({ ...createFeedSnapshotRoute, middleware: buildSnapshot }, async (c) => {
     const { feed } = c.req.valid("param");
     const page = await listPosts(c.get("services").db, {
       ...c.req.valid("json"),

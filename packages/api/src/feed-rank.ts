@@ -844,11 +844,12 @@ export async function buildRankSnapshot(
       score: entry.score,
     })),
   );
-  scored.sort((a, b) => b.score - a.score || (a.candidate.postId < b.candidate.postId ? -1 : 1));
+  // Stable, so equal scores stay newest first: every post of the current hour
+  // has the same freshness, and nothing else may tell two of them apart.
+  scored.sort((a, b) => b.score - a.score);
   const ordered = diversifyScores(scored, {
     authorOf: (entry) => entry.candidate.authorId,
     scoreOf: (entry) => entry.score,
-    keyOf: (entry) => entry.candidate.postId,
   });
 
   const items: FeedRankSnapshotItem[] = ordered.map((entry) => ({
@@ -1165,14 +1166,14 @@ export function rankBucketedNow(now: Date = new Date()): Date {
  * each further post by an already-placed author keeps `1 / (1 + n * penalty)`
  * of its score, where n counts that author's posts already preceding it.
  * Mild, deterministic, and never a hard cap — no author is excluded, however
- * many posts they placed. The pure score above never knows about it.
+ * many posts they placed. Equal scores keep the order given. The pure score
+ * above never knows about it.
  */
 export function diversifyScores<T>(
   ordered: readonly T[],
   args: {
     authorOf: (item: T) => string;
     scoreOf: (item: T) => number;
-    keyOf: (item: T) => string;
   },
 ): T[] {
   const seen = new Map<string, number>();
@@ -1183,7 +1184,7 @@ export function diversifyScores<T>(
       seen.set(author, repeats + 1);
       return { item, penalized: args.scoreOf(item) / (1 + repeats * FEED_RANK_AUTHOR_PENALTY) };
     })
-    .sort((a, b) => b.penalized - a.penalized || (args.keyOf(a.item) < args.keyOf(b.item) ? -1 : 1))
+    .sort((a, b) => b.penalized - a.penalized)
     .map((entry) => entry.item);
 }
 

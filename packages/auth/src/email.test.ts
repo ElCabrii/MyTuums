@@ -64,10 +64,14 @@ describe("branded email HTML", () => {
       "en",
     );
 
-    expect(email.html).toContain('lang="en"');
     expect(email.html).toContain('id="email-title"');
     expect(email.html).toContain('alt="MyTuums logo"');
     expect(email.html).toContain("border-top:3px solid #c6005c");
+  });
+
+  it.each(["en", "fr"] as const)("tells screen readers its language (%s)", async (locale) => {
+    const email = await existingAccountEmail("https://mytuums.test", locale);
+    expect(email.html).toMatch(new RegExp(`<html[^>]* lang="${locale}"`));
   });
 
   it("keeps supplied moderator and author content escaped in the HTML part", async () => {

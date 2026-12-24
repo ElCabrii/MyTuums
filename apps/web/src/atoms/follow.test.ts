@@ -533,6 +533,10 @@ describe("toggleFollowAtomFamily", () => {
         hasRequested: false,
       }),
     );
+    queryClient.setQueryData(
+      profileKey("viewer"),
+      makeProfile({ id: "viewer-1", username: "viewer", followingCount: 10 }),
+    );
     fakeClient.follow.mockResolvedValue({
       userId: "target-1",
       followerCount: 5,
@@ -548,6 +552,8 @@ describe("toggleFollowAtomFamily", () => {
     });
     expect(queryClient.getQueryData<Profile>(profileKey("target"))?.viewerIsFollowing).toBe(false);
     expect(queryClient.getQueryData<Profile>(profileKey("target"))?.followerCount).toBe(5);
+    // The viewer follows nobody new until the request is accepted.
+    expect(queryClient.getQueryData<Profile>(profileKey("viewer"))?.followingCount).toBe(10);
   });
 
   // Follow-then-unfollow on a private target leaves a stale

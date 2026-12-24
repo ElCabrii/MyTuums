@@ -1,7 +1,7 @@
 import { mkdtemp, mkdir, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
 import { dirname, join, resolve, sep } from "node:path";
 import { tmpdir } from "node:os";
-import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { createPgTestDatabase, pgTestUrl, type PgTestDatabase } from "@my-tuums/db/testing";
 import { resolvePgTarget, PgTargetError, readPgEnvironments } from "@my-tuums/db/target";
 import { queueGamesSyncPg } from "./games-sync-queue.js";
@@ -117,6 +117,9 @@ beforeEach(async () => {
   await rm(dir, { recursive: true, force: true });
   await mkdir(dir, { recursive: true });
 });
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
 
 it("prune refuses a mismatched confirmation, reports a dry run, then deletes once", async () => {
   await pg.pool.query(
@@ -190,6 +193,18 @@ it("a media command refuses a database and bucket from different environments", 
       log: () => {},
     }),
   ).rejects.toThrow(/not the same environment/);
+});
+
+// f7d641e6: the bucket was opened first, so a refusal left its folder behind and never exited.
+it("a refused confirmation stops a media command before it opens the bucket", async () => {
+  vi.stubEnv("TMPDIR", dir);
+  const refused = { target, confirm: refuse, log: () => {} };
+  await expect(runReconcileMediaPg(refused)).rejects.toThrow(/nothing was written/);
+  await expect(runSeedGamesPg(refused)).rejects.toThrow(/nothing was written/);
+  await expect(
+    runAddGamePg({ ...refused, igdbId: 1, clientId: "x", clientSecret: "y" }),
+  ).rejects.toThrow(/nothing was written/);
+  expect(await readdir(dir)).toEqual([]);
 });
 
 it("reconcile deletes only the orphan and is safe to run twice", async () => {

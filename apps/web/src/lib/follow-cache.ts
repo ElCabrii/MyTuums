@@ -497,10 +497,18 @@ export function withdrawSuggestionRequest(queryClient: QueryClient, userId: stri
  * `patchFollowState` call, and the response carries no per-row data to
  * reconcile them with. A `requested` response (issue #328, private target)
  * also flips `hasRequested` — the optimistic patch set `viewerIsFollowing`
- * true, which the response corrects back to false alongside it.
+ * true, which the response corrects back to false alongside it — and takes
+ * back the follow the patch counted on the viewer's own profile.
  */
-export function reconcileFollow(queryClient: QueryClient, result: FollowResult): void {
+export function reconcileFollow(
+  queryClient: QueryClient,
+  result: FollowResult,
+  viewerId: string | undefined,
+): void {
   queryClient.setQueriesData<Profile>({ queryKey: profileQueryKeyPrefix }, (cached) => {
+    if (cached && result.requested && cached.id === viewerId) {
+      return { ...cached, followingCount: Math.max(0, cached.followingCount - 1) };
+    }
     if (!cached || cached.id !== result.userId) return cached;
     const next: Profile = {
       ...cached,

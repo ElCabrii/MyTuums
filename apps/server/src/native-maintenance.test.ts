@@ -132,7 +132,14 @@ describe("maintenance mode on Postgres", () => {
     });
     expect(signIn.status).toBe(503);
     expect(await signIn.json()).toMatchObject({ message: MAINTENANCE_MESSAGE });
-    expect((await auth("/callback/google", "GET")).status).toBe(503);
+    // The passkey ones each store a challenge.
+    for (const path of [
+      "/callback/google",
+      "/passkey/generate-authenticate-options",
+      "/passkey/generate-register-options",
+    ]) {
+      expect((await auth(path, "GET")).status, path).toBe(503);
+    }
     expect(await tableCounts()).toEqual(before);
   });
 
@@ -213,6 +220,23 @@ describe("maintenance mode on Postgres", () => {
       [videoId, me.id, `mytuums-test:${videoId}`],
     );
 
+    // Left alone, Better Auth deletes an expired login it is shown, and every
+    // expired verification when a password-reset link is opened.
+    const expiredCookie = await worker.mintSessionCookie({
+      email: "pg-expired@example.test",
+      username: "pgexpired",
+    });
+    await pool.query(
+      `update session set expires_at = now() - interval '1 hour'
+       where user_id = (select id from "user" where email = 'pg-expired@example.test')`,
+    );
+    const resetToken = randomUUID();
+    await pool.query(
+      `insert into verification (id, identifier, value, expires_at)
+       values ($1, $2, $3, now() - interval '1 hour')`,
+      [resetToken, `reset-password:${resetToken}`, me.id],
+    );
+
     const mediaKey = "link-cards/22222222-2222-4222-8222-222222222222.png";
     await worker.putMedia(mediaKey, PNG_1X1, "image/png");
 
@@ -278,6 +302,15 @@ describe("maintenance mode on Postgres", () => {
       if (!path.endsWith(".w320.webp")) expect(response.status, path).toBe(200);
       await response.body?.cancel().catch(() => {});
     }
+
+    const expired = { headers: { cookie: expiredCookie } };
+    expect(await (await worker.fetch("/api/auth/get-session", expired)).json()).toBeNull();
+    expect((await worker.fetch("/api/v1/me", expired)).status).toBe(401);
+    const reset = await worker.fetch(
+      `/api/auth/reset-password/${resetToken}?callbackURL=/reset-password`,
+      { redirect: "manual" },
+    );
+    expect(reset.headers.get("location")).toContain("error=INVALID_TOKEN");
 
     expect(await databaseSnapshot()).toEqual(tablesBefore);
 

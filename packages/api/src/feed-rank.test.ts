@@ -136,7 +136,6 @@ describe("diversifyScores", () => {
     const diversified = diversifyScores(ordered, {
       authorOf: (item) => item.author,
       scoreOf: (item) => item.score,
-      keyOf: (item) => item.id,
     });
     expect(diversified.map((item) => item.id)).toEqual(["a1", "b1", "a2"]);
   });
@@ -146,19 +145,17 @@ describe("diversifyScores", () => {
     const diversified = diversifyScores(ordered, {
       authorOf: (item) => item.author,
       scoreOf: (item) => item.score,
-      keyOf: (item) => item.id,
     });
     expect(diversified).toHaveLength(10);
   });
 
-  it("breaks penalized ties deterministically by key", () => {
+  it("keeps the order it was given for equal scores, whatever the ids", () => {
     const ordered = [entry("b", "a", 10), entry("a", "b", 10)];
     const diversified = diversifyScores(ordered, {
       authorOf: (item) => item.author,
       scoreOf: (item) => item.score,
-      keyOf: (item) => item.id,
     });
-    expect(diversified.map((item) => item.id)).toEqual(["a", "b"]);
+    expect(diversified.map((item) => item.id)).toEqual(["b", "a"]);
   });
 });
 

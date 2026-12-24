@@ -610,15 +610,15 @@ function decodeEntities(value: string): string {
 }
 
 /**
- * Caps one stored card field, marking the cut with an ellipsis. Exported
- * because the domain fallback in `./link-card.ts` — the fetched page's
- * hostname — is page-influenced text stored beside these fields and must be
- * bounded by the same rule.
+ * Caps one stored card field, marking the cut with an ellipsis; an emoji the
+ * limit would split is left out whole. Exported because the domain fallback in
+ * `./link-card.ts` — the fetched page's hostname — is page-influenced text
+ * stored beside these fields and must be bounded by the same rule.
  */
 export function truncateCardField(value: string, max: number): string {
   // Page text is not the poster's to fix, so a NUL (which Postgres cannot store) is dropped.
   const text = value.replaceAll("\0", "");
-  return text.length > max ? `${text.slice(0, max - 1)}…` : text;
+  return text.length > max ? `${text.slice(0, max - 1).replace(/\p{Surrogate}$/u, "")}…` : text;
 }
 
 /**

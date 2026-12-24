@@ -1,5 +1,4 @@
 import type {
-  GetApiV1Me200,
   GetApiV1MeFollowRequests200,
   GetApiV1MeFollowRequests200ItemsItem,
   GetApiV1Notifications200,
@@ -77,18 +76,6 @@ export type LinkCard = NonNullable<GetLinkCard200Card>;
  * notification, account, profile, follow, feed and thread query maps its
  * payload through here before it reaches the cache.
  */
-
-/** The caller's own account with every nullable date revived (plan 005 step 3). */
-export type Me = Omit<
-  GetApiV1Me200,
-  "createdAt" | "updatedAt" | "banExpires" | "dateOfBirth" | "legalAcceptedAt"
-> & {
-  createdAt: Date;
-  updatedAt: Date;
-  banExpires: Date | null;
-  dateOfBirth: Date | null;
-  legalAcceptedAt: Date | null;
-};
 
 /** One profile with its `createdAt` revived. */
 export type ProfileData = Omit<GetApiV1UsersUsername200, "createdAt"> & { createdAt: Date };

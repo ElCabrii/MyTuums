@@ -76,6 +76,9 @@ const quotedAuthor = alias(user, "quoted_author");
 
 const PARENT_EXCERPT_LENGTH = 140;
 
+/** Entries a ranked page reads beyond its size, to cover posts hidden since the build. */
+const RANKED_PAGE_MARGIN = 5;
+
 export interface PreviewAuthor {
   id: string;
   name: string | null;
@@ -851,8 +854,12 @@ export async function listPosts(
     }
 
     const items: Awaited<ReturnType<typeof hydrateRankedSlice>> = [];
+    // One small read usually fills the page. When it doesn't, full batches keep
+    // the number of reads low.
+    let batch = Math.min(limit + RANKED_PAGE_MARGIN, POST_PAGE_SIZE_MAX);
     while (items.length < limit && offset < snapshot.items.length) {
-      const slice = snapshot.items.slice(offset, offset + POST_PAGE_SIZE_MAX);
+      const slice = snapshot.items.slice(offset, offset + batch);
+      batch = POST_PAGE_SIZE_MAX;
       const hydrated = await hydrateRankedSlice({
         db,
         viewerId,

@@ -182,8 +182,9 @@ beforeAll(async () => {
   await db.update(user).set({ isPrivate: true }).where(eq(user.id, privateReposter.id));
   await db.insert(postRepost).values({ postId: pPlainNew, userId: privateReposter.id });
 
-  // The bookmark tie: same instant, controlled tiebreak ids — the stranger's
-  // smaller id wins the tie, unless bookmarks secretly scored.
+  // The bookmark tie: two posts four hours old. The stranger's comes first,
+  // being the later insert (or, in the same millisecond, the smaller id),
+  // unless bookmarks secretly scored.
   const bookmarkSeed = await makePost(bookmarkAuthor.id, "seed bookmark post", 70);
   pBookmarkAuthorNew = await makePost(bookmarkAuthor.id, "more from s2", 4, {
     id: "22222222-2222-2222-8222-222222222222",
@@ -402,15 +403,16 @@ describe("ranked global (For you)", () => {
     const reader = await createTestUser();
     const author = await createTestUser();
     const q = `pagination-${reader.id}`;
-    for (let i = 0; i < 6; i += 1) await makePost(author.id, `${q} ${i}`, i + 1);
+    for (let i = 0; i < 12; i += 1) await makePost(author.id, `${q} ${i}`, i + 1);
     const first = await api.post.list(rankedContext(reader), {
       feed: "global",
       ranked: true,
       q,
-      limit: 6,
+      limit: 12,
     });
-    expect(first.items).toHaveLength(6);
-    for (const item of first.items.slice(0, 3)) {
+    expect(first.items).toHaveLength(12);
+    // More than the first read of a page of 2 covers, so it takes a second one.
+    for (const item of first.items.slice(0, 9)) {
       await db.update(post).set({ isPrivate: true }).where(eq(post.id, item.id));
     }
     const resumed = await api.post.list(rankedContext(reader), {
@@ -421,7 +423,7 @@ describe("ranked global (For you)", () => {
       snapshotId: first.ranking?.snapshotId,
     });
     expect(resumed.items.map((item) => item.id)).toEqual(
-      first.items.slice(3, 5).map((item) => item.id),
+      first.items.slice(9, 11).map((item) => item.id),
     );
     expect(resumed.nextCursor).not.toBeNull();
     const last = await api.post.list(rankedContext(reader), {
@@ -431,7 +433,7 @@ describe("ranked global (For you)", () => {
       limit: 2,
       cursor: resumed.nextCursor ?? undefined,
     });
-    expect(last.items.map((item) => item.id)).toEqual(first.items.slice(5).map((item) => item.id));
+    expect(last.items.map((item) => item.id)).toEqual(first.items.slice(11).map((item) => item.id));
     expect(last.nextCursor).toBeNull();
   });
 
