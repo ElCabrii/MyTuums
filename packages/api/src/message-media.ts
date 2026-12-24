@@ -1,8 +1,8 @@
-import { getTableName, sql, type AnyColumn } from "drizzle-orm";
+import { sql } from "drizzle-orm";
 
 import type { PgDatabase } from "@my-tuums/db";
 import { message, messageAttachment, video } from "@my-tuums/db/schema";
-import { mediaPathFor } from "./image.js";
+import { IMAGE_EXTENSION, mediaPathFor } from "./image.js";
 import {
   MESSAGE_IMAGE_MAX_BYTES,
   MESSAGE_IMAGE_MAX_TOTAL_BYTES,
@@ -11,6 +11,7 @@ import {
   type AllowedImageType,
 } from "./constants.js";
 import { acceptPostImage, type ImageRejection } from "./post-image.js";
+import { qualified } from "./post-media.js";
 import { USER_ROLES } from "./roles.js";
 
 /**
@@ -55,10 +56,6 @@ export interface MessageAttachment {
  * A correlated subquery resolves an unqualified `id` against its own inner
  * table, so every reference to the outer message spells the table out.
  */
-function qualified(column: AnyColumn) {
-  return sql`${sql.identifier(getTableName(column.table))}.${sql.identifier(column.name)}`;
-}
-
 function outerMessage(column: "id" | "deleted_at") {
   return sql`${sql.identifier("message")}.${sql.identifier(column)}`;
 }
@@ -181,13 +178,6 @@ const VOICE_EXTENSION = {
   "audio/aac": "aac",
   "audio/wav": "wav",
 } satisfies Record<MessageVoiceType, string>;
-
-const IMAGE_EXTENSION = {
-  "image/webp": "webp",
-  "image/png": "png",
-  "image/jpeg": "jpg",
-  "image/gif": "gif",
-} satisfies Record<AllowedImageType, string>;
 
 /**
  * Attachment object keys are scoped by the MESSAGE id alone. The conversation

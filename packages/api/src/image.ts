@@ -47,10 +47,9 @@ const KEY_PREFIX = {
 export type ImageVariant = "original" | "display";
 
 /**
- * The file extension each allowed type is stored under. Exported for the
- * game-cover sync (`games-sync.ts`), which re-hosts external images under
- * the same extension convention — `jpeg` becoming `jpg` matters there: the
- * media key allowlist (`isSafeObjectKey`) names extensions, not MIME types.
+ * The file extension each allowed type is stored under, for profile, post,
+ * message and game images alike. `jpeg` becoming `jpg` matters: the media key
+ * allowlist (`isSafeObjectKey`) names extensions, not MIME types.
  */
 export const IMAGE_EXTENSION = {
   "image/webp": "webp",
