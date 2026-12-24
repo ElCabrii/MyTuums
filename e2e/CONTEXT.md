@@ -85,6 +85,10 @@ See [../TESTING_STRATEGY.md](../TESTING_STRATEGY.md).
   fixture-only direct update; production role changes remain audited API calls.
 - Seed posts in batches of twenty. Raw times are `Date` objects
   (`timestamptz(3)`), including notification backdating.
+- "Not there" is also true of a page that has not loaded. Before checking that
+  something is absent, or that the address did not change, wait for what the page
+  shows once it has decided: the header, an empty state, or another item from
+  the same answer.
 - Locators use roles, labels and structure; no `data-testid` attributes.
 - For optimistic controls, a persistence check waits for the final write response
   before reloading. Optimistic UI state alone does not mean the mutation queue

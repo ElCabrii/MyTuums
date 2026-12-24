@@ -1,5 +1,6 @@
 import { test, expect } from "../../support/fixtures";
-import { ALICE, uniqueUser } from "../../support/users";
+import { signUpVerifiedSession } from "../../support/auth";
+import { uniqueUser } from "../../support/users";
 
 test.describe("follow", () => {
   test("following someone from their profile updates the button and both counts immediately", async ({
@@ -62,20 +63,28 @@ test.describe("follow", () => {
   test("following someone surfaces their posts in the Following feed", async ({ page, db }) => {
     const target = await db.createUser(uniqueUser("feedauthor"));
     const [targetPost] = await db.seedPosts(target.id, 1, {
-      content: () => `Post by someone alice is about to follow ${Date.now().toString()}`,
+      content: () => `Post by someone about to be followed ${Date.now().toString()}`,
     });
     if (!targetPost) throw new Error("seedPosts returned no row");
+    // A new account follows nobody and has posted nothing: its Following feed is
+    // empty, and says so once it has loaded.
+    await page.context().clearCookies();
+    await signUpVerifiedSession(page.request, "viewer");
 
     await page.goto("/");
     await page
       .getByRole("group", { name: "Feed" })
       .getByRole("button", { name: "Following" })
       .click();
+    await expect(page.getByText(/^Nothing here yet/)).toBeVisible();
     await expect(page.getByText(targetPost.content, { exact: true })).not.toBeVisible();
 
     await page.goto(`/@${target.username}`);
+    const followed = page.waitForResponse((response) => response.url().endsWith("/follow"));
     await page.getByRole("button", { name: "Follow", exact: true }).click();
     await expect(page.getByRole("button", { name: "Unfollow" })).toBeVisible();
+    // The button flips before the server answers; leaving now could cancel the write.
+    await followed;
 
     // Proves the `onSettled` `resetQueries` in atoms/follow.ts: following
     // someone changes which posts belong in the Following feed, and there is
@@ -94,8 +103,10 @@ test.describe("follow", () => {
     db,
   }) => {
     const target = await db.createUser(uniqueUser("unfollowme"));
-    const aliceId = await db.getUserId(ALICE.username);
-    await db.seedFollow(aliceId, target.id);
+    // A new account, so the Following feed is empty once this follow is gone.
+    await page.context().clearCookies();
+    const viewer = await signUpVerifiedSession(page.request, "viewer");
+    await db.seedFollow(await db.getUserId(viewer.username), target.id);
     const [targetPost] = await db.seedPosts(target.id, 1, {
       content: () => `Post that should leave the Following feed ${Date.now().toString()}`,
     });
@@ -105,16 +116,19 @@ test.describe("follow", () => {
     const followersTrigger = page.getByRole("button", { name: /Follower/ });
     await expect(followersTrigger).toContainText("1");
 
+    const unfollowed = page.waitForResponse((response) => response.url().endsWith("/follow"));
     await page.getByRole("button", { name: "Unfollow" }).click();
 
     await expect(page.getByRole("button", { name: "Follow", exact: true })).toBeVisible();
     await expect(followersTrigger).toContainText("0");
+    await unfollowed;
 
     await page.goto("/");
     await page
       .getByRole("group", { name: "Feed" })
       .getByRole("button", { name: "Following" })
       .click();
+    await expect(page.getByText(/^Nothing here yet/)).toBeVisible();
     await expect(page.getByText(targetPost.content, { exact: true })).not.toBeVisible();
   });
 });

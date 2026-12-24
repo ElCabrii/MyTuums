@@ -22,6 +22,19 @@ async function unreadOnMail(page: Page): Promise<number> {
   return match ? Number(match[1]) : 0;
 }
 
+/**
+ * Checks that no message is left to read. The badge also shows no number before
+ * its count has loaded, so the server's own count has to reach zero first.
+ */
+async function expectNoUnreadMail(page: Page): Promise<void> {
+  await expect
+    .poll(async () => (await page.request.get("/api/v1/messages/unread-count")).text(), {
+      timeout: 10_000,
+    })
+    .toContain('"unreadCount":0');
+  await expect.poll(() => unreadOnMail(page), { timeout: 10_000 }).toBe(0);
+}
+
 test.describe("messages", () => {
   test("mobile scrolling keeps the composer against navigation and its single line centered", async ({
     page,
@@ -176,9 +189,10 @@ test.describe("messages", () => {
     // Alice's side: a request, not an inbox row — her mail badge stays flat
     // while the requests entry carries its own count.
     await page.goto("/messages");
-    await expect(page.getByText("Message requests")).toBeVisible();
-    await expect.poll(async () => unreadOnMail(page), { timeout: 10_000 }).toBe(0);
+    // Both counts come in one answer: once the request shows, no number on the
+    // badge means zero.
     await expect(page.getByRole("link", { name: /Message requests.*1/ })).toBeVisible();
+    expect(await unreadOnMail(page)).toBe(0);
 
     await page.getByRole("link", { name: /Message requests/ }).click();
     await expect(page).toHaveURL(/\/messages\/requests$/);
@@ -202,13 +216,13 @@ test.describe("messages", () => {
     await expect(bobPage.locator("section").getByText(reply)).toBeVisible({
       timeout: 10_000,
     });
-    await expect.poll(async () => unreadOnMail(bobPage), { timeout: 10_000 }).toBe(0);
+    await expectNoUnreadMail(bobPage);
 
     // Recovery without the push: a reload of alice's thread keeps the
     // exchange, and her badge stays flat — she read it by opening it.
     await page.reload();
     await expect(page.locator("section").getByText(reply)).toBeVisible();
-    await expect.poll(async () => unreadOnMail(page), { timeout: 10_000 }).toBe(0);
+    await expectNoUnreadMail(page);
   });
 });
 
