@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { setImmediate } from "node:timers/promises";
+import { requireBranchTip, requireCheckout, runSteps, verifyPreviewHealth } from "./deploy.js";
 import {
   requireDeploymentBranch,
   requirePreviewChecks,
@@ -504,6 +505,99 @@ await test("a skipped suite deploys only with proof, and a failure is never repl
     );
   await assert.rejects(deploy(skipped.slice(1), proven), /Verify/);
   assert.equal(proofs, 1);
+});
+
+// Wave 5E: re-running an old workflow run replaced the newer release that was live.
+await test("only the tip of the branch on GitHub deploys, unless a rollback was asked for", async () => {
+  const paths: string[] = [];
+  const github = (sha: string) => (path: string) => {
+    paths.push(path);
+    return Promise.resolve(
+      JSON.stringify({ ref: "refs/heads/x", object: { sha, type: "commit" } }),
+    );
+  };
+  await requireBranchTip(commit, "release/1.0.0", github(commit), false);
+  assert.deepEqual(paths, ["git/ref/heads/release/1.0.0"]);
+
+  await assert.rejects(
+    requireBranchTip(commit, "main", github(head), false),
+    (error: Error) => error.message.includes(head) && error.message.includes("--allow-rollback"),
+  );
+  await requireBranchTip(commit, "main", github(head), true);
+
+  // An answer that names no commit is a refusal, not a match.
+  await assert.rejects(requireBranchTip(commit, "main", () => Promise.resolve("[]"), false));
+});
+
+/** A checkout whose HEAD and local changes a test can move. */
+function checkout() {
+  const state = { head: commit, changes: "" };
+  return {
+    state,
+    git: (...args: string[]) => (args[0] === "status" ? state.changes : state.head),
+  };
+}
+
+await test("a checkout with local changes or another HEAD is refused", () => {
+  const { state, git } = checkout();
+  assert.doesNotThrow(() => requireCheckout(commit, git));
+  state.changes = " M apps/server/src/worker.ts";
+  assert.throws(() => requireCheckout(commit, git), /apps\/server\/src\/worker\.ts/);
+  state.changes = "";
+  state.head = head;
+  assert.throws(() => requireCheckout(commit, git), new RegExp(head));
+});
+
+// Wave 5E: the build and migrations take minutes, and wrangler bundles what is on disk after them.
+await test("a checkout that changes during the build stops the deploy before a Worker is replaced", async () => {
+  for (const change of [{ changes: "?? notes.md" }, { head }]) {
+    const { state, git } = checkout();
+    const ran: string[] = [];
+    const step = (description: string, effect?: () => void) => ({
+      description,
+      run: () => {
+        ran.push(description);
+        effect?.();
+        return Promise.resolve();
+      },
+    });
+    const deploy = runSteps(
+      [step("build", () => Object.assign(state, change)), step("replace a Worker")],
+      () => requireCheckout(commit, git),
+    );
+    await assert.rejects(deploy, /unchanged, clean checkout/);
+    assert.deepEqual(ran, ["build"]);
+  }
+});
+
+// Wave 5E: this step printed "verify … through Access" and checked nothing.
+await test("preview's health is read through Access, and an unread one is never reported as verified", async (t) => {
+  const origin = "https://preview.mytuums.com";
+  const warnings = t.mock.method(console, "warn", () => {});
+  const requests: { url: string; headers: Headers }[] = [];
+  const send: typeof fetch = (url, init) => {
+    // SAFETY: the health check always sends a string URL.
+    requests.push({ url: url as string, headers: new Headers(init?.headers) });
+    return Promise.resolve(Response.json({ status: "ok" }));
+  };
+
+  await verifyPreviewHealth(
+    origin,
+    { CF_ACCESS_CLIENT_ID: "id.access", CF_ACCESS_CLIENT_SECRET: "secret" },
+    send,
+  );
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0]?.url, `${origin}/health`);
+  assert.equal(requests[0].headers.get("cf-access-client-id"), "id.access");
+  assert.equal(requests[0].headers.get("cf-access-client-secret"), "secret");
+  assert.equal(warnings.mock.callCount(), 0);
+
+  for (const env of [{}, { CF_ACCESS_CLIENT_ID: "id.access" }]) {
+    await verifyPreviewHealth(origin, env, send);
+    assert.match(String(warnings.mock.calls.at(-1)?.arguments[0]), /NOT VERIFIED/);
+  }
+  assert.equal(warnings.mock.callCount(), 2);
+  assert.equal(requests.length, 1);
 });
 
 // A pull request skips `reuse`. Without `!cancelled()` the jobs that need it are

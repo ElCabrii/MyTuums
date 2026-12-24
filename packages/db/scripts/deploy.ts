@@ -14,6 +14,7 @@ import {
   requireDeploymentBranch,
   requireTestedTree,
   waitForPreviewChecks,
+  type ReadRepository,
 } from "./preview-deploy-checks.js";
 import {
   LIVE_MODE,
@@ -555,10 +556,31 @@ export function pgDeploySteps(
   } else {
     steps.push({
       description: `verify ${input.webOrigin}/health through Access`,
-      run: () => Promise.resolve(),
+      run: () => verifyPreviewHealth(input.webOrigin),
     });
   }
   return steps;
+}
+
+/**
+ * Preview answers only through Cloudflare Access, so this needs the service token of
+ * docs/operations.md. Without it nothing can be read, and the deploy says so.
+ */
+export async function verifyPreviewHealth(
+  origin: string,
+  env: NodeJS.ProcessEnv = process.env,
+  send: typeof fetch = fetch,
+): Promise<void> {
+  const { CF_ACCESS_CLIENT_ID: id, CF_ACCESS_CLIENT_SECRET: secret } = env;
+  if (id && secret) {
+    const headers = { "CF-Access-Client-Id": id, "CF-Access-Client-Secret": secret };
+    return waitForHealthy(origin, send, { headers });
+  }
+  // In CI an annotation, or a green job would hide it.
+  console.warn(
+    `${env.GITHUB_ACTIONS ? "::warning::" : ""}NOT VERIFIED: ${origin}/health was not read. Set CF_ACCESS_CLIENT_ID ` +
+      "and CF_ACCESS_CLIENT_SECRET, or open it through Access before reopening writes.",
+  );
 }
 
 const appSchema = z.object({
@@ -580,22 +602,54 @@ function packageVersion(): string {
   return z.object({ version: z.string() }).parse(JSON.parse(manifest)).version;
 }
 
+const readGit = (...args: string[]) =>
+  execFileSync("git", args, { cwd: root, encoding: "utf8" }).trim();
+
+/** The build, the migrations and wrangler all use the files on disk: they must be `commit`'s. */
+export function requireCheckout(commit: string, git = readGit): void {
+  // The tree first: a commit made between the two reads still moves HEAD.
+  const changes = git("status", "--porcelain");
+  const head = git("rev-parse", "HEAD");
+  if (head === commit && !changes) return;
+  throw new PgDeployError(
+    `Deployment requires an unchanged, clean checkout of ${commit}. ` +
+      (changes ? `Local changes:\n${changes}` : `HEAD is ${head}.`),
+  );
+}
+
+/** An older commit, such as a re-run workflow's, must not replace the newer release that is live. */
+export async function requireBranchTip(
+  commit: string,
+  branch: string,
+  read: ReadRepository,
+  allowRollback: boolean,
+): Promise<void> {
+  const tip = z
+    .object({ object: z.object({ sha: z.string() }) })
+    .parse(JSON.parse(await read(`git/ref/heads/${branch}`))).object.sha;
+  if (tip === commit) return;
+  if (!allowRollback)
+    throw new PgDeployError(
+      `${branch} on GitHub is at ${tip}, not ${commit}; nothing was changed. Deploy its latest ` +
+        "commit, or pass --allow-rollback to deploy this one on purpose.",
+    );
+  console.log(`Rollback: deploying ${commit} although ${branch} on GitHub is at ${tip}.`);
+}
+
 /** Resolves to the commit it admitted. */
-async function assertDeployment(target: PgDeployTarget): Promise<string> {
-  const git = (...args: string[]) =>
-    execFileSync("git", args, { cwd: root, encoding: "utf8" }).trim();
+async function assertDeployment(target: PgDeployTarget, allowRollback: boolean): Promise<string> {
   const branch =
-    process.env.WORKERS_CI_BRANCH ?? process.env.GITHUB_REF_NAME ?? git("branch", "--show-current");
+    process.env.WORKERS_CI_BRANCH ??
+    process.env.GITHUB_REF_NAME ??
+    readGit("branch", "--show-current");
   const commit = z
     .string()
     .regex(/^[a-f0-9]{40}$/)
-    .parse(process.env.WORKERS_CI_COMMIT_SHA ?? process.env.GITHUB_SHA ?? git("rev-parse", "HEAD"));
-  requireDeploymentBranch(target, branch);
-  if (git("rev-parse", "HEAD") !== commit || git("status", "--porcelain")) {
-    throw new Error(
-      "Deployment requires an unchanged, clean checkout on the target's allowed branch.",
+    .parse(
+      process.env.WORKERS_CI_COMMIT_SHA ?? process.env.GITHUB_SHA ?? readGit("rev-parse", "HEAD"),
     );
-  }
+  requireDeploymentBranch(target, branch);
+  requireCheckout(commit);
   const headers = githubHeaders(process.env.GITHUB_TOKEN);
   const read = repositoryReader(headers);
   await waitForPreviewChecks(
@@ -605,15 +659,27 @@ async function assertDeployment(target: PgDeployTarget): Promise<string> {
     await currentCheckSuite(headers),
     () => requireTestedTree(commit, branch, target, read),
   );
+  // After the wait: a newer commit can land while the checks run.
+  await requireBranchTip(commit, branch, read, allowRollback);
   return commit;
+}
+
+/** The build and the migrations take minutes, so the checkout is read again before every step. */
+export async function runSteps(steps: PgDeployStep[], checkCheckout: () => void): Promise<void> {
+  for (const step of steps) {
+    console.log(step.description);
+    checkCheckout();
+    await step.run();
+  }
 }
 
 export async function runPgDeploy(options: {
   target: PgDeployTarget;
   dryRun: boolean;
   maintenance: MaintenanceMode | undefined;
+  allowRollback: boolean;
 }): Promise<void> {
-  const { target, dryRun, maintenance } = options;
+  const { target, dryRun, maintenance, allowRollback } = options;
   const environments = readPgEnvironments();
   const environment = environments[target];
   const app = readAppConfig(target);
@@ -650,7 +716,7 @@ export async function runPgDeploy(options: {
     return;
   }
 
-  const commit = await assertDeployment(target);
+  const commit = await assertDeployment(target, allowRollback);
   if (
     !process.env.VITE_GOOGLE_CLIENT_ID ||
     process.env.VITE_SOCIAL_PROVIDERS !== "google,discord,twitch"
@@ -663,14 +729,11 @@ export async function runPgDeploy(options: {
   process.env.VITE_GOOGLE_ANALYTICS = app.vars.GOOGLE_ANALYTICS;
   process.env.VITE_APP_RELEASE = appRelease(packageVersion(), commit);
   console.log(`Deploying verified ${target} commit to Postgres ${targetLabel(migrationTarget)}.`);
-  for (const step of steps) {
-    console.log(step.description);
-    await step.run();
-  }
+  await runSteps(steps, () => requireCheckout(commit));
   console.log(
     target === "production"
       ? "Production is deployed on Postgres and /health reports ok. Verify provider behavior before reopening writes or schedules."
-      : "Preview deployment commands completed. Verify preview /health through Access and provider behavior before reopening writes or schedules.",
+      : "Preview deployment commands completed. Verify provider behavior before reopening writes or schedules.",
   );
 }
 
@@ -681,12 +744,14 @@ if (import.meta.url === `file://${process.argv[1]}`) {
         target: { type: "string", default: "preview" },
         "dry-run": { type: "boolean", default: false },
         maintenance: { type: "string" },
+        "allow-rollback": { type: "boolean", default: false },
       },
     });
     await runPgDeploy({
       target: z.enum(["preview", "production"]).parse(values.target),
       dryRun: values["dry-run"] === true,
       maintenance: z.enum(MAINTENANCE_MODES).optional().parse(values.maintenance),
+      allowRollback: values["allow-rollback"] === true,
     });
   } catch (error) {
     console.error(
