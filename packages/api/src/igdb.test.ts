@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { createIgdbClient, IgdbError, type IgdbTransport } from "./igdb.js";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { createIgdbClient, IgdbError, type IgdbClient, type IgdbTransport } from "./igdb.js";
 
 /**
  * The wire contract of the sync's only external dependency, pinned against a
@@ -357,5 +357,40 @@ describe("createIgdbClient.fetchCoverImage", () => {
 
     await expect(client(transport).fetchCoverImage("co1r7e")).rejects.toBeInstanceOf(IgdbError);
     expect(calls).toHaveLength(1);
+  });
+});
+
+describe("createIgdbClient deadline", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it.each([
+    ["token", TOKEN_URL, (igdb: IgdbClient) => igdb.query("games", "fields name;")],
+    ["query", GAMES_URL, (igdb: IgdbClient) => igdb.query("games", "fields name;")],
+    ["top games page", TOP_GAMES_URL, (igdb: IgdbClient) => igdb.listTopGamesPage()],
+    ["cover", "https://images.igdb.com/", (igdb: IgdbClient) => igdb.fetchCoverImage("co1r7e")],
+  ])("ends a %s whose body stalls after its headers, and retries once", async (_, stalls, run) => {
+    vi.useFakeTimers();
+    const stalled: AbortSignal[] = [];
+    const transport: IgdbTransport = {
+      fetch: (url, { signal }) => {
+        if (!url.startsWith(stalls)) return Promise.resolve(new Response(TOKEN_BODY));
+        stalled.push(signal);
+        // One chunk arrives, then nothing more until the request is aborted.
+        const body = new ReadableStream<Uint8Array>({
+          start(controller) {
+            controller.enqueue(new Uint8Array([0x5b]));
+            signal.addEventListener("abort", () => controller.error(new Error("aborted")));
+          },
+        });
+        return Promise.resolve(new Response(body));
+      },
+    };
+
+    const outcome = expect(run(client(transport))).rejects.toMatchObject({ reason: "timeout" });
+    await vi.runAllTimersAsync();
+    await outcome;
+    expect(stalled.map((signal) => signal.aborted)).toEqual([true, true]);
   });
 });

@@ -3,7 +3,7 @@ import { closeDb, db, local } from "./testing/runtime.js";
 
 import { game, mediaIntent } from "@my-tuums/db/schema";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
-import { GAMES_CATALOG_SIZE, GAMES_TWITCH_SIZE } from "./constants.js";
+import { GAME_SLUG_MAX_LENGTH, GAMES_CATALOG_SIZE, GAMES_TWITCH_SIZE } from "./constants.js";
 import {
   addGameToCatalog,
   syncGamesCatalog,
@@ -284,6 +284,13 @@ afterAll(async () => {
   await closeDb();
 });
 
+/** The slugs these games hold now, in the order asked. */
+async function slugsOf(...ids: number[]) {
+  const rows = await db.select({ igdbId: game.igdbId, slug: game.slug }).from(game);
+  const slugs = new Map(rows.map((row) => [row.igdbId, row.slug]));
+  return ids.map((id) => slugs.get(id));
+}
+
 describe("syncGamesCatalog", () => {
   it("fills the 5000-game directory from IGDB without assigning extra Twitch ranks", async () => {
     const catalog = doomCatalog();
@@ -485,6 +492,41 @@ describe("syncGamesCatalog", () => {
     // THE pin (Q28): every row unchanged — not "still present", identical.
     expect(await db.select().from(game)).toEqual(before);
     // And nothing reached the bucket either.
+    expect([...testStorageObjects.keys()]).toEqual([]);
+  });
+
+  it("gives a dropped game's slug to the game IGDB names now, new or already known", async () => {
+    // IGDB no longer returns 901 to 903. Game 10, new here, and game 20, known
+    // under an older slug, now hold two of theirs. It returns 904 with no slug.
+    const filler = fillerGame(FILLER_BASE).slug;
+    await upsertGames(db, [
+      stagedRow({ igdbId: 20, slug: "doom-4" }),
+      stagedRow({ igdbId: 901, slug: "doom" }),
+      stagedRow({ igdbId: 902, slug: "doom-2016" }),
+      stagedRow({ igdbId: 903, slug: "doom-2016-902" }),
+      stagedRow({ igdbId: 904, slug: filler }),
+    ]);
+    const catalog = doomCatalog();
+    catalog.games.set(904, { id: 904, name: "No slug", slug: "" });
+
+    await runSync(catalog);
+
+    expect(await slugsOf(10, 20, FILLER_BASE)).toEqual(["doom", "doom-2016", filler]);
+    // 902 cannot take `doom-2016-902`: 903 holds it.
+    expect(await slugsOf(901, 902, 903)).toEqual(["doom-901", "doom-2016-902-2", "doom-2016-902"]);
+    expect(await slugsOf(904)).toEqual([`${filler}-904`]);
+  });
+
+  it("refuses two games IGDB returns under one slug, before any write", async () => {
+    await upsertGames(db, [stagedRow({ igdbId: 10 })]);
+    const before = await db.select().from(game);
+    testStorageObjects.clear();
+    const catalog = doomCatalog();
+    catalog.games.set(20, { ...catalog.games.get(20)!, slug: "doom" });
+
+    await expect(runSync(catalog)).rejects.toThrow(/duplicate slug "doom"/);
+
+    expect(await db.select().from(game)).toEqual(before);
     expect([...testStorageObjects.keys()]).toEqual([]);
   });
 
@@ -725,6 +767,28 @@ describe("addGameToCatalog", () => {
     expect(key.startsWith(`games/${String(NOSTALE)}-co55220.`)).toBe(true);
     expect(object).toEqual({ contentType: "image/jpeg", bytes: JPEG });
     expect(await db.select().from(mediaIntent)).toEqual([]);
+  });
+
+  it("gives the added game its slug and moves the game that held it aside, once", async () => {
+    const longest = "a".repeat(GAME_SLUG_MAX_LENGTH);
+    await upsertGames(db, [
+      stagedRow({ igdbId: 10, slug: "nostale" }),
+      stagedRow({ igdbId: 11, slug: longest }),
+    ]);
+
+    await runAdd({
+      top: [],
+      games: new Map([[NOSTALE, nostaleRow()]]),
+      covers: new Map([["co55220", JPEG]]),
+    });
+    expect(await slugsOf(NOSTALE, 10)).toEqual(["nostale", "nostale-10"]);
+
+    // The next run leaves that game alone, and a moved slug still fits the page's address.
+    await runAdd(
+      { top: [], games: new Map([[77, { ...fillerGame(77), slug: longest }]]), covers: new Map() },
+      77,
+    );
+    expect(await slugsOf(10, 77, 11)).toEqual(["nostale-10", longest, `${"a".repeat(117)}-11`]);
   });
 
   it("refuses an unknown igdb id and leaves the published catalog untouched", async () => {

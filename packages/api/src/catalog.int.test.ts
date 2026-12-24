@@ -327,6 +327,30 @@ it("grants one lease to concurrent starters and clears an expired one", async ()
   await releaseGameCatalog(db, next);
 });
 
+it("hands slugs from one game to another, whichever of the two is written first", async () => {
+  // 1 and 2 swap; 3, which is new, takes the slug 4 gives up.
+  const staged = [
+    row({ igdbId: 1, slug: "doom" }),
+    row({ igdbId: 2, slug: "doom-2016" }),
+    row({ igdbId: 3, slug: "quake" }),
+    row({ igdbId: 4, slug: "quake-ii" }),
+  ];
+  for (const order of [staged, [...staged].reverse()]) {
+    await reset();
+    await upsertGames(db, [
+      row({ igdbId: 1, slug: "doom-2016" }),
+      row({ igdbId: 2, slug: "doom" }),
+      row({ igdbId: 4, slug: "quake" }),
+    ]);
+    const runningId = await beginGameCatalog(db, new Date());
+    await publishGameCatalog(db, runningId, order, new Date(), order.length);
+
+    expect(
+      await db.select({ igdbId: game.igdbId, slug: game.slug }).from(game).orderBy(game.igdbId),
+    ).toEqual(staged.map(({ igdbId, slug }) => ({ igdbId, slug })));
+  }
+});
+
 it("publishes 131 rows only when the expected count matches, and republishes safely", async () => {
   await upsertGames(db, [row({ igdbId: 1, name: "Original" })]);
   const before = await db.select().from(game);

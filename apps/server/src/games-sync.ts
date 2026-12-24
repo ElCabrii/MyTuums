@@ -1,13 +1,32 @@
 import { parseArgs } from "node:util";
 import { queueGamesSyncPg } from "@my-tuums/api/games-sync-queue";
+import {
+  resolveMaintenanceEnvironment,
+  type MaintenanceEnvironment,
+} from "@my-tuums/db/maintenance-environment";
 import { PgTargetError } from "@my-tuums/db/target";
 
-const usage = "Usage: pnpm --filter @my-tuums/server games:sync";
+const usage =
+  "Usage: pnpm --filter @my-tuums/server games:sync [--remote --environment=preview|production]";
+
+function selectedEnvironment(): MaintenanceEnvironment {
+  try {
+    const { values } = parseArgs({
+      options: {
+        environment: { type: "string", default: "local" },
+        remote: { type: "boolean", default: false },
+      },
+      allowPositionals: false,
+    });
+    return resolveMaintenanceEnvironment(values.environment, values.remote === true);
+  } catch {
+    throw new PgTargetError(usage);
+  }
+}
 
 if (import.meta.url === `file://${process.argv[1]}`) {
   try {
-    parseArgs({ options: {}, allowPositionals: false });
-    await queueGamesSyncPg();
+    await queueGamesSyncPg({ environment: selectedEnvironment() });
   } catch (error) {
     console.error(
       error instanceof PgTargetError
@@ -17,5 +36,3 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     process.exitCode = 1;
   }
 }
-
-export { usage };

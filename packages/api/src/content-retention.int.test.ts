@@ -6,6 +6,7 @@ import {
   appeal,
   conversation,
   conversationParticipant,
+  linkCard,
   mediaIntent,
   message,
   messageAttachment,
@@ -24,8 +25,12 @@ import { purgeDeletedAccounts } from "./account-deletion.js";
 import {
   deleteAbandonedGroups,
   deleteExpiredSessions,
+  deleteStaleLinkCards,
   eraseDeletedContent,
 } from "./content-retention.js";
+import { mediaPathFor } from "./image.js";
+import { linkCardImageObjectKey } from "./link-card.js";
+import { cleanupMediaIntents } from "./media-intents.js";
 import { inviteToGroup, joinGroup } from "./message-groups.js";
 import { canViewMessageMedia } from "./message-media.js";
 import { reportContent } from "./moderation.js";
@@ -36,6 +41,8 @@ import {
   messageReportSnapshot,
   seedPosts,
   setUserRole,
+  testStorage,
+  testStorageObjects,
   truncateAll,
 } from "./testing/harness.js";
 import { closeDb, db } from "./testing/runtime.js";
@@ -588,4 +595,50 @@ it("deletes logins twelve months after they expired, with the browser alerts bou
       .where(sql`expires_at > now()`),
   ).toHaveLength(1);
   expect(await db.select().from(pushSubscription)).toEqual([]);
+});
+
+it("deletes link cards 90 days after their last fetch, with their images, but never a purged one", async () => {
+  const moderator = await createTestUser();
+  const card = (name: string, fetchedDaysAgo: number, imageMediaPath: string | null = null) => ({
+    url: `https://example.com/${name}`,
+    domain: "example.com",
+    title: name,
+    imageMediaPath,
+    fetchedAt: ago(fetchedDaysAgo),
+  });
+  const staleImage = linkCardImageObjectKey(randomUUID(), "image/webp");
+  const freshImage = linkCardImageObjectKey(randomUUID(), "image/webp");
+  for (const key of [staleImage, freshImage])
+    await testStorage.put(key, new Uint8Array([1]), "image/webp");
+  await db.insert(linkCard).values([
+    card("stale", 91, mediaPathFor(staleImage)),
+    card("stale-without-image", 91),
+    // A page that had no preview is remembered as an empty card.
+    { url: "https://example.com/stale-empty", fetchedAt: ago(400) },
+    card("fresh", 89, mediaPathFor(freshImage)),
+    {
+      url: "https://example.com/purged",
+      fetchedAt: ago(400),
+      purgedAt: ago(399),
+      purgedBy: moderator.id,
+      purgedReason: "phishing",
+    },
+  ]);
+
+  expect(await deleteStaleLinkCards(db, 2)).toEqual({ deleted: 2, hasMore: true });
+  expect(await deleteStaleLinkCards(db, 2)).toEqual({ deleted: 1, hasMore: false });
+  expect(await deleteStaleLinkCards(db, 2)).toEqual({ deleted: 0, hasMore: false });
+
+  expect(
+    await db
+      .select({ url: linkCard.url, purgedReason: linkCard.purgedReason })
+      .from(linkCard)
+      .orderBy(linkCard.url),
+  ).toEqual([
+    { url: "https://example.com/fresh", purgedReason: null },
+    { url: "https://example.com/purged", purgedReason: "phishing" },
+  ]);
+  // The queued cleanup removes the deleted card's image from storage, and only that one.
+  expect(await cleanupMediaIntents(db, testStorage)).toEqual({ completed: 1, failed: 0 });
+  expect([...testStorageObjects.keys()]).toEqual([freshImage]);
 });

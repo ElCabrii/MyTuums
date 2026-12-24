@@ -112,6 +112,7 @@ export async function publishGameCatalog(
   const compact = JSON.stringify(
     rows.map((row) => ({
       igdb_id: row.igdbId,
+      slug: row.slug,
       hashtag_key: row.hashtagKey,
       cover_media_path: row.coverMediaPath,
     })),
@@ -124,7 +125,7 @@ export async function publishGameCatalog(
     if (!locked.rows[0]?.owned) throw new CatalogLeaseError();
 
     const withStaged = sql`jsonb_to_recordset(${compact}::jsonb) as staged(
-      igdb_id int, hashtag_key text, cover_media_path text)`;
+      igdb_id int, slug text, hashtag_key text, cover_media_path text)`;
 
     const missing = await tx.execute<{ count: number }>(sql`
       select count(*)::int as count from game
@@ -170,6 +171,14 @@ export async function publishGameCatalog(
     for (const path of requiredCovers) {
       if (!claimedPaths.has(path)) throw new CatalogLeaseError();
     }
+
+    // Slugs are unique and checked row by row, so a game that takes another's
+    // slug would collide if it were written first. Every changing row lets go of
+    // its slug before the upserts; no reader sees the placeholder.
+    await tx.execute(sql`
+      update game set slug = gen_random_uuid()::text
+      from ${withStaged}
+      where staged.igdb_id = game.igdb_id and staged.slug <> game.slug`);
 
     let written = 0;
     for (let offset = 0; offset < rows.length; offset += 100) {

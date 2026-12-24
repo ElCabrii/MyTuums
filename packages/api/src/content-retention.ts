@@ -7,9 +7,10 @@ import { withTransactionRetry, type PgTx } from "./transactions.js";
 
 /**
  * Permanent erasure (docs/product.md, "Content people deleted"): what an author
- * deleted, groups nobody is in, and expired logins. Each function is one
- * bounded, restartable step of the daily pruning job. Everything is decided on
- * the database clock and nothing can be undone.
+ * deleted, groups nobody is in, and expired logins; and, last, stale link cards,
+ * which `CONTENT_ERASURE` does not hold back. Each function is one bounded,
+ * restartable step of the daily pruning job. Everything is decided on the
+ * database clock and nothing can be undone.
  *
  * An open moderation case keeps the content it is about, and files named by any stored report stay until
  * `pruneModerationRecords` deletes that report.
@@ -182,4 +183,33 @@ export async function deleteExpiredSessions(db: Pick<PgDatabase, "execute">, bat
         - ${EXPIRED_SESSION_RETENTION_MONTHS} * interval '1 month'
       limit ${batchSize} for update skip locked)`);
   return { deleted: deleted.rowCount ?? 0, hasMore: deleted.rowCount === batchSize };
+}
+
+const LINK_CARD_RETENTION_DAYS = 90;
+
+/**
+ * Deletes link cards 90 days after their last fetch, and queues their stored
+ * images for cleanup here because no trigger covers a deleted card. This is a
+ * cache, not something a person deleted: the next signed-in view of the link
+ * fetches it again. A purged card is a moderator's decision and is kept.
+ */
+export async function deleteStaleLinkCards(db: Pick<PgDatabase, "execute">, batchSize = 1_000) {
+  // shortcut: fetched_at has no index, so a batch reads the whole table; add one past ~1M links.
+  const result = await db.execute<{ deleted: number }>(sql`
+    with stale as (
+      delete from link_card where id in (
+        select id from link_card
+        where purged_at is null
+          and fetched_at <= clock_timestamp() - ${LINK_CARD_RETENTION_DAYS} * interval '1 day'
+        limit ${batchSize} for update skip locked)
+      returning url, image_media_path
+    ), queued as (
+      insert into media_intent (id, scope, kind, paths, ready_at)
+      select gen_random_uuid()::text, 'link:' || url, 'cleanup', array[image_media_path],
+        date_trunc('milliseconds', clock_timestamp())
+      from stale where image_media_path is not null
+    )
+    select count(*)::int as deleted from stale`);
+  const deleted = result.rows[0]?.deleted ?? 0;
+  return { deleted, hasMore: deleted === batchSize };
 }

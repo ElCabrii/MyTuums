@@ -33,6 +33,7 @@ import {
   isContentErasureOn,
   deleteAbandonedGroups,
   deleteExpiredSessions,
+  deleteStaleLinkCards,
   cleanupNativeAuthorizationCodes,
   purgeDeletedAccounts,
   deliverGamingIntents,
@@ -68,9 +69,9 @@ import { translateGameSummary } from "./translate-summary.js";
 /**
  * Every scheduled job runs here: moderation email cleanup and delivery, notification
  * retention, push delivery, media/Stream cleanup, the daily inventory,
- * games sync and translation. Link-card images have no separate cron; their
- * replaced objects are `link:` media intents and are cleaned by `clean-media`
- * and the daily inventory.
+ * games sync and translation. Link-card images have no separate cron: one that
+ * was replaced, or whose card the daily pruning deleted, is a `link:` media
+ * intent, cleaned by `clean-media` and the daily inventory.
  *
  * A `pg.Client` lives for one step and is closed before the step returns, so
  * a Workflow replay never reuses a stale session.
@@ -373,8 +374,6 @@ export class GameSyncWorkflow extends WorkflowEntrypoint<PgJobsEnv, JobParams> {
   }
 }
 
-type Duty = () => Promise<Rpc.Serializable<unknown>>;
-
 export class MaintenanceWorkflow extends WorkflowEntrypoint<PgJobsEnv, JobParams> {
   run(event: WorkflowEvent<JobParams>, step: WorkflowStep) {
     const { entityId } = event.payload;
@@ -413,6 +412,7 @@ export class MaintenanceWorkflow extends WorkflowEntrypoint<PgJobsEnv, JobParams
               const results: { hasMore: boolean }[] = [
                 await pruneExpiredNotifications(db),
                 await pruneModerationRecords(db),
+                await deleteStaleLinkCards(db),
               ];
               if (erase)
                 results.push(
@@ -432,18 +432,21 @@ export class MaintenanceWorkflow extends WorkflowEntrypoint<PgJobsEnv, JobParams
         if (!more) break;
       }
     } else {
+      // Filled only between steps, never inside one: a replayed instance gets each
+      // finished step's saved result back without running its callback again.
       const failedDuties: string[] = [];
-      const duty = async (
+      const duty = async <T extends Rpc.Serializable<T>>(
         name: string,
         label: string,
-        work: Duty,
+        work: () => Promise<T>,
         config: WorkflowStepConfig = {},
-      ) => {
+      ): Promise<T | undefined> => {
         try {
-          await step.do(name, config, () => safeStep(name, label, work));
+          return await step.do(name, config, () => safeStep(name, label, work));
         } catch {
           failedDuties.push(name);
           reportBackendFailure({ event: "maintenance_duty_failed", service: "jobs", duty: name });
+          return undefined;
         }
       };
       // Account deletion (docs/product.md): reminders queue before delivery so
@@ -458,7 +461,7 @@ export class MaintenanceWorkflow extends WorkflowEntrypoint<PgJobsEnv, JobParams
             queued: await queueDeletionReminders(db),
           })),
       );
-      await duty(
+      const purge = await duty(
         "purge-deleted-accounts",
         "Account purge is temporarily unavailable",
         async () => {
@@ -470,12 +473,12 @@ export class MaintenanceWorkflow extends WorkflowEntrypoint<PgJobsEnv, JobParams
               service: "jobs",
               failed: result.failed,
             });
-            failedDuties.push("purge-deleted-accounts");
           }
           return result;
         },
         { timeout: "2 minutes" },
       );
+      if (purge && purge.failed > 0) failedDuties.push("purge-deleted-accounts");
       // After the purge, so the unlinks of the accounts it deleted go out in this run.
       await duty(
         "deliver-gaming-intents",

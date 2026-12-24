@@ -18,6 +18,7 @@ export { pruneModerationRecords } from "./moderation-retention.js";
 export {
   deleteAbandonedGroups,
   deleteExpiredSessions,
+  deleteStaleLinkCards,
   eraseDeletedContent,
   isContentErasureOn,
 } from "./content-retention.js";

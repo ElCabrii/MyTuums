@@ -324,12 +324,11 @@ async function logged(...parts: string[]) {
     .toBe(true);
 }
 
-async function completed(instance: WorkflowInstance) {
-  await expect
-    .poll(async () => (await instance.status()).status, { timeout: 20_000 })
-    .toBe("complete");
+async function ended(instance: WorkflowInstance, status: "complete" | "errored") {
+  await expect.poll(async () => (await instance.status()).status, { timeout: 20_000 }).toBe(status);
   return instance.status();
 }
+const completed = (instance: WorkflowInstance) => ended(instance, "complete");
 
 describe.skipIf(!reachable)("Postgres Workflows in workerd", () => {
   it("recovers a committed moderation notice through the maintenance Workflow", async () => {
@@ -449,6 +448,33 @@ describe.skipIf(!reachable)("Postgres Workflows in workerd", () => {
       )[0]?.count,
     ).toBe(1);
   }, 30_000);
+
+  it("still fails the run for an account it could not purge when the engine replays it", async () => {
+    const stuck = randomUUID();
+    await pool().query(
+      `insert into "user" (id, email, name, email_verified, deletion_requested_at,
+         deletion_scheduled_for)
+       values ($1, $2, 'Synthetic stuck account', true, now() - interval '31 days',
+         now() - interval '1 day')`,
+      [stuck, `${stuck}@example.test`],
+    );
+    await pool().query(`create function refuse_purge() returns trigger language plpgsql as
+      $$ begin raise exception 'stuck account'; end $$`);
+    await pool().query(`create trigger refuse_purge before delete on "user"
+      for each row execute function refuse_purge()`);
+    const id = `recover-${Date.now()}`;
+    const instance = await workflows.MAINTENANCE_WORKFLOW.create({ id, params: { entityId: id } });
+    const failure = "Maintenance duties failed: purge-deleted-accounts.";
+    expect((await ended(instance, "errored")).error?.message).toBe(failure);
+    await logged("account_purge_failed");
+
+    // The account could go now, but the engine hands the purge's saved result
+    // back without running it again: the account stays, and so must the failure.
+    await pool().query("drop function refuse_purge() cascade");
+    await instance.restart({ from: { name: "deliver-gaming-intents" } });
+    expect((await ended(instance, "errored")).error?.message).toBe(failure);
+    expect(await rows(`delete from "user" where id = $1 returning id`, [stuck])).toHaveLength(1);
+  }, 60_000);
 
   it("executes the bundled video Workflow against Postgres and a native stream through RPC", async () => {
     const authorId = randomUUID();
@@ -646,6 +672,13 @@ describe.skipIf(!reachable)("Postgres Workflows in workerd", () => {
        values ($1, $2, $3, 'follow', now() - interval '91 days')`,
       [randomUUID(), author, follower],
     );
+    const link = `https://example.test/${randomUUID()}`;
+    await pool().query(
+      `insert into link_card (id, url, domain, title, image_media_path, fetched_at)
+       values ($1, $2, 'example.test', 'Old card', '/media/link-cards/old.webp',
+         now() - interval '91 days')`,
+      [randomUUID(), link],
+    );
     const start = Date.now();
     const prune = (contentErasure: string, offset: number) => {
       const id = `prune-${start + offset}-0`;
@@ -659,22 +692,23 @@ describe.skipIf(!reachable)("Postgres Workflows in workerd", () => {
         `select (select count(*)::int from post where id = $1 and content <> '') as posts,
            (select count(*)::int from conversation where id = $2) as groups,
            (select count(*)::int from session where user_id = $3) as logins,
-           (select count(*)::int from notification where recipient_id = $3) as notifications`,
-        [gone, groupId, author],
+           (select count(*)::int from notification where recipient_id = $3) as notifications,
+           (select count(*)::int from link_card where url = $4) as cards,
+           (select count(*)::int from media_intent where scope = 'link:' || $4) as images`,
+        [gone, groupId, author, link],
       );
       return counts;
     };
 
-    const mistyped = await prune("Off", 0);
-    await expect
-      .poll(async () => (await mistyped.status()).status, { timeout: 20_000 })
-      .toBe("errored");
-    expect(await left()).toEqual({ posts: 1, groups: 1, logins: 1, notifications: 1 });
+    await ended(await prune("Off", 0), "errored");
+    const erasable = { posts: 1, groups: 1, logins: 1 };
+    expect(await left()).toEqual({ ...erasable, notifications: 1, cards: 1, images: 0 });
     // Off holds back the erasures alone: the other pruning still runs.
     await completed(await prune("off", 1));
-    expect(await left()).toEqual({ posts: 1, groups: 1, logins: 1, notifications: 0 });
+    const pruned = { notifications: 0, cards: 0, images: 1 };
+    expect(await left()).toEqual({ ...erasable, ...pruned });
     await completed(await prune("on", 2));
-    expect(await left()).toEqual({ posts: 0, groups: 0, logins: 0, notifications: 0 });
+    expect(await left()).toEqual({ posts: 0, groups: 0, logins: 0, ...pruned });
   }, 60_000);
 
   it("does not expose an HTTP handler", async () => {

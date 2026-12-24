@@ -61,6 +61,23 @@ async function schedule(id: string, daysFromNow: number) {
 const exists = async (id: string) =>
   (await db.select({ id: user.id }).from(user).where(eq(user.id, id))).length === 1;
 
+/** Runs `work` while deleting any of these accounts fails, the way a constraint or a timeout would. */
+async function withStuckAccounts(accounts: { id: string }[], work: () => Promise<void>) {
+  await db.execute(sql`
+    create function refuse_stuck_purge() returns trigger language plpgsql as $$
+    begin raise exception 'stuck account'; end $$`);
+  try {
+    await db.execute(
+      sql.raw(`create trigger refuse_stuck_purge before delete on "user" for each row
+        when (old.id in (${accounts.map(({ id }) => `'${id}'`).join(", ")}))
+        execute function refuse_stuck_purge()`),
+    );
+    await work();
+  } finally {
+    await db.execute(sql`drop function refuse_stuck_purge() cascade`);
+  }
+}
+
 describe("purging deactivated accounts", () => {
   it("deletes only accounts whose grace period has ended", async () => {
     const overdue = await createTestUser();
@@ -76,16 +93,14 @@ describe("purging deactivated accounts", () => {
     expect(await exists(active.id)).toBe(true);
   });
 
-  it("is batched, oldest first, and a replay finds nothing left", async () => {
+  it("is batched, and a replay finds nothing left", async () => {
     const accounts = await Promise.all([createTestUser(), createTestUser(), createTestUser()]);
-    await schedule(accounts[0].id, -3);
-    await schedule(accounts[1].id, -2);
-    await schedule(accounts[2].id, -1);
+    for (const { id } of accounts) await schedule(id, -1);
 
     expect(await purgeDeletedAccounts(db, 2)).toEqual({ purged: 2, failed: 0, hasMore: true });
-    expect(await exists(accounts[0].id)).toBe(false);
-    expect(await exists(accounts[1].id)).toBe(false);
-    expect(await exists(accounts[2].id)).toBe(true);
+    // Which two go is a random draw, so only the count is certain.
+    const left = await Promise.all(accounts.map(({ id }) => exists(id)));
+    expect(left.filter(Boolean)).toHaveLength(1);
 
     expect(await purgeDeletedAccounts(db, 2)).toEqual({ purged: 1, failed: 0, hasMore: false });
     expect(await purgeDeletedAccounts(db, 2)).toEqual({ purged: 0, failed: 0, hasMore: false });
@@ -108,23 +123,30 @@ describe("purging deactivated accounts", () => {
     const behind = await createTestUser();
     await schedule(stuck.id, -2);
     await schedule(behind.id, -1);
-    // A database-side failure for exactly one account, the way a constraint
-    // or a statement timeout inside the delete would surface.
-    await db.execute(sql`
-      create function refuse_stuck_purge() returns trigger language plpgsql as $$
-      begin raise exception 'stuck account'; end $$`);
-    await db.execute(
-      sql.raw(`create trigger refuse_stuck_purge before delete on "user"
-        for each row when (old.id = '${stuck.id}') execute function refuse_stuck_purge()`),
-    );
-    try {
+    await withStuckAccounts([stuck], async () => {
       expect(await purgeDeletedAccounts(db)).toEqual({ purged: 1, failed: 1, hasMore: false });
       expect(await exists(behind.id)).toBe(false);
       expect(await exists(stuck.id)).toBe(true);
-    } finally {
-      await db.execute(sql`drop trigger refuse_stuck_purge on "user"`);
-      await db.execute(sql`drop function refuse_stuck_purge()`);
-    }
+    });
+  });
+
+  it("still reaches healthy accounts when more than a whole batch keeps failing", async () => {
+    // Eleven failing accounts, all due before the healthy ones: a batch of ten
+    // taken oldest first would hold only failing accounts, on every run.
+    const stuck = await Promise.all(Array.from({ length: 11 }, () => createTestUser()));
+    const healthy = await Promise.all([createTestUser(), createTestUser()]);
+    for (const { id } of stuck) await schedule(id, -2);
+    for (const { id } of healthy) await schedule(id, -1);
+
+    await withStuckAccounts(stuck, async () => {
+      let purged = 0;
+      // A run misses a given account at most 3 times in 13, so 40 misses in a row do not happen.
+      for (let run = 0; run < 40 && purged < healthy.length; run += 1)
+        purged += (await purgeDeletedAccounts(db)).purged;
+    });
+
+    for (const { id } of healthy) expect(await exists(id)).toBe(false);
+    for (const { id } of stuck) expect(await exists(id)).toBe(true);
   });
 
   it("removes what the account owned and records the media cleanup it leaves behind", async () => {
