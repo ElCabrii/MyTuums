@@ -4,6 +4,7 @@ import {
   useRef,
   useState,
   type CSSProperties,
+  type KeyboardEvent,
   type PointerEvent,
 } from "react";
 import { IMAGE_LIMITS, type ImageKind } from "@my-tuums/api/constants";
@@ -54,8 +55,29 @@ import { m } from "@/paraglide/messages.js";
 /** The most the editor will zoom in; beyond this a crop is a sub-pixel sliver. */
 const MAX_CROP_SCALE = 8;
 
-/** Wheel zoom step: one notch in or out. */
+/** Zoom step: one wheel notch or key press, in or out. */
 const ZOOM_STEP = 1.1;
+
+/** How far an arrow key moves the image, as a share of the crop frame. */
+const PAN_STEP = 0.05;
+
+/** The image follows the arrow, as it follows a drag, so the crop window goes the other way. */
+const KEY_CHANGES = new Map<string, CropChange>([
+  ["ArrowLeft", { x: PAN_STEP }],
+  ["ArrowRight", { x: -PAN_STEP }],
+  ["ArrowUp", { y: PAN_STEP }],
+  ["ArrowDown", { y: -PAN_STEP }],
+  ["+", { zoom: ZOOM_STEP }],
+  ["=", { zoom: ZOOM_STEP }],
+  ["-", { zoom: 1 / ZOOM_STEP }],
+]);
+
+/** A move, as a share of the crop window, and a zoom factor. */
+interface CropChange {
+  x?: number;
+  y?: number;
+  zoom?: number;
+}
 
 /** Leaves room for the dialog header and actions without shrinking the source preview arbitrarily. */
 const BANNER_PREVIEW_MAX_HEIGHT_DVH = 55;
@@ -165,6 +187,34 @@ export function ImageCropDialog({
     applyPendingDrag();
   }, [applyPendingDrag]);
 
+  /** Changes the latest crop, never one captured by a listener that outlives many renders. */
+  const changeCrop = useCallback(
+    ({ x = 0, y = 0, zoom = 1 }: CropChange) => {
+      if (!dims) return;
+      flushPendingDrag();
+      const from = cropRef.current;
+      const rect = calculateCropRect(dims, kind, from);
+      // The zoom floor is the slot's default window (`minCropScale`) — below it
+      // the window would leave the source.
+      const scale = Math.max(from.scale * zoom, minCropScale(dims, kind));
+      const next = clampCrop(
+        {
+          x: from.x + x * (rect.width / dims.width),
+          y: from.y + y * (rect.height / dims.height),
+          scale: Math.min(scale, MAX_CROP_SCALE),
+        },
+        dims,
+        kind,
+      );
+      cropRef.current = next;
+      setCrop(next);
+      // A drag in progress goes on from here: from the crop captured at
+      // pointer-down, its next move would undo this change.
+      if (dragRef.current) dragRef.current.crop = next;
+    },
+    [dims, flushPendingDrag, kind],
+  );
+
   useEffect(
     () => () => {
       const animationFrameId = dragRef.current?.animationFrameId;
@@ -203,43 +253,19 @@ export function ImageCropDialog({
   }, [file]);
 
   useEffect(() => {
-    if (!frame || !dims) return;
+    if (!frame) return;
     const onWheel = (event: WheelEvent) => {
       // The page must not scroll while the person is zooming the crop.
       event.preventDefault();
-      flushPendingDrag();
-      const factor = event.deltaY < 0 ? ZOOM_STEP : 1 / ZOOM_STEP;
-      // Zoom from the latest descriptor, not the one this listener attached
-      // with: reading a captured `crop` would make every notch zoom from the
-      // same starting scale. The floor is the slot's default window
-      // (`minCropScale`) — below it the window would leave the source.
-      const next = clampCrop(
-        {
-          x: cropRef.current.x,
-          y: cropRef.current.y,
-          scale: Math.min(
-            Math.max(cropRef.current.scale * factor, minCropScale(dims, kind)),
-            MAX_CROP_SCALE,
-          ),
-        },
-        dims,
-        kind,
-      );
-      cropRef.current = next;
-      setCrop(next);
-      // Zooming mid-drag must not strand the drag on the descriptor captured
-      // at pointer-down: the next pointer-move would pan at the pre-zoom scale
-      // and revert the zoom the person just chose. Rebase the anchor onto the
-      // zoomed descriptor — and onto the pointer's current position, because
-      // the zoomed crop already includes every pixel panned so far and the
-      // move delta must not count them twice.
+      changeCrop({ zoom: event.deltaY < 0 ? ZOOM_STEP : 1 / ZOOM_STEP });
+      // The zoomed crop already includes every pixel panned so far; move the
+      // drag's anchor to the pointer, so its next move does not count them twice.
       const drag = dragRef.current;
       if (drag) {
         drag.lastX = event.clientX;
         drag.lastY = event.clientY;
         drag.pendingX = event.clientX;
         drag.pendingY = event.clientY;
-        drag.crop = next;
       }
     };
     // Not React's `onWheel`: React attaches wheel passively at the root, so a
@@ -247,7 +273,15 @@ export function ImageCropDialog({
     // behind the dialog while the person zooms.
     frame.addEventListener("wheel", onWheel, { passive: false });
     return () => frame.removeEventListener("wheel", onWheel);
-  }, [dims, flushPendingDrag, frame, kind]);
+  }, [changeCrop, frame]);
+
+  function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+    const change = KEY_CHANGES.get(event.key);
+    // With a modifier these belong to the browser: page zoom, back and forward.
+    if (!change || event.ctrlKey || event.metaKey || event.altKey) return;
+    event.preventDefault();
+    changeCrop(change);
+  }
 
   function onPointerDown(event: PointerEvent<HTMLDivElement>) {
     if (!dims || !frame) return;
@@ -332,8 +366,13 @@ export function ImageCropDialog({
           ) : (
             <div
               ref={frameRef}
-              className="bg-muted relative mx-auto w-full cursor-grab touch-none overflow-hidden rounded-lg select-none active:cursor-grabbing"
+              // An application, so a screen reader passes the arrow keys on.
+              role="application"
+              aria-label={label}
+              tabIndex={0}
+              className="bg-muted focus-visible:ring-ring/50 relative mx-auto w-full cursor-grab touch-none overflow-hidden rounded-lg outline-none select-none focus-visible:ring-[3px] active:cursor-grabbing"
               style={frameStyle}
+              onKeyDown={onKeyDown}
               onPointerDown={onPointerDown}
               onPointerMove={onPointerMove}
               onPointerUp={onPointerEnd}
