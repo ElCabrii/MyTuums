@@ -327,8 +327,9 @@ error-code enum for it.
   the stamped rows only; nothing is derived from live state.
 - **User matching has one definition.** `matchesUserQuery` backs the typeahead
   and user search REST routes and `moderation.searchUsers`; `src/search-text.ts`
-  folds accents for display text and games, while the ASCII-only username arm
-  keeps its indexed prefix range. The two bounded lookups share `userQueryRank`;
+  folds accents for display text and games. Handles are ASCII and lowercased by a
+  trigger, so only the query is folded for them: one arm is an indexed prefix
+  range, the other finds it anywhere. The two bounded lookups share `userQueryRank`;
   the user search route keeps its `(createdAt, id)` keyset. The moderation
   lookup skips the visibility filter (staff must reach banned or blocked
   accounts) and returns `role`.

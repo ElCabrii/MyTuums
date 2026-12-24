@@ -197,7 +197,7 @@ checks the list for raw database errors. **Tested.**
 select pg_catalog.translate(pg_catalog.casefold(public.unaccent('public.unaccent'::pg_catalog.regdictionary, value)), 'ς', 'σ')
 ```
 
-Fold the bound query through the same function too — never in JavaScript against a different dictionary. `position((select public.mytuums_search_fold($1)) in public.mytuums_search_fold(column)) > 0` is the only search predicate. Never build a `LIKE` pattern from visitor text.
+Fold the bound query through the same function too — never in JavaScript against a different dictionary. `position((select public.mytuums_search_fold($1)) in public.mytuums_search_fold(column)) > 0` is the only search predicate. `user.username` is the one column compared without its fold: handles are ASCII and a trigger lowercases them, so folding every row changed nothing and cost a third of a user search. Never build a `LIKE` pattern from visitor text.
 
 **Tests.** `createPgTestDatabase()` copies one migrated template per test file and refuses a non-`_test` name or non-local host. Use two real connections for every "two at once" case. Count trips by wrapping the execution method, not by counting statements: a D1 `batch` is one trip, while a Postgres transaction is `BEGIN` + each statement + `COMMIT`. The API suites use a plain pool, so they count `BEGIN` as a trip that the Workers' request database saves. That pool goes through a local PgBouncer in transaction mode, so code that relies on session state fails there first.
 

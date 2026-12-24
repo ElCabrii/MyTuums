@@ -30,12 +30,15 @@ const searchUserSelection = (viewerId: string) => ({
   hasRequested: viewerHasRequested(viewerId),
 });
 
-/** The one definition of "this account is the one you typed"; three arms. */
+/**
+ * The one definition of "this account is the one you typed"; three arms. A handle is ASCII and
+ * a trigger lowercases it, so only the query is folded. Every caller refuses a NUL first.
+ */
 export function matchesUserQuery(q: string) {
   return sql<boolean>`(
     (${matchesUsernamePrefix(user.username, q)})
+    or position((select public.mytuums_search_fold(${q})) in ${user.username}) > 0
     or ${containsText(user.name, q)}
-    or ${containsText(user.displayUsername, q)}
   )`;
 }
 

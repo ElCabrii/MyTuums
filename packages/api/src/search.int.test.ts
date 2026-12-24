@@ -300,6 +300,10 @@ describe("search.typeahead", () => {
 
     const byAccented = await searchTypeahead(db, { q: "café", viewerId: viewer.id });
     expect(byAccented.users.map((u) => u.id)).toContain(cafe.id);
+
+    // The middle of a handle is another arm, which folds the query and not the column.
+    const fromTheMiddle = await searchTypeahead(db, { q: "AFÉ", viewerId: viewer.id });
+    expect(fromTheMiddle.users.map((u) => u.id)).toEqual([cafe.id]);
   });
 
   it("treats % in a query as a literal — 100% finds only posts that contain a percent sign", async () => {
