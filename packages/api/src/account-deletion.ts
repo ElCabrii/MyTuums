@@ -135,7 +135,9 @@ export async function queueDeletionReminders(db: PgDatabase, limit = 25): Promis
  * cascades remove owned rows, and the database triggers record cleanup intents
  * for media and Stream videos, which the other maintenance duties then remove
  * (docs/product.md, "Account deletion"). An account whose delete fails is
- * skipped and counted in `failed`; it stays due and is tried again next run.
+ * skipped and counted in `failed`, and stays due. The batch is a random draw of
+ * the due accounts. Taken oldest first, `limit` accounts that keep failing would
+ * fill every batch, and no later account would ever be purged.
  */
 export async function purgeDeletedAccounts(
   db: PgDatabase,
@@ -144,7 +146,7 @@ export async function purgeDeletedAccounts(
   const due = await db.execute<{ id: string }>(sql`
     select id from "user"
     where deletion_scheduled_for is not null and deletion_scheduled_for <= ${clock}
-    order by deletion_scheduled_for, id
+    order by random()
     limit ${limit + 1}`);
   let purged = 0;
   let failed = 0;
@@ -164,8 +166,8 @@ export async function purgeDeletedAccounts(
         }),
       );
     } catch {
-      // One account that cannot be deleted must not stop the ones behind it.
-      // The caller reports the count; the account stays first in line.
+      // One account that cannot be deleted must not stop the rest of the batch.
+      // The caller reports the count; the account stays due for a later draw.
       failed += 1;
     }
   }
