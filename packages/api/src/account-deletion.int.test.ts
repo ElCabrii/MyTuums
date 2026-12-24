@@ -325,6 +325,8 @@ describe("replies by other people survive a purge", () => {
     });
     const replies = await restRequest(`/api/v1/posts/${ownId}/replies`, {}, other);
     expect(items.parse(await replies.json()).items.map((item) => item.id)).toEqual([replyId]);
+    const below = await restRequest(`/api/v1/posts/${replyId}/replies/continuation`, {}, other);
+    expect(below.status).toBe(200);
   });
 
   it("stays out of feeds, search, profiles, bookmarks and reposts", async () => {

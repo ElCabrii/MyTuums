@@ -154,7 +154,7 @@ error-code enum for it.
 - **A post can have no author: the account tombstone.** `post.author_id` is null
   only for a post of a purged account that others replied to (database trigger
   `user_posts_tombstoned`; `deleted_at` is set, content empty). Thread readers
-  (`getThread`, the reply list, continuations, `visiblePostAuthorId`) left-join
+  (`getThread`, the reply list, continuations) left-join
   `user` and read the author through `postSelection`'s blank card, and
   `invisibleAuthor` treats a null author as visible; every feed, search,
   bookmark, repost, ranking and write path inner-joins `user`, so a tombstone

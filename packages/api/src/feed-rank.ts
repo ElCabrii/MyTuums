@@ -684,17 +684,13 @@ export async function buildRankSnapshot(
 
   const windowCutoff = (days: number) => new Date(args.now.getTime() - days * 86_400_000);
 
-  const collect = async (days: number): Promise<RankCandidate[]> => {
-    const cutoff = windowCutoff(days);
-    const armArgs = {
-      viewerId: args.viewerId,
-      scope: args.scope,
-      cutoff,
-      q: args.q,
-      gameHashtagKey: gameHashtagKey ?? undefined,
-    };
-    const authored = await fetchAuthoredCandidates(db, armArgs);
-    const reposts = await fetchRepostCandidates(db, armArgs);
+  const armArgs = {
+    viewerId: args.viewerId,
+    scope: args.scope,
+    q: args.q,
+    gameHashtagKey: gameHashtagKey ?? undefined,
+  };
+  const merge = (authored: RankCandidate[], reposts: RankCandidate[]): RankCandidate[] => {
     const byPost = new Map<string, RankCandidate>();
     for (const candidate of [...authored, ...reposts]) {
       const current = byPost.get(candidate.postId);
@@ -712,9 +708,22 @@ export async function buildRankSnapshot(
     return scoped.slice(0, FEED_RANK_POOL_LIMIT);
   };
 
-  let candidates = await collect(FEED_RANK_WINDOW_DAYS);
+  const cutoff = windowCutoff(FEED_RANK_WINDOW_DAYS);
+  const maxCutoff = windowCutoff(FEED_RANK_WINDOW_MAX_DAYS);
+  const authored = await fetchAuthoredCandidates(db, { ...armArgs, cutoff });
+  // Few posts so far may mean a quiet week, so the reposts are read for the longer
+  // window right away: a sparse pool then only reads its posts again.
+  const reposts = await fetchRepostCandidates(db, {
+    ...armArgs,
+    cutoff: authored.length < FEED_RANK_SPARSE_THRESHOLD ? maxCutoff : cutoff,
+  });
+  let candidates = merge(
+    authored,
+    reposts.filter((repost) => repost.eventAt >= cutoff),
+  );
   if (candidates.length < FEED_RANK_SPARSE_THRESHOLD) {
-    candidates = await collect(FEED_RANK_WINDOW_MAX_DAYS);
+    const older = await fetchAuthoredCandidates(db, { ...armArgs, cutoff: maxCutoff });
+    candidates = merge(older, reposts);
   }
 
   const bucketedNow = rankBucketedNow(args.now);

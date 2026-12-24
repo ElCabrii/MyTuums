@@ -1,6 +1,7 @@
 import { AppError } from "./errors.js";
 import { and, desc, eq, isNull, not, or, sql, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
+import type { SelectResultFields } from "drizzle-orm/query-builders/select.types";
 import type { PgDatabase } from "@my-tuums/db";
 import { follow, game, post, postBookmark, postLike, postRepost, user } from "@my-tuums/db/schema";
 import { z } from "zod";
@@ -40,15 +41,13 @@ import {
 import { keysetPage } from "./pagination.js";
 import { containsHashtag, containsText } from "./search-text.js";
 import { runSql, textIn } from "./sql.js";
-import { userCardColumns, viewerIsFollowing } from "./users.js";
+import { viewerIsFollowing } from "./users.js";
 import {
   invisibleAuthor,
   invisibleAuthorOf,
   privatePostHidden,
   privatePostHiddenOf,
-  privateUserHidden,
   privateUserHiddenOf,
-  visibleUser,
 } from "./visibility.js";
 import { selectReplyBranch, type ReplyBranchNode } from "./reply-branch.js";
 
@@ -283,27 +282,6 @@ export type RepostAttribution = {
 type ReplyDescendant = ReplyBranchNode & { rootPostId: string };
 
 /**
- * The author of a post the viewer may see: `undefined` when it is hidden or
- * absent, `null` for an account tombstone (visible, but no one to follow a
- * branch of).
- */
-async function visiblePostAuthorId(
-  db: Pick<PgDatabase, "select">,
-  viewerId: string | null,
-  postId: string,
-): Promise<{ authorId: string | null } | undefined> {
-  const [visiblePost] = await db
-    .select({ authorId: post.authorId })
-    .from(post)
-    .leftJoin(user, eq(user.id, post.authorId))
-    .where(
-      and(eq(post.id, postId), not(invisibleAuthor(viewerId)), not(privatePostHidden(viewerId))),
-    )
-    .limit(1);
-  return visiblePost;
-}
-
-/**
  * The bounded reply continuation.
  * A recursive term may not carry ORDER BY or LIMIT here, so each node's
  * oldest `THREAD_REPLY_BRANCH_CHILD_FANOUT` children are chosen by a LATERAL
@@ -320,75 +298,84 @@ async function visiblePostAuthorId(
 async function replyContinuationPages(args: {
   db: PgDatabase;
   viewerId: string | null;
-  focusedAuthorId: string | null;
+  /** The post on screen. While it is hidden from the viewer, no branch is shown. */
+  focusedPostId: string;
   rootPostIds: readonly string[];
   limit: number;
   cursors?: ReadonlyMap<string, string>;
 }) {
   if (args.rootPostIds.length === 0) return [];
 
-  const descendantIds = await runSql<{ id: string; root_id: string }>(
+  const rows = await runSql<{
+    id: string;
+    root_id: string;
+    parent_id: string;
+    author_id: string | null;
+    created_at: string;
+    focused_author_id: string | null;
+  }>(
     args.db,
     sql`
     with recursive roots(root_id) as (
       select unnest(${sql.param([...args.rootPostIds])}::text[])
     ),
+    focused as (
+      select ${post.authorId} as author_id from ${post}
+      left join ${user} on ${user.id} = ${post.authorId}
+      where ${post.id} = ${args.focusedPostId}
+        and not ${invisibleAuthor(args.viewerId)} and not ${privatePostHidden(args.viewerId)}
+    ),
     descendants as (
-      select child.id, child.parent_id, roots.root_id, 1 as depth
+      select child.*, roots.root_id, 1 as depth
       from roots
       cross join lateral (
-        select id, parent_id from ${post}
+        select id, parent_id, author_id, created_at from ${post}
         where parent_id = roots.root_id
         order by created_at asc, id asc
         limit ${THREAD_REPLY_BRANCH_CHILD_FANOUT}
       ) child
       union all
-      select child.id, child.parent_id, descendants.root_id, descendants.depth + 1
+      select child.*, descendants.root_id, descendants.depth + 1
       from descendants
       cross join lateral (
-        select id, parent_id from ${post}
+        select id, parent_id, author_id, created_at from ${post}
         where parent_id = descendants.id
         order by created_at asc, id asc
         limit ${THREAD_REPLY_BRANCH_CHILD_FANOUT}
       ) child
       where descendants.depth < ${THREAD_REPLY_BRANCH_MAX_DEPTH}
     )
-    select id, root_id from descendants
+    select descendants.id, root_id, parent_id, descendants.author_id, created_at,
+      focused.author_id as focused_author_id
+    from descendants cross join focused
     limit ${THREAD_REPLY_BRANCH_DESCENDANT_BUDGET}
   `,
   );
 
-  if (descendantIds.length === 0) return [];
+  const [first] = rows;
+  if (!first) return [];
 
-  const metadataRows = await args.db
-    .select({
-      id: post.id,
-      parentId: post.parentId,
-      authorId: post.authorId,
-      createdAt: post.createdAt,
-    })
-    .from(post)
-    .where(
-      textIn(
-        post.id,
-        descendantIds.map((row) => row.id),
-      ),
-    );
-
-  const rootByPostId = new Map(descendantIds.map((row) => [row.id, row.root_id]));
   const descendantsByRoot = new Map<string, ReplyDescendant[]>();
-  for (const row of metadataRows) {
-    const rootPostId = rootByPostId.get(row.id);
-    if (!rootPostId || !row.parentId) continue;
-    const descendants = descendantsByRoot.get(rootPostId) ?? [];
-    descendants.push({ ...row, parentId: row.parentId, rootPostId });
-    descendantsByRoot.set(rootPostId, descendants);
+  for (const row of rows) {
+    const descendants = descendantsByRoot.get(row.root_id) ?? [];
+    descendants.push({
+      id: row.id,
+      parentId: row.parent_id,
+      authorId: row.author_id,
+      createdAt: new Date(row.created_at),
+      rootPostId: row.root_id,
+    });
+    descendantsByRoot.set(row.root_id, descendants);
   }
 
   const branchByRoot = new Map(
     args.rootPostIds.map((rootPostId) => [
       rootPostId,
-      selectReplyBranch(rootPostId, args.focusedAuthorId, descendantsByRoot.get(rootPostId) ?? []),
+      selectReplyBranch(
+        rootPostId,
+        first.focused_author_id,
+        descendantsByRoot.get(rootPostId) ?? [],
+      ),
     ]),
   );
   const selectedIds = [...branchByRoot.values()].flatMap((branch) => branch.map((row) => row.id));
@@ -441,15 +428,22 @@ async function replyContinuationPages(args: {
   });
 }
 
+const focusedPost = alias(post, "focused_post");
+const focusedAuthor = alias(user, "focused_author");
 const feedOriginal = alias(post, "feed_original");
 const feedReposter = alias(user, "feed_reposter");
 const feedOriginalAuthor = alias(user, "feed_original_author");
+const feedReposterCard = sql`jsonb_build_object('id', ${feedReposter.id}, 'name', ${feedReposter.name},
+  'username', ${feedReposter.username}, 'displayUsername', ${feedReposter.displayUsername},
+  'image', ${feedReposter.image})`;
+type ReposterCard = Omit<RepostAttribution, "repostedAt">;
+type RankedReposter = { followed: boolean; card: ReposterCard };
 
 type FeedEventRow = {
   event_at: Date;
   post_id: string;
   reposter_id: string | null;
-  reposter_key: string;
+  reposter: ReposterCard | null;
 };
 
 async function feedEventPage(
@@ -553,7 +547,10 @@ async function feedEventPage(
         limit ${args.limit + 1})
         ${repostArm ? sql`${repostArm}` : sql``}
       )
-      select event_at, post_id, reposter_id, reposter_key from events
+      select event_at, post_id, reposter_id,
+        (select ${feedReposterCard} from ${user} as feed_reposter
+          where ${feedReposter.id} = events.reposter_id) as reposter
+      from events
       order by event_at desc, post_id desc, reposter_key desc
       limit ${args.limit + 1}
     `,
@@ -578,31 +575,13 @@ async function feedEventPage(
     .where(textIn(post.id, [...new Set(page.map((event) => event.post_id))]));
   const rowById = new Map(postRows.map((row) => [row.id, row]));
 
-  const reposterIds = [
-    ...new Set(page.map((event) => event.reposter_id).filter((id): id is string => id !== null)),
-  ];
-  const reposters = reposterIds.length
-    ? await db
-        .select(userCardColumns())
-        .from(user)
-        .where(
-          and(
-            textIn(user.id, reposterIds),
-            visibleUser(args.viewerId),
-            not(privateUserHidden(args.viewerId)),
-          ),
-        )
-    : [];
-  const reposterById = new Map(reposters.map((rep) => [rep.id, rep]));
-
   type FeedItem = Omit<(typeof postRows)[number], "originalUnavailable">;
   const items: FeedItem[] = [];
 
   for (const event of page) {
     const row = rowById.get(event.post_id);
     if (!row) continue;
-    const reposter = event.reposter_id ? reposterById.get(event.reposter_id) : undefined;
-    if (event.reposter_id && !reposter) continue;
+    const { reposter } = event;
 
     const { originalUnavailable, ...visibleRow } = row;
 
@@ -670,6 +649,9 @@ async function hydrateRankedSlice(args: {
 }) {
   if (args.slice.length === 0) return [];
   const postIds = [...new Set(args.slice.map((item) => item.postId))];
+  const reposterByPost = Object.fromEntries(
+    args.slice.flatMap((item) => (item.reposterId ? [[item.postId, item.reposterId]] : [])),
+  );
   const selection = {
     ...postSelection(args.viewerId),
     authorId: sql<string>`${post.authorId}`,
@@ -677,11 +659,20 @@ async function hydrateRankedSlice(args: {
     removedAt: post.removedAt,
     deletedAt: post.deletedAt,
     followed: viewerIsFollowing(args.viewerId),
+    // The entry's repost, when it still stands and this viewer may see who made it.
+    reposter: sql<RankedReposter | null>`(
+      select jsonb_build_object(
+        'followed', ${viewerIsFollowing(args.viewerId, feedReposter.id)},
+        'card', ${feedReposterCard}
+      )
+      from ${postRepost}
+      join ${user} as feed_reposter on ${feedReposter.id} = ${postRepost.userId}
+      where ${postRepost.postId} = ${post.id}
+        and ${postRepost.userId} = ${JSON.stringify(reposterByPost)}::jsonb ->> ${post.id}
+        and not ${invisibleAuthorOf(args.viewerId, feedReposter.id, feedReposter)}
+        and not ${privateUserHiddenOf(args.viewerId, feedReposter)}
+    )`,
   };
-  const repostPairs = args.slice.filter(
-    (item): item is { postId: string; reposterId: string; eventAt: string } =>
-      item.reposterId !== null,
-  );
   const rows = await args.db
     .select(selection)
     .from(post)
@@ -694,45 +685,19 @@ async function hydrateRankedSlice(args: {
         not(privatePostHidden(args.viewerId)),
       ),
     );
-  const reposterMatches =
-    repostPairs.length === 0
-      ? []
-      : await args.db
-          .select({
-            postId: postRepost.postId,
-            userId: postRepost.userId,
-            followed: viewerIsFollowing(args.viewerId),
-            ...userCardColumns(),
-          })
-          .from(postRepost)
-          .innerJoin(user, eq(user.id, postRepost.userId))
-          .where(
-            and(
-              or(
-                ...repostPairs.map((item) =>
-                  and(eq(postRepost.postId, item.postId), eq(postRepost.userId, item.reposterId)),
-                ),
-              ),
-              visibleUser(args.viewerId),
-              not(privateUserHidden(args.viewerId)),
-            ),
-          );
   const rowById = new Map(rows.map((row) => [row.id, row]));
-  const repostByKey = new Map(
-    reposterMatches.map(({ postId, userId, followed, ...card }) => [
-      `${postId}:${userId}`,
-      { userId, followed, card },
-    ]),
-  );
 
   // One item shape with a nullable `repostedBy`.
   const items: Array<
-    Omit<(typeof rows)[number], "authorId" | "rawContent" | "removedAt" | "deletedAt" | "followed">
+    Omit<
+      (typeof rows)[number],
+      "authorId" | "rawContent" | "removedAt" | "deletedAt" | "followed" | "reposter"
+    >
   > = [];
   for (const entry of args.slice) {
     const row = rowById.get(entry.postId);
     if (!row) continue;
-    const { authorId, rawContent, removedAt, deletedAt, followed, ...visibleRow } = row;
+    const { authorId, rawContent, removedAt, deletedAt, followed, reposter, ...visibleRow } = row;
     if (deletedAt || removedAt) continue;
     if (
       args.gameHashtagKey &&
@@ -741,11 +706,10 @@ async function hydrateRankedSlice(args: {
       continue;
     }
 
-    const match = repostByKey.get(`${entry.postId}:${entry.reposterId}`);
     const repost =
-      match && (args.scope !== "following" || match.userId === args.viewerId || match.followed)
-        ? match
-        : undefined;
+      args.scope !== "following" || reposter?.card.id === args.viewerId || reposter?.followed
+        ? reposter
+        : null;
     // Following lists a post for its author or for its live repost.
     if (args.scope === "following" && !repost && authorId !== args.viewerId && !followed) continue;
     if (args.scope === "discover" && authorId === args.viewerId) continue;
@@ -969,9 +933,18 @@ export async function listPosts(
 
   if (input.continuationRootId) {
     const [rootReply] = await db
-      .select({ parentId: post.parentId })
+      .select({
+        parentId: post.parentId,
+        // NULL for an account tombstone: it has no author to hide, so it stays visible.
+        parentHidden:
+          sql<boolean>`${invisibleAuthorOf(viewerId, focusedPost.authorId, focusedAuthor)} or ${privatePostHiddenOf(viewerId, focusedPost, focusedAuthor)}`.mapWith(
+            Boolean,
+          ),
+      })
       .from(post)
       .leftJoin(user, eq(user.id, post.authorId))
+      .leftJoin(focusedPost, eq(focusedPost.id, post.parentId))
+      .leftJoin(focusedAuthor, eq(focusedAuthor.id, focusedPost.authorId))
       .where(
         and(
           eq(post.id, input.continuationRootId),
@@ -984,15 +957,14 @@ export async function listPosts(
       throw new AppError("NOT_FOUND", { message: "Reply not found." });
     }
 
-    const focused = await visiblePostAuthorId(db, viewerId, rootReply.parentId);
-    if (!focused) {
+    if (rootReply.parentHidden) {
       throw new AppError("NOT_FOUND", { message: "Post not found." });
     }
 
     const [continuation] = await replyContinuationPages({
       db,
       viewerId,
-      focusedAuthorId: focused.authorId,
+      focusedPostId: rootReply.parentId,
       rootPostIds: [input.continuationRootId],
       limit,
       cursors: input.cursor ? new Map([[input.continuationRootId, input.cursor]]) : undefined,
@@ -1079,13 +1051,10 @@ export async function listPosts(
 
   if (page.items.length === 0) return { ...page, gameMentions: {}, ranking: null };
 
-  const focused = await visiblePostAuthorId(db, viewerId, input.parentId);
-  if (!focused) return { ...page, continuations: [], gameMentions: {}, ranking: null };
-
   const continuations = await replyContinuationPages({
     db,
     viewerId,
-    focusedAuthorId: focused.authorId,
+    focusedPostId: input.parentId,
     rootPostIds: page.items.map((item) => item.id),
     limit: THREAD_REPLY_BRANCH_INITIAL_SIZE,
   });
@@ -1098,41 +1067,15 @@ export async function listPosts(
   };
 }
 
+type ThreadRow = SelectResultFields<ReturnType<typeof postSelection>>;
+
 /**
- * One post plus the conversation above it. The ancestor walk and the row
- * projection are one statement: a recursive CTE joins the ordinary projection,
- * so a reply thread costs two queries (the focused row and this) instead of
- * three. Hidden ancestors still leave a gap rather than 404ing the
- * thread.
+ * One post plus the conversation above it, in one statement: a recursive CTE
+ * walks up from the post and joins the ordinary projection. Hidden ancestors
+ * leave a gap rather than 404ing the thread.
  */
 export async function getThread(db: PgDatabase, args: { postId: string; viewerId: string | null }) {
   const viewerId = args.viewerId;
-
-  const [focused] = await db
-    .select(postSelection(viewerId))
-    .from(post)
-    .leftJoin(user, eq(user.id, post.authorId))
-    .where(
-      and(
-        eq(post.id, args.postId),
-        not(invisibleAuthor(viewerId)),
-        not(privatePostHidden(viewerId)),
-      ),
-    )
-    .limit(1);
-
-  if (!focused) {
-    throw new AppError("NOT_FOUND", { message: "Post not found." });
-  }
-
-  if (!focused.parentId) {
-    return {
-      post: focused,
-      ancestors: [],
-      truncated: false,
-      gameMentions: await gameMentionsFor(db, pageTextsForMentions({ items: [focused] })),
-    };
-  }
 
   const selection = postSelection(viewerId);
   const projection = sql.join(
@@ -1146,7 +1089,7 @@ export async function getThread(db: PgDatabase, args: { postId: string; viewerId
     ),
     sql`, `,
   );
-  const rows = await runSql<typeof focused & { depth: number }>(
+  const rows = await runSql<ThreadRow & { depth: number }>(
     db,
     sql`
       with recursive chain as (
@@ -1163,8 +1106,7 @@ export async function getThread(db: PgDatabase, args: { postId: string; viewerId
       from chain
       join ${post} on ${post.id} = chain.id
       left join ${user} on ${user.id} = ${post.authorId}
-      where chain.depth > 0
-        and not ${invisibleAuthor(viewerId)}
+      where not ${invisibleAuthor(viewerId)}
         and not ${privatePostHidden(viewerId)}
       order by chain.depth desc
     `,
@@ -1173,14 +1115,21 @@ export async function getThread(db: PgDatabase, args: { postId: string; viewerId
   // `depth` was only the ordering key; the wire shape is the ancestors'.
   // The raw execution path hands timestamps back as text, so restore the Date
   // shape the projection declares (jsonb and int8 are already parsed).
-  const ancestors = rows.map(({ depth, ...row }) => {
-    void depth;
-    return {
+  const thread = rows.map(({ depth, ...row }) => ({
+    depth,
+    row: {
       ...row,
       createdAt: new Date(row.createdAt),
       editedAt: row.editedAt === null ? null : new Date(row.editedAt),
-    };
-  });
+    },
+  }));
+  // The focused post is the last row, unless this viewer may not see it.
+  const last = thread.pop();
+  if (last?.depth !== 0) {
+    throw new AppError("NOT_FOUND", { message: "Post not found." });
+  }
+  const focused = last.row;
+  const ancestors = thread.map(({ row }) => row);
   const texts = [focused, ...ancestors].flatMap((row) => [
     row.content,
     row.quoted?.content ?? null,
