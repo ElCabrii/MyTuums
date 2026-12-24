@@ -132,8 +132,9 @@ error-code enum for it.
 - **Gaming calls never share a transaction, and publishing has one order.** All
   RPCs go through `createGamingClient`, which turns a throw, a timeout, an answer outside the
   contract or a missing binding into `UNAVAILABLE`. `completeGamingLink` claims the attempt, calls
-  Gaming, then in one transaction locks the attempt and the user, inserts the link and only then
-  deletes the attempt: the other order has a trigger undo the link. Give up a
+  Gaming, then in one transaction locks the user and then the attempt (a ban and a deletion reach
+  them in that order), inserts the link and only then deletes the attempt: the other order has a
+  trigger undo the link. Give up a
   `verifying` attempt by deleting it, except when Gaming's answer was lost: it then stays for the jobs duty, and while it does, `ALREADY_LINKED` for the same person answers 503. Link IDs
   are 12 random bytes as base64url, because the contract refuses a UUID. No code here
   writes `gaming_sync_intent` except the duty's lease, reschedule and conditional delete.

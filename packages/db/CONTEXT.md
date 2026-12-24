@@ -76,9 +76,10 @@ stay text.
   - `unlinked` is final. It comes from deleting a link (cascades included) or a
     `verifying` `gaming_link_attempt` with no published link, and publishing that
     link ID afterwards is refused (`gaming_link_ended`, SQLSTATE 23514).
-  - Publishing is one transaction: lock the attempt, insert the link, then delete
-    the attempt. End a `verifying` attempt by deleting it: moving it to
-    `abandoned` first skips the undo.
+  - Publishing is one transaction: lock the user, then the attempt, insert the link,
+    then delete the attempt. A ban and a deletion also take the user first and reach
+    the attempt through its session, so the other order deadlocks. End a `verifying`
+    attempt by deleting it: moving it to `abandoned` first skips the undo.
 - **Connections are explicit.** No database is constructed at module import;
   callers supply the environment's `DATABASE_URL` and get one pool per request
   or Workflow step. Test databases are guarded `_test` Postgres databases.

@@ -94,6 +94,7 @@ Each item below needs a test with two connections:
 | Like or repost                         | The insert decides; lock author for badges | Two notices for one like                |
 | Publish or clean up uploads            | Claim the upload row                       | A published post whose file was deleted |
 | First admin, founder badge             | Transaction advisory lock                  | A second first admin; a fourth founder  |
+| Finish a gaming sign-in                | User, then the attempt                     | A link past the limit; one after a ban  |
 
 **Ban vs a write in flight.** D1 runs writes one at a time, so its only orders
 are "ban first" and "write first"; Postgres lets them overlap. Every write that

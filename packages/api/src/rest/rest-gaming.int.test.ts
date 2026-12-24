@@ -15,7 +15,7 @@ import { base64Url } from "../native-auth.js";
 import { fakeGaming } from "../testing/gaming.js";
 import { createTestUser, freshSessionFor, truncateAll, type TestUser } from "../testing/harness.js";
 import { jsonRequest, restRequest } from "../testing/rest.js";
-import { closeDb, db, testHelpers, webOrigin } from "../testing/runtime.js";
+import { closeDb, db, local, testHelpers, webOrigin } from "../testing/runtime.js";
 import {
   gamingAccountSchema,
   gamingAccountsPageSchema,
@@ -113,8 +113,47 @@ async function otherLogin(account: TestUser): Promise<TestUser> {
   return freshSessionFor({ ...account, sessionCookie: cookie.value });
 }
 
-const readGaming = (viewer: TestUser, owner: TestUser, gaming?: GamingInternalService) =>
-  restRequest(`/api/v1/users/${owner.session.user.username}/gaming`, {}, viewer, { gaming });
+/** Holds the account's row, as a ban or a deletion does, until `work` is over. */
+async function holdingAccount(
+  account: TestUser,
+  work: (holder: Awaited<ReturnType<typeof local.connect>>) => Promise<void>,
+) {
+  const holder = await local.connect();
+  try {
+    await holder.query("begin");
+    // Under Postgres's one-second deadlock check, so a wait on a waiting request fails here.
+    await holder.query("set local lock_timeout = '500ms'");
+    await holder.query('select 1 from "user" where id = $1 for no key update', [account.id]);
+    await work(holder);
+  } finally {
+    await holder.query("rollback");
+    holder.release();
+  }
+}
+
+/** Waits until this many of this file's statements wait for a row. */
+const waiting = (count: number) =>
+  expect
+    .poll(
+      async () =>
+        (
+          await db.execute(sql`select 1 from pg_stat_activity
+            where datname = current_database() and wait_event_type = 'Lock'`)
+        ).rows.length,
+      { interval: 10, timeout: 5_000 },
+    )
+    .toBe(count);
+
+const readGaming = (
+  viewer: TestUser,
+  owner: TestUser,
+  gaming?: GamingInternalService,
+  services: { writesBlocked?: boolean } = {},
+) =>
+  restRequest(`/api/v1/users/${owner.session.user.username}/gaming`, {}, viewer, {
+    gaming,
+    ...services,
+  });
 const readLibrary = (
   viewer: TestUser,
   owner: TestUser,
@@ -336,6 +375,36 @@ describe("linking", () => {
     expect((await complete(account, service, attempt.state)).status).toBe(status);
     expect(await db.select().from(userGamingAccount)).toEqual([]);
     expect(await intentOf(attempt.attemptId)).toMatchObject({ desiredState: "unlinked" });
+  });
+
+  it("lets an account that closes meanwhile end the sign-in, instead of deadlocking with it", async () => {
+    const account = await createTestUser();
+    const { service } = fakeGaming();
+    const { state } = await start(account, service);
+    await holdingAccount(account, async (closing) => {
+      const linking = complete(account, service, state);
+      await waiting(1);
+      // The login owns the attempt: ending it must not wait for the sign-in that waits for us.
+      await closing.query("delete from session where user_id = $1", [account.id]);
+      await closing.query("commit");
+      expect(await refusal(await linking)).toMatchObject({ reason: "LINK_ATTEMPT_INVALID" });
+    });
+    expect(await db.select().from(userGamingAccount)).toEqual([]);
+  });
+
+  it("keeps the limit when two sign-ins finish at once", async () => {
+    const account = await createTestUser();
+    await Promise.all([seedLink(account), seedLink(account)]);
+    const { service } = fakeGaming();
+    const [one, two] = [await start(account, service), await start(account, service)];
+    await holdingAccount(account, async (holder) => {
+      const both = [one, two].map(({ state }) => complete(account, service, state));
+      await waiting(2);
+      await holder.query("commit");
+      const statuses = (await Promise.all(both)).map(({ status }) => status);
+      expect(statuses.sort()).toEqual([200, 409]);
+    });
+    expect(await db.select().from(userGamingAccount)).toHaveLength(3);
   });
 
   it("starts nothing without consent, or while Gaming cannot answer", async () => {

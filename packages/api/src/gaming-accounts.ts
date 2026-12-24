@@ -259,6 +259,9 @@ async function publishGamingLink(
   const ofAttempt = eq(gamingLinkAttempt.linkId, link.linkId);
   const outcome = await withTransactionRetry(() =>
     db.transaction(async (tx) => {
+      // Users before everything else, as a ban and a deletion lock them: both reach the
+      // attempt afterwards, through the session or the account they delete.
+      const [owner] = (await lockUserState(tx, [link.userId])).rows;
       const [held] = await tx
         .select({ linkId: gamingLinkAttempt.linkId })
         .from(gamingLinkAttempt)
@@ -266,7 +269,6 @@ async function publishGamingLink(
         .for("no key update");
       // The login ended, or the jobs Worker gave the attempt up: Gaming undoes the link.
       if (!held) return "gone";
-      const [owner] = (await lockUserState(tx, [link.userId])).rows;
       const isBanned =
         owner?.banned && (owner.banExpires === null || owner.banExpires.getTime() > Date.now());
       const [{ links }] = await tx
