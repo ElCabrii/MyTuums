@@ -422,6 +422,12 @@ describe("ImageCropDialog", () => {
 
     await user.tripleClick(zoomIn);
     expect(scale()).toBeCloseTo(1.331, 5);
+
+    // Three steps up and three down land a rounding error above the minimum,
+    // which used to leave the button enabled with nothing left to zoom out.
+    await user.tripleClick(zoomOut);
+    expect(scale()).toBeCloseTo(1, 5);
+    expect(zoomOut).toHaveAttribute("aria-disabled", "true");
   });
 
   it("keeps a mid-drag wheel zoom: the next move pans at the zoom on screen", async () => {

@@ -385,7 +385,8 @@ export function ImageCropDialog({
                 variant="outline"
                 size="icon"
                 aria-label={m.settings_image_crop_zoom_out()}
-                disabled={!dims || crop.scale <= minCropScale(dims, kind)}
+                // Zooming in and back out can land a rounding error above the minimum.
+                disabled={!dims || crop.scale - minCropScale(dims, kind) < 1e-9}
                 focusableWhenDisabled
                 className={ZOOM_BUTTON_CLASS}
                 onClick={() => changeCrop({ zoom: 1 / ZOOM_STEP })}
