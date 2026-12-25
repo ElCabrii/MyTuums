@@ -478,7 +478,8 @@ it("announces a message from someone else, but not old ones or the viewer's own"
   const opened = pageMessage({ createdAt: at(10) });
   seedThread(queryClient, "c-1", [opened], at(59));
   const screen = await render();
-  const status = screen.getByRole("status");
+  // The composer has a status of its own, after this one.
+  const [status] = screen.getAllByRole("status");
   expect(status).toBeEmptyDOMElement();
 
   // What "Load older" brings, and a message the viewer sent.
@@ -1007,6 +1008,45 @@ it("locks draft image removal while a selection is still processing", async () =
       expect(buttons).toHaveLength(2);
       for (const button of buttons) expect(button).toBeEnabled();
     });
+  } finally {
+    installTestPostAttachment(realProcessor);
+  }
+});
+
+it("says it is preparing an image, and stops on cancel or when the conversation is left", async () => {
+  const realProcessor = createPostAttachment;
+  const signals: AbortSignal[] = [];
+  installTestPostAttachment(
+    (_file: File, signal: AbortSignal) =>
+      new Promise<File>((_, reject) => {
+        signals.push(signal);
+        signal.addEventListener("abort", () => reject(new Error("aborted")));
+      }),
+  );
+  try {
+    const { queryClient, render } = makePane(<MessageThreadPane conversationId="c-1" />);
+    seedThread(queryClient, "c-1", [], new Date());
+    api.thread.mockReturnValue(new Promise(() => {}));
+    const screen = await render();
+    const user = userEvent.setup();
+    const select = async () => {
+      await user.click(screen.getByRole("button", { name: m.post_add_media() }));
+      fireEvent.change(screen.getByLabelText(m.post_media_choose()), {
+        target: { files: [new File([VALID_PNG_BYTES], "slow.png", { type: "image/png" })] },
+      });
+      expect(screen.getByText(m.post_image_preparing())).toHaveAttribute("role", "status");
+    };
+
+    await select();
+    await waitFor(() => expect(signals).toHaveLength(1));
+    await user.click(screen.getByRole("button", { name: m.common_cancel() }));
+    expect(signals[0].aborted).toBe(true);
+    expect(screen.queryByText(m.post_image_preparing())).not.toBeInTheDocument();
+
+    await select();
+    await waitFor(() => expect(signals).toHaveLength(2));
+    screen.unmount();
+    expect(signals[1].aborted).toBe(true);
   } finally {
     installTestPostAttachment(realProcessor);
   }

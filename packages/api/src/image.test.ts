@@ -1,6 +1,6 @@
 import { crc32 } from "node:zlib";
 import { describe, expect, it } from "vitest";
-import { IMAGE_LIMITS, LARGE_BODY_MAX_BYTES } from "./constants.js";
+import { IMAGE_LIMITS, LARGE_BODY_MAX_BYTES, POST_ATTACHMENT_MAX_BYTES } from "./constants.js";
 import {
   acceptImage,
   imageObjectKey,
@@ -579,6 +579,24 @@ describe("post attachment acceptance", () => {
     const oversized = postPngWithDimensions(0x1001, 2);
 
     expect(acceptPostImage(oversized, "image/png")).toEqual({ ok: false, reason: "size" });
+  });
+
+  it("takes a heavy photo with a second picture after it from the picker, never for storage", () => {
+    const hdr = new Uint8Array([...POST_JPEG, ...POST_JPEG]);
+    expect(acceptPostImage(hdr, "image/jpeg")).toEqual({ ok: false, reason: "content" });
+    expect(acceptPostImage(hdr, "image/jpeg", { picked: true }).ok).toBe(true);
+    const cut = POST_JPEG.slice(0, -2);
+    expect(acceptPostImage(cut, "image/jpeg", { picked: true }).ok).toBe(false);
+
+    const heavy = new Uint8Array(POST_ATTACHMENT_MAX_BYTES + 1);
+    heavy.set(POST_JPEG);
+    expect(acceptPostImage(heavy, "image/jpeg")).toEqual({ ok: false, reason: "size" });
+    expect(acceptPostImage(heavy, "image/jpeg", { picked: true }).ok).toBe(true);
+    // Nothing shrinks a GIF, so the picker holds it to the stored limit.
+    expect(acceptPostImage(heavy, "image/gif", { picked: true })).toEqual({
+      ok: false,
+      reason: "size",
+    });
   });
 
   it("accepts a well-formed GIF and reports the sniffed type and logical-screen size", () => {

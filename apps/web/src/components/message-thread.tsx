@@ -81,7 +81,6 @@ import {
 import { preflightVideo, videoRejectionMessage } from "@/lib/video-preflight";
 import {
   MESSAGE_BODY_MAX_LENGTH,
-  MESSAGE_IMAGE_MAX_BYTES,
   MESSAGE_IMAGE_MAX_COUNT,
   MESSAGE_IMAGE_MAX_TOTAL_BYTES,
   MESSAGE_VOICE_MAX_DURATION_MS,
@@ -692,8 +691,10 @@ function Composer({
   // post composer runs, so EXIF stripping and byte caps behave identically.
   const [images, setImages] = useState<ComposerAttachment[]>([]);
   const [mediaError, setMediaError] = useState<string | null>(null);
-  const [validating, setValidating] = useState(false);
-  const imageSelectionRef = useRef(0);
+  const stagingRef = useRef<AbortController>(null);
+  const [staging, setStaging] = useState<{ position: number; total: number } | null>(null);
+  const [videoIsValidating, setVideoIsValidating] = useState(false);
+  const validating = videoIsValidating || staging !== null;
 
   // Video: the post composer's upload atoms, scoped to THIS recipient so two
   // drafts never share state. The draft survives remounts of the pane.
@@ -710,7 +711,7 @@ function Composer({
   const recorderRef = useRef<VoiceRecorderHandle | null>(null);
   useEffect(
     () => () => {
-      imageSelectionRef.current += 1;
+      stagingRef.current?.abort();
       recorderRef.current?.cancel();
     },
     [],
@@ -779,12 +780,12 @@ function Composer({
         return;
       }
       setMediaError(null);
-      setValidating(true);
+      setVideoIsValidating(true);
       let verdict: VideoSelectionVerdict;
       try {
         verdict = await selectVideo(video, preflightVideo);
       } finally {
-        setValidating(false);
+        setVideoIsValidating(false);
       }
       setMediaError(verdict.accepted ? null : videoRejectionMessage(verdict.reason));
       return;
@@ -793,19 +794,28 @@ function Composer({
       setMediaError(m.post_media_hint());
       return;
     }
-    const selectionId = imageSelectionRef.current + 1;
-    imageSelectionRef.current = selectionId;
+    const controller = new AbortController();
+    stagingRef.current = controller;
     setMediaError(null);
-    setValidating(true);
-    const { next, error } = await stageImages(files, images, {
-      maxBytes: MESSAGE_IMAGE_MAX_BYTES,
-      maxCount: MESSAGE_IMAGE_MAX_COUNT,
-      maxTotalBytes: MESSAGE_IMAGE_MAX_TOTAL_BYTES,
-    });
-    if (selectionId !== imageSelectionRef.current) return;
+    const { next, error } = await stageImages(
+      files,
+      images,
+      { maxCount: MESSAGE_IMAGE_MAX_COUNT, maxTotalBytes: MESSAGE_IMAGE_MAX_TOTAL_BYTES },
+      {
+        signal: controller.signal,
+        onProgress: (position) => setStaging({ position, total: files.length }),
+      },
+    );
+    // Cancelled, and another selection may be under way.
+    if (controller.signal.aborted) return;
     if (error) setMediaError(error === "limit" ? m.post_image_limit() : m.post_image_invalid());
     setImages(next);
-    setValidating(false);
+    setStaging(null);
+  };
+
+  const cancelStaging = () => {
+    stagingRef.current?.abort();
+    setStaging(null);
   };
 
   const hasMedia = images.length > 0 || voiceDraft !== null || videoReady;
@@ -925,6 +935,33 @@ function Composer({
           </Button>
         </div>
       )}
+      {/* Always there: a screen reader can miss a status that arrives with its text. */}
+      <div className={staging ? "mb-2 flex items-center gap-2" : "sr-only"}>
+        <p
+          role="status"
+          className="text-muted-foreground flex min-w-0 flex-1 items-center gap-2 text-xs"
+        >
+          {staging && (
+            <>
+              <Loader2
+                className="size-3.5 shrink-0 animate-spin motion-reduce:animate-none"
+                aria-hidden="true"
+              />
+              {staging.total === 1
+                ? m.post_image_preparing()
+                : m.post_images_preparing({
+                    position: String(staging.position),
+                    total: String(staging.total),
+                  })}
+            </>
+          )}
+        </p>
+        {staging && (
+          <Button type="button" variant="ghost" size="sm" onClick={cancelStaging}>
+            {m.common_cancel()}
+          </Button>
+        )}
+      </div>
       {mediaError && (
         <div
           role="alert"
