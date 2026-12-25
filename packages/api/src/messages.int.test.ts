@@ -749,6 +749,21 @@ describe("the moderation view of a message case", () => {
     }
   });
 
+  // Wave 12B: "Reported text" showed the whole stored JSON document.
+  it("quotes the reported message's own words on its report, not the stored document", async () => {
+    const staff = await moderator();
+    const sender = await createTestUser();
+    const victim = await createTestUser();
+    await send(contextFor(sender), victim.id, "words before");
+    const taunt = await send(contextFor(sender), victim.id, "reported words");
+    await send(contextFor(sender), victim.id, "words after");
+
+    const target = { targetType: "message" as const, targetId: taunt.id };
+    await api.moderation.report(contextFor(victim), { ...target, reason: "harassment" });
+    const { reports } = await api.moderation.case(contextFor(staff), target);
+    expect(reports.map((row) => row.snapshotContent)).toEqual(["reported words"]);
+  });
+
   it("refuses an UNREPORTED message — a moderator holding a bare id must not read private text nobody submitted", async () => {
     const staff = await moderator();
     const sender = await createTestUser();

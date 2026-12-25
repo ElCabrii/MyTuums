@@ -16,6 +16,7 @@ import { DEFAULT_SUSPENSION_SECONDS, type CaseRef } from "@/atoms/moderation";
 import { RestApiError } from "@/api/rest-client";
 import { moderationCaseQueryOptions } from "@/lib/query-definitions";
 import { formatDateTime, formatRelativeTime } from "@/lib/format";
+import type { ModerationCaseDetail } from "@/lib/api-types";
 import { getLocale } from "@/paraglide/runtime.js";
 import { m } from "@/paraglide/messages.js";
 import { installModerationRest, moderationApi } from "@/test/moderation-rest";
@@ -972,78 +973,94 @@ describe("CaseDialog — report snapshots", () => {
   });
 });
 
-it("renders every captured image in a message report, including deleted-message evidence", async () => {
+/** A reported message as its sender has since deleted it, with the copy one reporter sent. */
+function makeMessageCase(
+  copy: { body: string; urls: string[] },
+  reports: ModerationCaseDetail["reports"] = [],
+): ModerationCaseDetail {
   const id = crypto.randomUUID();
-  const urls = ["/media/messages/reported/one.png", "/media/messages/reported/two.png"];
-  await renderCase(
-    { targetType: "message", targetId: id },
-    {
-      targetType: "message",
-      targetId: id,
-      reports: [],
-      appeals: [],
-      target: {
-        kind: "message",
-        message: {
-          id,
-          conversationId: "conversation",
-          body: "نص الرسالة",
-          createdAt: new Date(),
-          deletedAt: new Date(),
-          sender: {
-            id: "sender",
-            name: "Sender",
-            username: "sender",
-            displayUsername: "Sender",
-            image: null,
-          },
-          senderBanned: false,
-          senderBanExpires: null,
-        },
-        sender: {
-          id: "sender",
-          name: "Sender",
-          username: "sender",
-          displayUsername: "Sender",
-          image: null,
-        },
+  const sender = {
+    id: "sender",
+    name: "Sender",
+    username: "sender",
+    displayUsername: "Sender",
+    image: null,
+  };
+  return {
+    targetType: "message",
+    targetId: id,
+    reports,
+    appeals: [],
+    target: {
+      kind: "message",
+      message: {
+        id,
+        conversationId: "conversation",
+        body: "نص الرسالة",
+        createdAt: new Date(),
+        deletedAt: new Date(),
+        sender,
         senderBanned: false,
         senderBanExpires: null,
-        evidence: [
-          {
-            reporterId: "recipient",
-            snapshot: {
-              version: 2,
-              reportedMessageId: id,
-              messages: [
-                {
-                  id,
-                  senderId: "sender",
-                  senderHandle: "sender",
-                  body: "שלום",
-                  createdAt: new Date().toISOString(),
-                  attachments: urls.map((url, position) => ({
-                    id: String(position),
-                    kind: "image",
-                    url,
-                    position,
-                    contentType: "image/png",
-                    byteSize: 100,
-                    width: 2,
-                    height: 2,
-                    durationMs: null,
-                    video: null,
-                  })),
-                },
-              ],
-            },
-          },
-        ],
       },
+      sender,
+      senderBanned: false,
+      senderBanExpires: null,
+      evidence: [
+        {
+          reporterId: "recipient",
+          snapshot: {
+            version: 2,
+            reportedMessageId: id,
+            messages: [
+              {
+                id,
+                senderId: "sender",
+                senderHandle: "sender",
+                body: copy.body,
+                createdAt: new Date().toISOString(),
+                attachments: copy.urls.map((url, position) => ({
+                  id: String(position),
+                  kind: "image",
+                  url,
+                  position,
+                  contentType: "image/png",
+                  byteSize: 100,
+                  width: 2,
+                  height: 2,
+                  durationMs: null,
+                  video: null,
+                })),
+              },
+            ],
+          },
+        },
+      ],
     },
-  );
+  };
+}
+
+it("renders every captured image in a message report, including deleted-message evidence", async () => {
+  const urls = ["/media/messages/reported/one.png", "/media/messages/reported/two.png"];
+  const detail = makeMessageCase({ body: "שלום", urls });
+  await renderCase({ targetType: "message", targetId: detail.targetId }, detail);
   expect(screen.getAllByRole("img").map((image) => image.getAttribute("src"))).toEqual(urls);
   for (const text of ["نص الرسالة", "שלום"]) {
     expect(screen.getByText(text)).toHaveAttribute("dir", "auto");
   }
+});
+
+// Wave 12B: a private message was quoted as its stored JSON (the API's half is
+// pinned in messages.int.test.ts); one without words must not leave a blank either.
+it.each([
+  { copy: "its words", body: "reported words", urls: ["/media/a.png"], quoted: "reported words" },
+  { copy: "its media", body: "", urls: ["/media/a.png"], quoted: m.messages_preview_photo() },
+  { copy: "nothing, once erased", body: "", urls: [], quoted: undefined },
+])("quotes a reported message by $copy", async ({ body, urls, quoted }) => {
+  const report = makeModerationReport({ reporterId: "recipient", snapshotContent: body });
+  const detail = makeMessageCase({ body, urls }, [report]);
+  await renderCase({ targetType: "message", targetId: detail.targetId }, detail);
+  expect(screen.getByText(m.moderation_case_reports_title())).toBeInTheDocument();
+  const title = screen.queryByText(m.moderation_case_report_snapshot_title());
+  expect(title?.nextElementSibling?.textContent).toBe(quoted);
 });

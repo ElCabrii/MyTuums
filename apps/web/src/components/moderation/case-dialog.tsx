@@ -81,6 +81,7 @@ import { RelativeTime } from "@/components/relative-time";
 import { formatDateTime, formatJoinDate } from "@/lib/format";
 import type { ModerationCaseDetail } from "@/lib/api-types";
 import { lostToError } from "@/lib/load-error";
+import { messagePreview } from "@/lib/message-preview";
 import { handleOf } from "@/lib/user";
 import { localizeApiError } from "@/lib/api-error-message";
 import { m } from "@/paraglide/messages.js";
@@ -211,6 +212,7 @@ function CaseBody({ detail }: { detail: ModerationCaseDetail }) {
 
       <ReportsSection
         reports={detail.reports}
+        target={detail.target}
         targetEditedAt={targetPost?.editedAt ?? null}
         currentContent={targetPost?.content ?? null}
       />
@@ -612,15 +614,19 @@ function TargetUserCard({
  * whenever it differs from what currently stands — the reporter's own
  * evidence, not a reconstruction from the edit history's timestamps —
  * beside an "edited after this report" badge when the last edit landed
- * after the report was filed. User-target reports carry no snapshot and
- * no edit axis, so neither renders there.
+ * after the report was filed. A message report always quotes the reported
+ * message: each reporter sent a copy, and the card above shows only the newest.
+ * User-target reports carry no snapshot and no edit axis, so neither renders
+ * there.
  */
 function ReportsSection({
   reports,
+  target,
   targetEditedAt,
   currentContent,
 }: {
   reports: ModerationCaseDetail["reports"];
+  target: ModerationCaseDetail["target"];
   targetEditedAt: Date | null;
   currentContent: string | null;
 }) {
@@ -668,14 +674,11 @@ function ReportsSection({
                       live text: an unedited post needs no quote — the content
                       card above already says exactly what was reported. */}
                   {report.snapshotContent !== null && report.snapshotContent !== currentContent && (
-                    <div>
-                      <p className="text-muted-foreground text-xs font-medium">
-                        {m.moderation_case_report_snapshot_title()}
-                      </p>
-                      <p dir="auto" className="text-sm break-words whitespace-pre-line">
-                        <LinkedText text={report.snapshotContent} />
-                      </p>
-                    </div>
+                    <ReportQuote
+                      words={report.snapshotContent}
+                      reporterId={report.reporterId}
+                      target={target}
+                    />
                   )}
                 </ItemContent>
                 {report.resolvedAt && (
@@ -694,6 +697,45 @@ function ReportsSection({
         )}
       </CardContent>
     </Card>
+  );
+}
+
+/**
+ * What one report was raised against. A message sent without words is quoted as
+ * the media that reporter's copy holds, or not at all once both were erased.
+ */
+function ReportQuote({
+  words,
+  reporterId,
+  target,
+}: {
+  words: string;
+  reporterId: string;
+  target: ModerationCaseDetail["target"];
+}) {
+  const copy =
+    target.kind === "message"
+      ? target.evidence.find((entry) => entry.reporterId === reporterId)?.snapshot
+      : undefined;
+  // The reported message is the last of its copy; copies of version 1 list no media.
+  const media = copy?.version === 2 ? copy.messages.at(-1)?.attachments[0] : undefined;
+  if (target.kind === "message" && !words && !media) return null;
+
+  return (
+    <div>
+      <p className="text-muted-foreground text-xs font-medium">
+        {m.moderation_case_report_snapshot_title()}
+      </p>
+      <p dir="auto" className="text-sm break-words whitespace-pre-line">
+        {!words && media ? (
+          <span className="text-muted-foreground italic">
+            {messagePreview({ body: words, mediaKind: media.kind })}
+          </span>
+        ) : (
+          <LinkedText text={words} />
+        )}
+      </p>
+    </div>
   );
 }
 

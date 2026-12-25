@@ -423,9 +423,10 @@ export async function getModerationCase(
     .select({
       reporterId: report.reporterId,
       reason: report.reason,
-      // Reported again after an edit: both texts, numbered in the order they were reported.
+      // A message's copy ends with the reported message (`buildMessageReportSnapshot`).
+      // A post reported again after an edit: both texts, numbered in the order they were reported.
       snapshotContent: sql<string | null>`case
-        when ${report.targetType} = 'message' then ${report.snapshotJson}::text
+        when ${report.targetType} = 'message' then ${report.snapshotJson} #>> '{messages,-1,body}'
         when ${report.snapshotJson} ->> 'firstText' is not null
           then '[1] ' || (${report.snapshotJson} ->> 'firstText')
             || E'\\n\\n[2] ' || ${report.snapshotText}
