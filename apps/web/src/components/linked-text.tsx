@@ -100,41 +100,32 @@ function isUrlCharacter(character: string | undefined): boolean {
   return character !== undefined && !NON_URL_CHARACTER.test(character);
 }
 
-function occurrences(characters: string[], start: number, end: number, character: string): number {
-  let count = 0;
-  for (let index = start; index < end; index += 1) {
-    if (characters[index] === character) count += 1;
-  }
-  return count;
-}
-
 /**
  * Walks the end of a URL run back over punctuation that belongs to the
  * sentence rather than the address. A closing delimiter is kept when the URL
  * opened it itself — `/wiki/Foo_(bar)` would otherwise lose its parenthesis —
- * and dropped when it only wraps it, as in `(see https://example.com)`.
+ * and dropped when it only wraps it, as in `(see https://example.com)`. The run
+ * is counted once: recounting it at every step let one message stall the page.
  */
 function urlEndWithoutTrailingPunctuation(
   characters: string[],
   start: number,
   end: number,
 ): number {
+  const counts = new Map<string, number>();
+  const countOf = (character: string) => counts.get(character) ?? 0;
+  for (const character of characters.slice(start, end)) {
+    counts.set(character, countOf(character) + 1);
+  }
+
   let last = end;
   while (last > start) {
     const character = characters[last - 1];
     if (character === undefined) break;
-    if (TRAILING_PUNCTUATION.has(character)) {
-      last -= 1;
-      continue;
-    }
     const opening = CLOSING_DELIMITERS.get(character);
-    if (
-      opening === undefined ||
-      occurrences(characters, start, last, character) <=
-        occurrences(characters, start, last, opening)
-    ) {
-      break;
-    }
+    const onlyWraps = opening !== undefined && countOf(character) > countOf(opening);
+    if (!onlyWraps && !TRAILING_PUNCTUATION.has(character)) break;
+    counts.set(character, countOf(character) - 1);
     last -= 1;
   }
   return last;
