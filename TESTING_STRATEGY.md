@@ -119,7 +119,7 @@ harness): the Postgres domain suite owns no provider resources, and
 
 **Where the wire lives.** No browser, no auth state, runs in about a second
 and a half for the whole project: security headers, CSP, CORS, the API error
-envelope, rate limiting, the media and page gates over real HTTP.
+envelope, the media and page gates over real HTTP.
 
 This is the cheapest layer that can see the assembled server. Prefer it over a
 browser spec whenever the assertion is about a response rather than a screen.
@@ -140,6 +140,8 @@ What is currently there and why it is there:
 | `two-factor`                                                                             | a real WebAuthn authenticator and a live TOTP round trip                                                                                                          |
 | `compose`, `thread`, `like`, `repost`, `bookmark`, `follow`, `feed`, `search`, `profile` | optimistic cache patches, ordering and layout in a real browser                                                                                                   |
 | `notifications`                                                                          | the unread badge and mark-read journey across two live sessions                                                                                                   |
+| `account-deletion`                                                                       | the dialog, the login ending, and the sign-in that cancels it saying so through a cookie the server sets                                                          |
+| `native-sign-in`                                                                         | an app's sign-in through the system browser: a real redirect to its loopback address, and the web ending that login                                               |
 | `settings`                                                                               | a canvas re-encode reaching a real bucket and coming back through `/media`                                                                                        |
 | `moderation`                                                                             | report → queue → remove → appeal across two signed-in people                                                                                                      |
 | `messages`, `message-groups`                                                             | a first message landing as a request across two sessions; live membership changes reconciling two open panes without a reload                                     |
@@ -224,8 +226,10 @@ Short on purpose. Follow them.
 `@my-tuums/auth/testing`, which costs about 95ms. `createPasswordTestUser`
 goes through production sign-up and sign-in and costs about 430ms — two scrypt
 hashes. Use the second **only** when a password being accepted or refused is
-the assertion; there are currently two such tests. Everywhere else the account
-is a premise, and `auth.int.test.ts` is where sign-up itself is under test.
+the assertion; there are currently seven calls, in
+`account-deletion.auth.int.test.ts`, `moderation.int.test.ts` and
+`rest-native.int.test.ts`. Everywhere else the account is a premise, and
+`auth.int.test.ts` is where sign-up itself is under test.
 
 ## Further reading
 

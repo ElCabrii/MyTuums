@@ -108,13 +108,18 @@ function QuoteDialogBody({ quoted }: { quoted: Post }) {
         ) : (
           <div className="border-border bg-muted/20 mb-3 rounded-lg border p-3">
             <div className="mb-1 flex items-center gap-1.5">
-              <span className="text-foreground truncate text-sm font-bold">{quotedName}</span>
+              <span dir="auto" className="text-foreground truncate text-sm font-bold">
+                {quotedName}
+              </span>
               {quotedHandle && (
                 <span className="text-muted-foreground shrink-0 text-xs">@{quotedHandle}</span>
               )}
             </div>
             {quoted.content && (
-              <p className="text-foreground/90 text-sm leading-relaxed [overflow-wrap:anywhere] whitespace-pre-line">
+              <p
+                dir="auto"
+                className="text-foreground/90 text-sm leading-relaxed [overflow-wrap:anywhere] whitespace-pre-line"
+              >
                 {quoted.content}
               </p>
             )}

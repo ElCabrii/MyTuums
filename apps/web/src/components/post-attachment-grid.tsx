@@ -74,7 +74,7 @@ export function PostAttachmentGrid({
 
   if (compact) {
     return (
-      <div className="flex flex-wrap gap-1.5" role="group" aria-label={m.post_images_hint()}>
+      <div className="flex flex-wrap gap-1.5" role="group" aria-label={m.post_images_label()}>
         {attachments.map((attachment, index) => (
           <img
             key={attachment.id}
@@ -101,7 +101,7 @@ export function PostAttachmentGrid({
         isSingle ? "grid-cols-1" : "grid-cols-2"
       }`}
       role="group"
-      aria-label={m.post_images_hint()}
+      aria-label={m.post_images_label()}
     >
       {attachments.map((attachment, index) => {
         const position = String(index + 1);

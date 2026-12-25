@@ -184,12 +184,15 @@ function MessageReportPreview({
   attachments: MessageAttachment[];
 }) {
   return (
-    <div className="border-border/60 bg-muted/30 space-y-2 rounded-lg border p-3 text-left">
+    <div className="border-border/60 bg-muted/30 space-y-2 rounded-lg border p-3 text-start">
       <p className="text-muted-foreground text-xs font-medium">
         {m.moderation_report_preview_title()}
       </p>
       {body ? (
-        <p className="text-foreground/90 text-sm leading-relaxed break-words whitespace-pre-line">
+        <p
+          dir="auto"
+          className="text-foreground/90 text-sm leading-relaxed break-words whitespace-pre-line"
+        >
           {body}
         </p>
       ) : attachments.length === 0 ? (
@@ -202,12 +205,15 @@ function MessageReportPreview({
 
 function ReportPreview({ post }: { post: Post }) {
   return (
-    <div className="border-border/60 bg-muted/30 space-y-2 rounded-lg border p-3 text-left">
+    <div className="border-border/60 bg-muted/30 space-y-2 rounded-lg border p-3 text-start">
       <p className="text-muted-foreground text-xs font-medium">
         {m.moderation_report_preview_title()}
       </p>
       {post.content ? (
-        <p className="text-foreground/90 text-sm leading-relaxed break-words whitespace-pre-line">
+        <p
+          dir="auto"
+          className="text-foreground/90 text-sm leading-relaxed break-words whitespace-pre-line"
+        >
           {post.content}
         </p>
       ) : post.attachments.length > 0 ? (

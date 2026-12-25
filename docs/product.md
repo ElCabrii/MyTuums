@@ -913,15 +913,16 @@ author's removed-post stub. Before showing the form, the page checks whether
 the decision can still be appealed: a link that is expired, already used, or
 about a decision since undone or replaced says so at once, before anyone writes
 an appeal. If the check itself fails (no connection, maintenance, too many
-requests), the form shows anyway, and submitting decides. A signed-in appellant is shown the post being
-appealed — its original text, its images and the stated reason — above the
-form; signed out, the form stands alone, because a removal notice describes a
-post only its author may see. The removal email itself names the post the same
-way: it quotes the text, counts the images, and for an image-only post says so
-rather than quoting nothing. The appeal lands in the moderation queue labelled
-as such, and is reviewed by any moderator **except the one who took the
-original action, the appellant themselves, and anyone who does not outrank the
-account concerned**. Overturning an appeal applies the inverse action, which —
+requests), the form shows anyway, and submitting decides. A `?postId` link opened
+signed out shows the form too, and asks to sign in only on submitting. A signed-in
+appellant is shown the post being appealed — its original text, its images and
+the stated reason — above the form; signed out, the form stands alone, because a
+removal notice describes a post only its author may see. The removal email itself
+names the post the same way: it quotes the text, counts the images, and for an
+image-only post says so rather than quoting nothing. The appeal lands in the
+moderation queue labelled as such, and is reviewed by any moderator **except the
+one who took the original action, the appellant themselves, and anyone who does
+not outrank the account concerned**. Overturning an appeal applies the inverse action, which —
 like any action — emails the user. An appeal's own text is between 10 and 2000
 characters; the page and the server count the minimum the same way, so 😀 is one
 character, not two. If a moderator reverses the contested action directly, the appeal

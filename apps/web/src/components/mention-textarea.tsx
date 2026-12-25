@@ -500,6 +500,7 @@ export function MentionTextarea({
       <Textarea
         ref={textareaRef}
         id={id}
+        dir="auto"
         rows={rows}
         placeholder={placeholder}
         value={value}

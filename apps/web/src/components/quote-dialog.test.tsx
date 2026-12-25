@@ -9,7 +9,7 @@ import { QuoteDialog } from "@/components/quote-dialog";
 import { queryClient } from "@/lib/query-client";
 import { store } from "@/lib/store";
 import { installPostRest, postRest } from "@/test/post-rest";
-import { makePost } from "@/test/factories";
+import { makeAuthor, makePost } from "@/test/factories";
 import { renderWithProviders } from "@/test/render";
 import { m } from "@/paraglide/messages.js";
 
@@ -104,6 +104,16 @@ it("opens ready to type, even over a quoted image", async () => {
   };
   const field = await openQuote(makePost({ attachments: [image] }));
   await waitFor(() => expect(field).toHaveFocus());
+});
+
+// Wave 11A: only the feed laid out Arabic and Hebrew right to left.
+it("lets the quoted name and text, and the text being written, each choose their own direction", async () => {
+  const author = makeAuthor({ name: "ليلى الفارسي" });
+  const field = await openQuote(makePost({ content: "שלום @alice", author }));
+
+  expect(field).toHaveAttribute("dir", "auto");
+  expect(screen.getByText("ليلى الفارسي")).toHaveAttribute("dir", "auto");
+  expect(screen.getByText("שלום @alice")).toHaveAttribute("dir", "auto");
 });
 
 it.each([

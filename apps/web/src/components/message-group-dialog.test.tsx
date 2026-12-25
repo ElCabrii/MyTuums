@@ -80,23 +80,43 @@ describe("inviting people", () => {
   });
 });
 
-describe("leaving and removing", () => {
-  async function openDetails() {
-    const user = userEvent.setup();
-    const { router } = await renderWithProviders(
-      <GroupDetailsButton
-        conversationId="g-1"
-        group={{
-          name: "Friends",
-          members: [person("test-viewer", "Alex"), person("u-2", "Sam"), person("u-3", "Robin")],
-        }}
-      />,
-      { signedInAs: true },
-    );
-    await user.click(screen.getByRole("button", { name: m.groups_details({ count: 3 }) }));
-    return { user, router };
-  }
+async function openDetails() {
+  const user = userEvent.setup();
+  const { router } = await renderWithProviders(
+    <GroupDetailsButton
+      conversationId="g-1"
+      group={{
+        name: "Friends",
+        members: [person("test-viewer", "Alex"), person("u-2", "Sam"), person("u-3", "Robin")],
+      }}
+    />,
+    { signedInAs: true },
+  );
+  await user.click(screen.getByRole("button", { name: m.groups_details({ count: 3 }) }));
+  return { user, router };
+}
 
+// Wave 11A: the API refuses such a name without a reason, and the page blamed a full group.
+it("says that a pasted name has hidden characters, and saves it without them", async () => {
+  const { user } = await openDetails();
+  const field = screen.getByRole("textbox", { name: m.groups_name() });
+  const rename = async (name: string) => {
+    await user.clear(field);
+    await user.paste(name);
+    await user.click(screen.getByRole("button", { name: m.groups_save() }));
+  };
+
+  await rename("Friends\u202e");
+  expect(screen.getByRole("alert")).toHaveTextContent(m.groups_name_characters());
+  expect(write).not.toHaveBeenCalled();
+
+  // The API drops the spaces around a name, a tab included.
+  await rename("Friends\t");
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  expect(write.mock.calls).toEqual([["PATCH /api/v1/groups/g-1"]]);
+});
+
+describe("leaving and removing", () => {
   // Wave 9C: one press left the group, and nobody could undo it for 24 hours.
   it("asks before leaving, and leaves only when that is confirmed", async () => {
     const { user, router } = await openDetails();

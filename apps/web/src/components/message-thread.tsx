@@ -1010,6 +1010,7 @@ function Composer({
         </div>
         <textarea
           ref={textRef}
+          dir="auto"
           value={draft}
           rows={1}
           maxLength={MESSAGE_BODY_MAX_LENGTH}

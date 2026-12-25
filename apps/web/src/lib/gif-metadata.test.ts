@@ -1,5 +1,6 @@
 import { GIFEncoder } from "gifenc";
 import { describe, expect, it } from "vitest";
+import { POST_ATTACHMENT_MAX_BYTES } from "@my-tuums/api/constants";
 import { acceptPostImage } from "@my-tuums/api/post-image";
 import { gifWithoutMetadata } from "@/lib/gif-metadata";
 
@@ -58,7 +59,11 @@ function animation(): Buffer {
 function copyOf(source: Buffer): Buffer {
   const bytes = Uint8Array.from(source);
   expect(acceptPostImage(bytes, "image/gif").ok).toBe(true);
-  return Buffer.concat(gifWithoutMetadata(bytes));
+  const heap = process.memoryUsage().heapUsed;
+  const copy = gifWithoutMetadata(bytes);
+  // One buffer, off the heap, however many blocks the file has.
+  expect(process.memoryUsage().heapUsed - heap).toBeLessThan(64 * 1024 * 1024);
+  return Buffer.from(copy);
 }
 
 describe("gifWithoutMetadata", () => {
@@ -105,5 +110,22 @@ describe("gifWithoutMetadata", () => {
     );
     // No loop count: the animation plays once, and still does.
     expect(copyOf(withLoop(END.subarray(1))).equals(withLoop(END.subarray(1)))).toBe(true);
+  });
+
+  // Wave 11A: the copy was a list of parts, 1.3 million of them for the first file.
+  it.each([
+    ["timings", Buffer.of(0x21, 0xf9, 4, 0, 0, 0, 0, 0), true],
+    ["application data", Buffer.of(0x21, 0xff, 0), false],
+  ])("copies a 5 MB file of tiny blocks without filling the memory: %s", (_, tiny, kept) => {
+    const clean = animation();
+    const at = clean.indexOf(Buffer.of(0x21, 0xf9, 4));
+    const count = Math.floor((POST_ATTACHMENT_MAX_BYTES - clean.length) / tiny.length);
+    const source = Buffer.concat([
+      clean.subarray(0, at),
+      Buffer.alloc(count * tiny.length, tiny),
+      clean.subarray(at),
+    ]);
+
+    expect(copyOf(source).equals(kept ? source : clean)).toBe(true);
   });
 });

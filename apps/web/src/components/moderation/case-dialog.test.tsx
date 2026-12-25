@@ -112,6 +112,57 @@ describe("CaseDialog — mention rendering", () => {
   });
 });
 
+// Wave 11A: only the feed laid out Arabic and Hebrew right to left.
+it("lets each name and each text choose its own direction, evidence included", async () => {
+  const now = new Date();
+  const post = makeModerationCaseDetail(
+    {
+      content: "النص الحالي",
+      author: makeAuthor({ name: "ليلى الفارسي" }),
+      removedAt: now,
+      removedReason: "سبب الحذف!",
+      editHistory: [{ content: "النص القديم", createdAt: now }],
+      quoted: {
+        id: "quoted-1",
+        content: "שלום",
+        removed: false,
+        deleted: false,
+        removedReason: null,
+        attachments: [],
+        author: makeAuthor({ name: "נועם כהן" }),
+        editHistory: [],
+        editHistoryTruncated: false,
+      },
+    },
+    {
+      reports: [makeModerationReport({ snapshotContent: "النص المبلغ عنه" })],
+      appeals: [{ id: "appeal-1", reason: "لم أكتب هذا", createdAt: now, status: "open" }],
+    },
+  );
+  const { unmount } = await renderCase({ targetType: "post", targetId: "post-1" }, post);
+  for (const text of [
+    "ليلى الفارسي",
+    "النص الحالي",
+    "النص القديم",
+    "נועם כהן",
+    "שלום",
+    "النص المبلغ عنه",
+    "لم أكتب هذا",
+  ]) {
+    expect(screen.getByText(text)).toHaveAttribute("dir", "auto");
+  }
+  // Inside a translated sentence, isolate marks do what `dir` does on an element.
+  expect(screen.getByText(/\u2068سبب الحذف!\u2069/)).toBeInTheDocument();
+  unmount();
+
+  await renderCase(
+    { targetType: "user", targetId: "user-1" },
+    makeUserModerationCaseDetail({ bio: "مطورة ألعاب", banned: true, banReason: "سبب الحظر!" }),
+  );
+  expect(screen.getByText("مطورة ألعاب")).toHaveAttribute("dir", "auto");
+  expect(screen.getByText(/\u2068سبب الحظر!\u2069/)).toBeInTheDocument();
+});
+
 describe("CaseDialog — role gating on user actions", () => {
   const target: CaseRef = { targetType: "user", targetId: "user-1" };
 
@@ -936,7 +987,7 @@ it("renders every captured image in a message report, including deleted-message 
         message: {
           id,
           conversationId: "conversation",
-          body: "",
+          body: "نص الرسالة",
           createdAt: new Date(),
           deletedAt: new Date(),
           sender: {
@@ -969,7 +1020,7 @@ it("renders every captured image in a message report, including deleted-message 
                   id,
                   senderId: "sender",
                   senderHandle: "sender",
-                  body: "",
+                  body: "שלום",
                   createdAt: new Date().toISOString(),
                   attachments: urls.map((url, position) => ({
                     id: String(position),
@@ -992,4 +1043,7 @@ it("renders every captured image in a message report, including deleted-message 
     },
   );
   expect(screen.getAllByRole("img").map((image) => image.getAttribute("src"))).toEqual(urls);
+  for (const text of ["نص الرسالة", "שלום"]) {
+    expect(screen.getByText(text)).toHaveAttribute("dir", "auto");
+  }
 });

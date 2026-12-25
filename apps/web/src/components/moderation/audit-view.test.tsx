@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { screen } from "@testing-library/react";
-import { createTestQueryClient, makeAuditEntry } from "@/test/factories";
+import { createTestQueryClient, makeAuditEntry, makeAuthor } from "@/test/factories";
 import { queryFixtures } from "@/test/query-fixtures";
 import { renderWithProviders } from "@/test/render";
 import { AuditView } from "@/components/moderation/audit-view";
@@ -114,6 +114,23 @@ describe("AuditView", () => {
     ];
     expect(rows).toHaveLength(recorded.length);
     recorded.forEach((text, index) => expect(rows[index]).toHaveTextContent(text));
+  });
+
+  // Wave 11A: only the feed laid out Arabic and Hebrew right to left.
+  it("lets the reason and the names each choose their own direction", async () => {
+    const queryClient = createTestQueryClient();
+    const [reason, actor, target] = ["تكرار التحرش!", "נועם כהן", "ليلى الفارسي"];
+    const entry = makeAuditEntry({
+      reason,
+      actor: makeAuthor({ name: actor }),
+      targetUser: makeAuthor({ name: target }),
+    });
+    queryFixtures(queryClient).moderation.auditLog([{ items: [entry], nextCursor: null }]);
+    await renderWithProviders(<AuditView />, { queryClient, signedInAs: { role: "staff" } });
+
+    for (const text of [reason, actor, target]) {
+      expect(await screen.findByText(text)).toHaveAttribute("dir", "auto");
+    }
   });
 
   // Wave 9C: a two-line clamp cut the reason off, with no way to read the rest.

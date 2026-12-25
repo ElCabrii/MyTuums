@@ -243,7 +243,7 @@ it("names a deactivated group sender 'Deleted account', never by name", async ()
   expect(screen.queryByText(m.user_unknown())).not.toBeInTheDocument();
 });
 
-it("lets a sender's name and their message choose their own direction, but not the time", async () => {
+it("lets a sender's name, their message and the reply choose their own direction, but not the time", async () => {
   const { queryClient, render } = makePane(<MessageThreadPane conversationId="g-1" />);
   const response = {
     conversationId: "g-1",
@@ -264,6 +264,7 @@ it("lets a sender's name and their message choose their own direction, but not t
 
   expect(await screen.findByText("ليلى الفارسي")).toHaveAttribute("dir", "auto");
   expect(screen.getByText(/^مرحبا/)).toHaveAttribute("dir", "auto");
+  expect(screen.getByRole("textbox")).toHaveAttribute("dir", "auto");
   expect(screen.getByText(m.post_just_now()).closest('[dir="auto"]')).toBeNull();
 });
 

@@ -4,12 +4,19 @@
     "bash": {
       "npx *": "deny",
       "pnpm dlx *": "deny",
+      "pnpm * dlx *": "deny",
+      "pnpm create *": "deny",
+      "pnpm * create *": "deny",
       "pnpx *": "deny",
       "npm exec *": "deny",
       "npm x *": "deny",
+      "npm create *": "deny",
+      "npm init *": "deny",
       "bunx *": "deny",
       "bun x *": "deny",
-      "yarn dlx *": "deny"
+      "bun create *": "deny",
+      "yarn dlx *": "deny",
+      "yarn create *": "deny"
     }
   },
   "lsp": {

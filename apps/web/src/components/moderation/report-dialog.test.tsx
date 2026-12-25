@@ -217,7 +217,7 @@ describe("ReportDialog", () => {
       }),
     });
 
-    expect(await screen.findByText("the flagged text")).toBeInTheDocument();
+    expect(await screen.findByText("the flagged text")).toHaveAttribute("dir", "auto");
     expect(screen.getByText(m.moderation_report_preview_title())).toBeInTheDocument();
     expect(screen.getByAltText(m.post_attachment_alt({ position: "1" }))).toBeInTheDocument();
   });

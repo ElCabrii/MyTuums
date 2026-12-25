@@ -57,10 +57,13 @@ function AppealPreview({ token, postId }: { token?: string; postId?: string }) {
   if (!post) return null;
 
   return (
-    <div className="border-border/60 bg-muted/30 space-y-2 rounded-lg border p-3 text-left">
+    <div className="border-border/60 bg-muted/30 space-y-2 rounded-lg border p-3 text-start">
       <p className="text-muted-foreground text-xs font-medium">{m.appeal_preview_title()}</p>
       {post.content ? (
-        <p className="text-foreground/90 text-sm leading-relaxed break-words whitespace-pre-line">
+        <p
+          dir="auto"
+          className="text-foreground/90 text-sm leading-relaxed break-words whitespace-pre-line"
+        >
           {post.content}
         </p>
       ) : (
@@ -166,6 +169,7 @@ function AppealCard({ token, postId }: { token?: string; postId?: string }) {
           </label>
           <Textarea
             id="appeal-reason"
+            dir="auto"
             value={reason}
             onChange={(event) => setReason(event.target.value)}
             maxLength={APPEAL_REASON_MAX_LENGTH}

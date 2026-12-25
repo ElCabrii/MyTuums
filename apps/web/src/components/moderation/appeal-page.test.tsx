@@ -391,7 +391,7 @@ describe("AppealPage — the removed post preview", () => {
       signedInAs: true,
     });
 
-    expect(await screen.findByText("the removed words")).toBeInTheDocument();
+    expect(await screen.findByText("the removed words")).toHaveAttribute("dir", "auto");
     expect(moderationApi.previewAppeal).toHaveBeenCalledWith(
       expect.objectContaining({
         path: "/api/v1/appeals/previews",
@@ -404,7 +404,7 @@ describe("AppealPage — the removed post preview", () => {
     );
     expect(screen.getByText(m.appeal_preview_reason({ reason: "spam" }))).toBeInTheDocument();
     // The form is still the point of the page.
-    expect(screen.getByLabelText(m.appeal_field_reason())).toBeInTheDocument();
+    expect(screen.getByLabelText(m.appeal_field_reason())).toHaveAttribute("dir", "auto");
   });
 
   it("names an image-only post as having no text instead of rendering an empty line", async () => {

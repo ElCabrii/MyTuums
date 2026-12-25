@@ -3,6 +3,7 @@ import { useAtomValue } from "jotai";
 import { useNavigate } from "@tanstack/react-router";
 import { Users, X } from "lucide-react";
 import { GROUP_MEMBER_LIMIT, GROUP_NAME_MAX_LENGTH } from "@my-tuums/api/constants";
+import { isReadableName } from "@my-tuums/auth/rules";
 import { hideConversationAtom } from "@/atoms/messages";
 import { groupCommandAtom, type GroupCommand } from "@/atoms/message-groups";
 import { typeaheadQueryAtomFamily } from "@/atoms/search";
@@ -75,7 +76,7 @@ function GroupEditor({
 }) {
   const [name, setName] = useState(group?.name ?? "");
   const [selected, setSelected] = useState<Person[]>([]);
-  const [error, setError] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const [removeId, setRemoveId] = useState<string | null>(null);
   /** Undefined until the first ask; false once the question was cancelled. */
   const [leaving, setLeaving] = useState<boolean>();
@@ -85,8 +86,8 @@ function GroupEditor({
   const navigate = useNavigate();
   const removing = group?.members.find((member) => member.id === removeId);
   const run = (next: GroupCommand, onSuccess: (result: { conversationId: string }) => void) => {
-    setError(false);
-    command.mutate(next, { onError: () => setError(true), onSuccess });
+    setError(null);
+    command.mutate(next, { onError: () => setError(m.groups_action_error()), onSuccess });
   };
   const goToInbox = () => {
     onClose();
@@ -102,7 +103,9 @@ function GroupEditor({
         className="space-y-3"
         onSubmit={(event) => {
           event.preventDefault();
-          if (conversationId) run({ action: "rename", conversationId, name }, onClose);
+          // The API refuses it too, but does not say why.
+          if (!isReadableName(name.trim())) setError(m.groups_name_characters());
+          else if (conversationId) run({ action: "rename", conversationId, name }, onClose);
           else
             run(
               { action: "create", name, recipientIds: selected.map((person) => person.id) },
@@ -209,10 +212,10 @@ function GroupEditor({
             variant="outline"
             disabled={hide.isPending}
             onClick={() => {
-              setError(false);
+              setError(null);
               hide.mutate(
                 { conversationId },
-                { onError: () => setError(true), onSuccess: goToInbox },
+                { onError: () => setError(m.groups_action_error()), onSuccess: goToInbox },
               );
             }}
           >
@@ -241,7 +244,7 @@ function GroupEditor({
       )}
       {error && (
         <p role="alert" className="text-destructive text-sm">
-          {m.groups_action_error()}
+          {error}
         </p>
       )}
     </ResponsiveDialogContent>

@@ -232,7 +232,7 @@ function CaseBody({ detail }: { detail: ModerationCaseDetail }) {
 function TargetName({ name, handle }: { name?: string | null; handle: string | null }) {
   return (
     <span className="min-w-0 wrap-anywhere">
-      {name || m.user_unknown()}
+      <span dir="auto">{name || m.user_unknown()}</span>
       {handle && <span className="text-muted-foreground text-xs font-normal"> @{handle}</span>}
     </span>
   );
@@ -288,7 +288,10 @@ function TargetMessageCard({
       </CardHeader>
       <CardContent className="space-y-3">
         {target.message ? (
-          <p className="text-foreground/90 text-sm leading-relaxed break-words whitespace-pre-line">
+          <p
+            dir="auto"
+            className="text-foreground/90 text-sm leading-relaxed break-words whitespace-pre-line"
+          >
             {target.message.body}
           </p>
         ) : (
@@ -312,7 +315,7 @@ function TargetMessageCard({
                   {row.senderHandle ? `@${row.senderHandle}` : m.user_unknown()}
                   {": "}
                 </span>
-                {row.body}
+                <span dir="auto">{row.body}</span>
                 {"attachments" in row && (
                   <MessageAttachments attachments={row.attachments} mine={false} />
                 )}
@@ -375,7 +378,7 @@ function TargetPostCard({
         {/* An image-only post carries `content: ""` (issue #202); omitting the
             paragraph keeps the card free of a blank block above the grid. */}
         {target.content && (
-          <p className="text-sm break-words whitespace-pre-line">
+          <p dir="auto" className="text-sm break-words whitespace-pre-line">
             <LinkedText text={target.content} />
           </p>
         )}
@@ -412,7 +415,7 @@ function TargetPostCard({
                 className="size-6"
                 fallbackClassName="text-[10px]"
               />
-              <span className="truncate text-sm font-medium">
+              <span dir="auto" className="truncate text-sm font-medium">
                 {target.quoted.author.name || m.user_unknown()}
               </span>
               {handleOf(target.quoted.author) && (
@@ -422,7 +425,7 @@ function TargetPostCard({
               )}
             </div>
             {target.quoted.content && (
-              <p className="text-sm break-words whitespace-pre-line">
+              <p dir="auto" className="text-sm break-words whitespace-pre-line">
                 <LinkedText text={target.quoted.content} />
               </p>
             )}
@@ -499,7 +502,7 @@ function EditHistorySection({
             size="xs"
           >
             <ItemContent className="space-y-0.5">
-              <p className="text-sm break-words whitespace-pre-line">
+              <p dir="auto" className="text-sm break-words whitespace-pre-line">
                 <LinkedText text={version.content} />
               </p>
               <ItemTitle>
@@ -584,7 +587,7 @@ function TargetUserCard({
       </CardHeader>
       <CardContent className="space-y-3">
         {target.bio && (
-          <p className="text-muted-foreground text-sm break-words whitespace-pre-line">
+          <p dir="auto" className="text-muted-foreground text-sm break-words whitespace-pre-line">
             <LinkedText text={target.bio} />
           </p>
         )}
@@ -669,7 +672,7 @@ function ReportsSection({
                       <p className="text-muted-foreground text-xs font-medium">
                         {m.moderation_case_report_snapshot_title()}
                       </p>
-                      <p className="text-sm break-words whitespace-pre-line">
+                      <p dir="auto" className="text-sm break-words whitespace-pre-line">
                         <LinkedText text={report.snapshotContent} />
                       </p>
                     </div>
@@ -729,7 +732,9 @@ function AppealSection({ appeal }: { appeal: ModerationCaseDetail["appeals"][num
         )}
       </CardHeader>
       <CardContent className="space-y-3">
-        <p className="text-sm break-words whitespace-pre-line">{appeal.reason}</p>
+        <p dir="auto" className="text-sm break-words whitespace-pre-line">
+          {appeal.reason}
+        </p>
         <p
           className="text-muted-foreground text-xs"
           title={formatDateTime(appeal.createdAt, locale)}

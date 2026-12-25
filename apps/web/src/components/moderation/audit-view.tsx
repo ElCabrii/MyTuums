@@ -159,7 +159,10 @@ function AuditRow({ entry }: { entry: AuditEntry }) {
         </Badge>
         {decision && <p className="mt-1.5 text-xs font-medium">{decision}</p>}
         {(entry.reason || entry.note) && (
-          <p className="text-muted-foreground mt-1.5 text-xs wrap-anywhere whitespace-pre-line">
+          <p
+            dir="auto"
+            className="text-muted-foreground mt-1.5 text-xs wrap-anywhere whitespace-pre-line"
+          >
             {entry.reason ?? entry.note}
           </p>
         )}
@@ -205,7 +208,9 @@ function AuditPerson({ person }: { person: NonNullable<AuditEntry["actor"]> }) {
     <div className="flex items-center gap-2">
       <UserAvatar user={person} alt={displayName} className="size-6" fallbackClassName="text-xs" />
       <div className="min-w-0">
-        <p className="truncate text-sm">{displayName}</p>
+        <p dir="auto" className="truncate text-sm">
+          {displayName}
+        </p>
         {handle && <p className="text-muted-foreground truncate text-xs">@{handle}</p>}
       </div>
     </div>

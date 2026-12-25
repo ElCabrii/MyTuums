@@ -328,7 +328,7 @@ export async function createPostAttachmentImpl(file: File, signal?: AbortSignal)
 
   if (file.type === "image/gif") {
     if (acceptPostImage(bytes, file.type).ok) {
-      return new File(gifWithoutMetadata(bytes), file.name, { type: file.type });
+      return new File([gifWithoutMetadata(bytes)], file.name, { type: file.type });
     }
     return createAnimatedGifVariant(
       file,

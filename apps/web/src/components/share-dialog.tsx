@@ -52,13 +52,18 @@ function ShareDialogBody({ post }: { post: Post }) {
             card's action bar, so there is no tombstone shape to degrade to. */}
         <div className="border-border bg-muted/20 rounded-lg border p-3">
           <div className="mb-1 flex items-center gap-1.5">
-            <span className="text-foreground truncate text-sm font-bold">{authorName}</span>
+            <span dir="auto" className="text-foreground truncate text-sm font-bold">
+              {authorName}
+            </span>
             {authorHandle && (
               <span className="text-muted-foreground shrink-0 text-xs">@{authorHandle}</span>
             )}
           </div>
           {post.content && (
-            <p className="text-foreground/90 text-sm leading-relaxed break-words whitespace-pre-line">
+            <p
+              dir="auto"
+              className="text-foreground/90 text-sm leading-relaxed break-words whitespace-pre-line"
+            >
               {post.content}
             </p>
           )}
