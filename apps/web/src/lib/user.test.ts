@@ -30,6 +30,10 @@ describe("initialsOf", () => {
       [undefined, "U"],
       ["", "U"],
       ["   ", "U"],
+      // Wave 9C: emoji take two UTF-16 units, and half of one renders as "�".
+      ["🎮 alex", "🎮A"],
+      ["alex 🎮", "A🎮"],
+      ["🎮🕹️ 🏆", "🎮🏆"],
     ] as const;
 
     expect(cases.map(([name]) => [name, initialsOf(name)])).toEqual(
