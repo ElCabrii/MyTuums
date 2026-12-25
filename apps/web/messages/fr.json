@@ -723,6 +723,7 @@
   "moderation_subtitle": "Traitez les signalements, examinez les contestations et gérez l'équipe.",
   "appeal_title": "Contester une décision de modération",
   "appeal_subtitle": "Expliquez ce qui, selon vous, n'allait pas. Un modérateur examinera votre contestation.",
+  "appeal_checking": "Nous vérifions si cette décision peut être contestée…",
   "appeal_field_reason": "Votre contestation",
   "appeal_reason_hint": "10 à 2 000 caractères.",
   "appeal_submit": "Envoyer la contestation",

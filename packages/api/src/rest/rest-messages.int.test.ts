@@ -113,8 +113,10 @@ it("answers 401 to every message route when signed out", async () => {
 it("sends text, images and a voice note over multipart, and reads the conversation back", async () => {
   const { sender, recipient } = await followedPair();
 
+  // Kotlin's generated client sends these empty parts for the options left out.
+  const unset = { conversationId: "", images: "", voice: "", voiceDurationMs: "", videoId: "" };
   const text = await success(
-    send(sender, { recipientId: recipient.id, body: "  hi  " }),
+    send(sender, { recipientId: recipient.id, body: "  hi  ", ...unset }),
     sentMessageSchema,
   );
   expect(text).toMatchObject({ body: "hi", senderId: sender.id, attachments: [] });

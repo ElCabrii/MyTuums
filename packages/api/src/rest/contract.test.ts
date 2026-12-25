@@ -18,6 +18,8 @@ import {
   userFavoriteGamesRoute,
 } from "./contract.js";
 import { APP_ERROR_CODES } from "./codes.js";
+import { sendMessageRoute } from "./messages/contract.js";
+import { createPostRoute } from "./posts/contract.js";
 
 /**
  * The REST contract (plan 004 step 1): route definitions and zod schemas
@@ -120,5 +122,52 @@ describe("REST contract", () => {
       expect(responses).toContain("200");
       expect(responses).toContain("400");
     }
+  });
+});
+
+describe("the post and message forms", () => {
+  const post = createPostRoute.request.body.content["multipart/form-data"].schema;
+  const message = sendMessageRoute.request.body.content["multipart/form-data"].schema;
+  const conversationId = "0d97ee29-7896-4c53-9161-c54fc1ca1b51";
+  // The parts Kotlin's generated client really sends for the options an app leaves out.
+  const unsetInPost = {
+    parentId: "",
+    quotedPostId: "",
+    attachments: "",
+    videoId: "",
+    isPrivate: "",
+  };
+  const unsetInMessage = {
+    recipientId: "",
+    images: "",
+    voice: "",
+    voiceDurationMs: "",
+    videoId: "",
+  };
+
+  it("read an empty optional part as an absent one", () => {
+    expect(post.parse({ content: "hello", ...unsetInPost })).toEqual(
+      post.parse({ content: "hello" }),
+    );
+    expect(message.parse({ conversationId, body: "hi", ...unsetInMessage })).toEqual(
+      message.parse({ conversationId, body: "hi" }),
+    );
+  });
+
+  it("still refuse an empty post, an empty message and a malformed option", () => {
+    const image = new File(["x"], "a.png");
+    expect(post.safeParse({ ...unsetInPost, content: "", attachments: image }).success).toBe(true);
+    expect(message.safeParse({ ...unsetInMessage, conversationId, images: image }).success).toBe(
+      true,
+    );
+
+    expect(post.safeParse({ ...unsetInPost, content: "" }).success).toBe(false);
+    expect(post.safeParse({ ...unsetInPost, attachments: image }).success).toBe(false);
+    expect(post.safeParse({ ...unsetInPost, content: "hi", parentId: "x" }).success).toBe(false);
+    expect(post.safeParse({ ...unsetInPost, content: "hi", captions: "x" }).success).toBe(false);
+    expect(message.safeParse({ ...unsetInMessage, conversationId, body: "" }).success).toBe(false);
+    expect(message.safeParse({ ...unsetInMessage, conversationId: "", body: "hi" }).success).toBe(
+      false,
+    );
   });
 });

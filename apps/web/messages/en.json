@@ -723,6 +723,7 @@
   "moderation_subtitle": "Triage what people reported, review appeals, and keep the team in order.",
   "appeal_title": "Appeal a moderation decision",
   "appeal_subtitle": "Explain what you think went wrong. A moderator will review your appeal.",
+  "appeal_checking": "Checking whether this decision can be appealed…",
   "appeal_field_reason": "Your appeal",
   "appeal_reason_hint": "10 to 2,000 characters.",
   "appeal_submit": "Submit appeal",

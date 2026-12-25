@@ -69,6 +69,15 @@ import type {
   CancelVideoUpload404,
   CancelVideoUpload429,
   CancelVideoUpload503,
+  CheckAppeal200,
+  CheckAppeal400,
+  CheckAppeal401,
+  CheckAppeal403,
+  CheckAppeal404,
+  CheckAppeal413,
+  CheckAppeal429,
+  CheckAppeal503,
+  CheckAppealBody,
   CompleteGamingLink200,
   CompleteGamingLink400,
   CompleteGamingLink401,
@@ -7241,6 +7250,78 @@ export const useOpenAppeal = <TError = ErrorType<OpenAppeal400 | OpenAppeal401 |
         TContext
       > => {
       return useMutation(getOpenAppealMutationOptions(options), queryClient);
+    }
+
+export const getCheckAppealUrl = () => {
+
+
+
+
+  return `/api/v1/appeals/checks`
+}
+
+/**
+ * Whether opening this appeal would be accepted now; otherwise the refusal `openAppeal` would give. It needs no session either, and changes nothing. A POST so that the link's token stays out of URLs.
+ */
+export const checkAppeal = async (checkAppealBody: CheckAppealBody, options?: Parameters<typeof restFetch>[1]): Promise<CheckAppeal200> => {
+
+  return restFetch<CheckAppeal200>(getCheckAppealUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(checkAppealBody)
+  }
+);}
+
+
+
+
+
+export const getCheckAppealMutationKey = () => ['checkAppeal'] as const;
+
+export const getCheckAppealMutationOptions = <TError = ErrorType<CheckAppeal400 | CheckAppeal401 | CheckAppeal403 | CheckAppeal404 | CheckAppeal413 | CheckAppeal429 | CheckAppeal503>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof checkAppeal>>, TError,CheckAppealMutationVariables, TContext>, request?: SecondParameter<typeof restFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof checkAppeal>>, TError,CheckAppealMutationVariables, TContext> => {
+
+const mutationKey = getCheckAppealMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof checkAppeal>>, CheckAppealMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  checkAppeal(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CheckAppealMutationResult = NonNullable<Awaited<ReturnType<typeof checkAppeal>>>
+    export type CheckAppealMutationBody = CheckAppealBody
+    export type CheckAppealMutationError = ErrorType<CheckAppeal400 | CheckAppeal401 | CheckAppeal403 | CheckAppeal404 | CheckAppeal413 | CheckAppeal429 | CheckAppeal503>
+    export type CheckAppealMutationVariables = {data: CheckAppealBody}
+
+    /** Whether opening this appeal would be accepted now; otherwise the refusal `openAppeal` would give. It needs no session either, and changes nothing. A POST so that the link's token stays out of URLs. */
+export const useCheckAppeal = <TError = ErrorType<CheckAppeal400 | CheckAppeal401 | CheckAppeal403 | CheckAppeal404 | CheckAppeal413 | CheckAppeal429 | CheckAppeal503>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof checkAppeal>>, TError,CheckAppealMutationVariables, TContext>, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof checkAppeal>>,
+        TError,
+        CheckAppealMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCheckAppealMutationOptions(options), queryClient);
     }
 
 export const getPreviewAppealUrl = (params?: PreviewAppealParams,) => {

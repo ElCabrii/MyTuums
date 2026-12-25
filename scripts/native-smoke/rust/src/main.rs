@@ -1,4 +1,4 @@
-use mytuums_client::apis::{configuration::Configuration, games_api, users_api, Error};
+use mytuums_client::apis::{configuration::Configuration, games_api, me_api, posts_api, users_api, Error};
 
 fn check(ok: bool, what: &str) {
     println!("{} {what}", if ok { "ok  " } else { "FAIL" });
@@ -45,4 +45,18 @@ fn main() {
     let stored = users_api::api_v1_me_images_kind_put(&config, "avatar", original, display).unwrap();
     check(stored.original_url == "image/png", "rust: original part is image/png");
     check(stored.url == "image/jpeg", "rust: display part is image/jpeg");
+
+    let me = me_api::api_v1_me_get(&config).unwrap();
+    check(
+        me.username.is_none() && me.ban_expires.is_none() && me.is_private.is_none(),
+        "rust: an account's null fields decode",
+    );
+
+    let post = posts_api::create_post(&config, "hello", None, None, None, None, None).unwrap();
+    check(
+        post.content == "hello" && post.parent_id.is_none() && post.video_id.is_none(),
+        "rust: a post without optional parts",
+    );
+    let reply = posts_api::create_post(&config, "reply", Some(&post.id), None, None, None, None).unwrap();
+    check(reply.parent_id.as_ref() == Some(&post.id), "rust: an id goes back as the server wrote it");
 }

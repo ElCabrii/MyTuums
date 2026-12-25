@@ -29,6 +29,7 @@ export const moderationApi = {
   listBlocked: handler(),
   blockUser: handler(),
   unblockUser: handler(),
+  checkAppeal: handler(),
   openAppeal: handler(),
   previewAppeal: handler(),
   reviewAppeal: handler(),
@@ -56,6 +57,7 @@ const routes: { method: string; pattern: RegExp; handler: Handler }[] = [
     handler: moderationApi.unblockUser,
   },
   { method: "POST", pattern: /^\/api\/v1\/appeals$/, handler: moderationApi.openAppeal },
+  { method: "POST", pattern: /^\/api\/v1\/appeals\/checks$/, handler: moderationApi.checkAppeal },
   {
     method: "GET",
     pattern: /^\/api\/v1\/appeals\/previews$/,

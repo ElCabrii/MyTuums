@@ -61,3 +61,11 @@ try Data([0xFF, 0xD8, 0xFF]).write(to: display)
 let stored = try await UsersAPI.apiV1MeImagesKindPut(kind: .avatar, original: original, display: display, apiConfiguration: config)
 check(stored.originalUrl == "image/png", "swift: original part is image/png")
 check(stored.url == "image/jpeg", "swift: display part is image/jpeg")
+
+let me = try await MeAPI.apiV1MeGet(apiConfiguration: config)
+check(me.username == nil && me.banExpires == nil && me.isPrivate == nil, "swift: an account's null fields decode")
+
+let post = try await PostsAPI.createPost(content: "hello", apiConfiguration: config)
+check(post.content == "hello" && post.parentId == nil && post.videoId == nil, "swift: a post without optional parts")
+let reply = try await PostsAPI.createPost(content: "reply", parentId: post.id, apiConfiguration: config)
+check(reply.parentId == post.id, "swift: an id goes back as the server wrote it")

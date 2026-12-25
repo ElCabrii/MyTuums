@@ -1,7 +1,8 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { RestApiError } from "@/api/rest-client";
+import { focusManager, onlineManager, QueryClient } from "@tanstack/react-query";
+import { RestApiError, RestUnreachableError } from "@/api/rest-client";
 
 import { renderWithProviders } from "@/test/render";
 import { appealReasonAtom } from "@/atoms/moderation";
@@ -18,9 +19,88 @@ beforeEach(() => {
   // signed-out visitor never asks for. The preview must not participate in
   // any of those states, so they assert against a page that has none.
   moderationApi.previewAppeal.mockResolvedValue({ post: null });
+  // Likewise the check: every test but its own is about a link that can be appealed.
+  moderationApi.checkAppeal.mockResolvedValue({ appealable: true });
 });
 
-describe("AppealPage — the four card states", () => {
+describe("AppealPage — the check before the form", () => {
+  const reasonField = () => screen.queryByLabelText(m.appeal_field_reason());
+
+  it("shows the form only once the server says the appeal can be opened", async () => {
+    let allow = () => {};
+    moderationApi.checkAppeal.mockReturnValue(
+      new Promise((resolve) => (allow = () => resolve({ appealable: true }))),
+    );
+    await renderWithProviders(<AppealPage />, { initialPath: "/appeal?token=some-token" });
+
+    expect(await screen.findByRole("status")).toHaveTextContent(m.appeal_checking());
+    expect(reasonField()).not.toBeInTheDocument();
+    expect(moderationApi.checkAppeal).toHaveBeenCalledWith(
+      expect.objectContaining({ path: "/api/v1/appeals/checks", body: { token: "some-token" } }),
+    );
+
+    allow();
+    expect(await screen.findByLabelText(m.appeal_field_reason())).toBeInTheDocument();
+  });
+
+  it("says a used link is used before anyone writes an appeal", async () => {
+    moderationApi.checkAppeal.mockRejectedValue(
+      new RestApiError(400, {
+        code: "BAD_REQUEST",
+        message: "This appeal link has already been used.",
+      }),
+    );
+    await renderWithProviders(<AppealPage />, { initialPath: "/appeal?token=used-token" });
+
+    expect(
+      await screen.findByRole("heading", { name: m.appeal_invalid_title() }),
+    ).toBeInTheDocument();
+    expect(screen.getByText(m.api_error_appeal_used())).toBeInTheDocument();
+    expect(reasonField()).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["a spent budget", new RestApiError(429, { code: "TOO_MANY_REQUESTS", message: "Slow down." })],
+    ["maintenance", new RestApiError(503, { code: "SERVICE_UNAVAILABLE", message: "Paused." })],
+    ["no session", new RestApiError(401, { code: "UNAUTHORIZED", message: "Unauthorized" })],
+    ["no connection", new RestUnreachableError("Failed to fetch")],
+  ])("still offers the form when the check fails for %s", async (_reason, error) => {
+    moderationApi.checkAppeal.mockRejectedValue(error);
+    await renderWithProviders(<AppealPage />, { initialPath: "/appeal?postId=post-1" });
+
+    expect(await screen.findByLabelText(m.appeal_field_reason())).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("never takes the form away from someone typing when the connection or the tab comes back", async () => {
+    onTestFinished(() => {
+      onlineManager.setOnline(true);
+      focusManager.setFocused(undefined);
+    });
+    onlineManager.setOnline(false);
+    moderationApi.checkAppeal.mockRejectedValueOnce(new RestUnreachableError("Failed to fetch"));
+    // The app's own defaults: the shared test client turns every refetch off.
+    await renderWithProviders(<AppealPage />, {
+      initialPath: "/appeal?token=some-token",
+      queryClient: new QueryClient(),
+    });
+    const field = await screen.findByLabelText(m.appeal_field_reason());
+    await userEvent.setup().type(field, "It was a joke");
+
+    // A second check would never answer, so it would leave the page without its form.
+    moderationApi.checkAppeal.mockReturnValue(new Promise(() => {}));
+    await act(async () => {
+      onlineManager.setOnline(true);
+      focusManager.setFocused(true);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+
+    expect(field).toBeInTheDocument();
+    expect(field).toHaveValue("It was a joke");
+  });
+});
+
+describe("AppealPage — the other card states", () => {
   it("shows the missing-identifier card when the URL carries neither a token nor a postId", async () => {
     await renderWithProviders(<AppealPage />, { initialPath: "/appeal" });
 
@@ -40,16 +120,33 @@ describe("AppealPage — the four card states", () => {
       signedInAs: true,
     });
 
-    expect(await screen.findByRole("heading", { name: m.appeal_title() })).toBeInTheDocument();
-    const submit = screen.getByRole("button", { name: m.appeal_submit() });
+    const submit = await screen.findByRole("button", { name: m.appeal_submit() });
+    expect(screen.getByRole("heading", { name: m.appeal_title() })).toBeInTheDocument();
     expect(submit).toBeDisabled();
 
     const user = userEvent.setup();
-    await user.type(screen.getByLabelText(m.appeal_field_reason()), "too short");
+    await user.type(await screen.findByLabelText(m.appeal_field_reason()), "too short");
     expect(submit).toBeDisabled();
 
-    await user.type(screen.getByLabelText(m.appeal_field_reason()), " — now over ten characters");
+    await user.type(
+      await screen.findByLabelText(m.appeal_field_reason()),
+      " — now over ten characters",
+    );
     expect(submit).toBeEnabled();
+  });
+
+  it("counts an emoji as one character, like the server's minimum", async () => {
+    await renderWithProviders(<AppealPage />, { initialPath: "/appeal?token=some-token" });
+
+    const field = await screen.findByLabelText(m.appeal_field_reason());
+    const user = userEvent.setup();
+    // Eighteen UTF-16 units: the server refuses this as too short.
+    await user.click(field);
+    await user.paste("😀".repeat(9));
+    expect(screen.getByRole("button", { name: m.appeal_submit() })).toBeDisabled();
+
+    await user.paste("😀");
+    expect(screen.getByRole("button", { name: m.appeal_submit() })).toBeEnabled();
   });
 
   it("shows the success card once the appeal is submitted, keyed off the postId", async () => {
@@ -60,7 +157,7 @@ describe("AppealPage — the four card states", () => {
     });
 
     const user = userEvent.setup();
-    await user.type(screen.getByLabelText(m.appeal_field_reason()), "It really wasn't spam");
+    await user.type(await screen.findByLabelText(m.appeal_field_reason()), "It really wasn't spam");
     await user.click(screen.getByRole("button", { name: m.appeal_submit() }));
 
     expect(
@@ -86,7 +183,7 @@ describe("AppealPage — the four card states", () => {
     await renderWithProviders(<AppealPage />, { initialPath: "/appeal?token=bad-token" });
 
     const user = userEvent.setup();
-    await user.type(screen.getByLabelText(m.appeal_field_reason()), "a".repeat(20));
+    await user.type(await screen.findByLabelText(m.appeal_field_reason()), "a".repeat(20));
     await user.click(screen.getByRole("button", { name: m.appeal_submit() }));
 
     expect(
@@ -104,7 +201,7 @@ describe("AppealPage — the four card states", () => {
     });
 
     const user = userEvent.setup();
-    await user.type(screen.getByLabelText(m.appeal_field_reason()), "a".repeat(20));
+    await user.type(await screen.findByLabelText(m.appeal_field_reason()), "a".repeat(20));
     await user.click(screen.getByRole("button", { name: m.appeal_submit() }));
 
     expect(
@@ -127,7 +224,7 @@ describe("AppealPage — the four card states", () => {
     });
 
     const user = userEvent.setup();
-    await user.type(screen.getByLabelText(m.appeal_field_reason()), "a".repeat(20));
+    await user.type(await screen.findByLabelText(m.appeal_field_reason()), "a".repeat(20));
     await user.click(screen.getByRole("button", { name: m.appeal_submit() }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent(m.appeal_error_title());
@@ -144,7 +241,7 @@ describe("AppealPage — the four card states", () => {
     await renderWithProviders(<AppealPage />, { initialPath: "/appeal?token=used-token" });
 
     const user = userEvent.setup();
-    await user.type(screen.getByLabelText(m.appeal_field_reason()), "a".repeat(20));
+    await user.type(await screen.findByLabelText(m.appeal_field_reason()), "a".repeat(20));
     await user.click(screen.getByRole("button", { name: m.appeal_submit() }));
 
     expect(
@@ -161,7 +258,7 @@ describe("AppealPage — the four card states", () => {
     await renderWithProviders(<AppealPage />, { initialPath: "/appeal?token=some-token" });
 
     const user = userEvent.setup();
-    await user.type(screen.getByLabelText(m.appeal_field_reason()), "a".repeat(20));
+    await user.type(await screen.findByLabelText(m.appeal_field_reason()), "a".repeat(20));
     await user.click(screen.getByRole("button", { name: m.appeal_submit() }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent(m.appeal_error_title());
@@ -178,7 +275,7 @@ describe("AppealPage — the four card states", () => {
 
     const user = userEvent.setup();
     const reason = "It was a misunderstanding";
-    await user.type(screen.getByLabelText(m.appeal_field_reason()), reason);
+    await user.type(await screen.findByLabelText(m.appeal_field_reason()), reason);
     await user.click(screen.getByRole("button", { name: m.appeal_submit() }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent(m.api_error_unavailable());
@@ -199,7 +296,7 @@ describe("AppealPage — the four card states", () => {
     await renderWithProviders(<AppealPage />, { initialPath: "/appeal?token=some-token" });
 
     const user = userEvent.setup();
-    await user.type(screen.getByLabelText(m.appeal_field_reason()), "a".repeat(20));
+    await user.type(await screen.findByLabelText(m.appeal_field_reason()), "a".repeat(20));
     await user.click(screen.getByRole("button", { name: m.appeal_submit() }));
 
     expect(await screen.findByText(m.appeal_error_body())).toBeInTheDocument();
@@ -213,7 +310,7 @@ describe("AppealPage — the four card states", () => {
     });
 
     const user = userEvent.setup();
-    await user.type(screen.getByLabelText(m.appeal_field_reason()), "It really wasn't spam");
+    await user.type(await screen.findByLabelText(m.appeal_field_reason()), "It really wasn't spam");
     await waitFor(() => expect(store.get(appealReasonAtom)).toBe("It really wasn't spam"));
 
     await user.click(screen.getByRole("button", { name: m.appeal_submit() }));
@@ -240,7 +337,7 @@ describe("AppealPage — the four card states", () => {
     });
 
     const user = userEvent.setup();
-    await user.type(screen.getByLabelText(m.appeal_field_reason()), "It really wasn't spam");
+    await user.type(await screen.findByLabelText(m.appeal_field_reason()), "It really wasn't spam");
     await user.click(screen.getByRole("button", { name: m.appeal_submit() }));
     expect(
       await screen.findByRole("heading", { name: m.appeal_success_title() }),
@@ -332,8 +429,7 @@ describe("AppealPage — the removed post preview", () => {
   it("asks for nothing while signed out, and leaves the form working", async () => {
     await renderWithProviders(<AppealPage />, { initialPath: "/appeal?token=some-token" });
 
-    expect(await screen.findByRole("heading", { name: m.appeal_title() })).toBeInTheDocument();
-    expect(screen.getByLabelText(m.appeal_field_reason())).toBeInTheDocument();
+    expect(await screen.findByLabelText(m.appeal_field_reason())).toBeInTheDocument();
     expect(screen.queryByText(m.appeal_preview_title())).not.toBeInTheDocument();
     // The preview route is session-gated: a signed-out visitor holding a
     // suspension or ban link would only ever get UNAUTHORIZED back.

@@ -12820,6 +12820,208 @@ export type OpenAppeal503 = {
   error: OpenAppeal503Error;
 };
 
+export type CheckAppealBody = {
+  /**
+     * @minLength 1
+     * @maxLength 4096
+     */
+  token?: string;
+  postId?: string;
+};
+
+export type CheckAppeal200 = {
+  appealable: true;
+};
+
+export type CheckAppeal400ErrorCode = typeof CheckAppeal400ErrorCode[keyof typeof CheckAppeal400ErrorCode];
+
+
+export const CheckAppeal400ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type CheckAppeal400Error = {
+  code: CheckAppeal400ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type CheckAppeal400 = {
+  error: CheckAppeal400Error;
+};
+
+export type CheckAppeal401ErrorCode = typeof CheckAppeal401ErrorCode[keyof typeof CheckAppeal401ErrorCode];
+
+
+export const CheckAppeal401ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type CheckAppeal401Error = {
+  code: CheckAppeal401ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type CheckAppeal401 = {
+  error: CheckAppeal401Error;
+};
+
+export type CheckAppeal403ErrorCode = typeof CheckAppeal403ErrorCode[keyof typeof CheckAppeal403ErrorCode];
+
+
+export const CheckAppeal403ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type CheckAppeal403Error = {
+  code: CheckAppeal403ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type CheckAppeal403 = {
+  error: CheckAppeal403Error;
+};
+
+export type CheckAppeal404ErrorCode = typeof CheckAppeal404ErrorCode[keyof typeof CheckAppeal404ErrorCode];
+
+
+export const CheckAppeal404ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type CheckAppeal404Error = {
+  code: CheckAppeal404ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type CheckAppeal404 = {
+  error: CheckAppeal404Error;
+};
+
+export type CheckAppeal413ErrorCode = typeof CheckAppeal413ErrorCode[keyof typeof CheckAppeal413ErrorCode];
+
+
+export const CheckAppeal413ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type CheckAppeal413Error = {
+  code: CheckAppeal413ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type CheckAppeal413 = {
+  error: CheckAppeal413Error;
+};
+
+export type CheckAppeal429ErrorCode = typeof CheckAppeal429ErrorCode[keyof typeof CheckAppeal429ErrorCode];
+
+
+export const CheckAppeal429ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type CheckAppeal429Error = {
+  code: CheckAppeal429ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type CheckAppeal429 = {
+  error: CheckAppeal429Error;
+};
+
+export type CheckAppeal503ErrorCode = typeof CheckAppeal503ErrorCode[keyof typeof CheckAppeal503ErrorCode];
+
+
+export const CheckAppeal503ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type CheckAppeal503Error = {
+  code: CheckAppeal503ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type CheckAppeal503 = {
+  error: CheckAppeal503Error;
+};
+
 export type PreviewAppealParams = {
   /**
    * @minLength 1

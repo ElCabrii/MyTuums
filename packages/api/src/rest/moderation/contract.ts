@@ -212,6 +212,7 @@ export const openAppealResultSchema = z.object({
   appealId: z.string(),
   status: z.literal("open"),
 });
+export const checkAppealResultSchema = z.object({ appealable: z.literal(true) });
 export const appealPreviewSchema = z.object({
   post: z
     .object({
@@ -310,6 +311,21 @@ export const openAppealRoute = createRoute({
     ...writeErrors,
     401: errorResponse("A removed-post appeal needs a session"),
     411: errorResponse("Length required"),
+    413: errorResponse("Body too large"),
+  },
+});
+export const checkAppealRoute = createRoute({
+  method: "post",
+  path: "/api/v1/appeals/checks",
+  operationId: "checkAppeal",
+  tags,
+  description:
+    "Whether opening this appeal would be accepted now; otherwise the refusal `openAppeal` would give. It needs no session either, and changes nothing. A POST so that the link's token stays out of URLs.",
+  request: { body: body(appealPreviewInput, "The appeal link or removed post") },
+  responses: {
+    200: jsonResponse(checkAppealResultSchema, "The appeal can be opened"),
+    ...writeErrors,
+    401: errorResponse("A removed-post appeal needs a session"),
     413: errorResponse("Body too large"),
   },
 });
@@ -467,6 +483,7 @@ export const moderationRoutes = [
   blockUserRoute,
   unblockUserRoute,
   openAppealRoute,
+  checkAppealRoute,
   previewAppealRoute,
   reviewAppealRoute,
   listCasesRoute,

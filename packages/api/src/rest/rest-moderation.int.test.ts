@@ -1,5 +1,12 @@
 import { NULL_CHARACTER_MESSAGE } from "@my-tuums/auth/rules";
-import { appeal, linkCard, moderationAction, post, report as reportRow } from "@my-tuums/db/schema";
+import {
+  appeal,
+  linkCard,
+  moderationAction,
+  post,
+  report as reportRow,
+  user,
+} from "@my-tuums/db/schema";
 import { desc, eq } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
@@ -13,6 +20,7 @@ import {
   contextFor,
   createTestUser,
   freshSessionFor,
+  insertModerationAction,
   seedPosts,
   sessionHeaders,
   setUserBan,
@@ -29,6 +37,7 @@ import {
   banUserResultSchema,
   blockedUsersSchema,
   blockResultSchema,
+  checkAppealResultSchema,
   moderationCaseSchema,
   moderationQueueSchema,
   moderationRoutes,
@@ -62,6 +71,7 @@ function wire<T>(value: T): T {
 
 const app = createRestApp();
 const appeals = "/api/v1/appeals";
+const appealChecks = `${appeals}/checks`;
 const moderation = "/api/v1/moderation";
 
 function send(
@@ -152,12 +162,12 @@ afterAll(async () => {
   await closeDb();
 });
 
-it("keeps the signed-out inventory to opening an appeal", async () => {
+it("keeps the signed-out inventory to checking and opening an appeal", async () => {
   const author = await createTestUser();
   const { actionId } = await removedPost(author);
 
   for (const route of moderationRoutes) {
-    if (route.operationId === "openAppeal") continue;
+    if (route.operationId === "openAppeal" || route.operationId === "checkAppeal") continue;
     const path = route.path
       .replace("{userId}", author.id)
       .replace("{postId}", randomUUID())
@@ -168,6 +178,7 @@ it("keeps the signed-out inventory to opening an appeal", async () => {
   }
 
   const token = await appealLink(actionId, author.id);
+  await success(send(appealChecks, json("POST", { token })), checkAppealResultSchema);
   const opened = await success(
     send(appeals, json("POST", { token, reason })),
     openAppealResultSchema,
@@ -306,6 +317,129 @@ describe("opening an appeal", () => {
   });
 });
 
+describe("checking an appeal", () => {
+  it("refuses exactly what submitting refuses, in the same words, and writes nothing", async () => {
+    const { db } = anonContext;
+    const author = await withRole("user");
+    const stranger = await withRole("user");
+    const [{ id: neverRemoved }] = await seedPosts(author.id, 1);
+
+    const open = await removedPost(author);
+    const spentLink = await appealLink(open.actionId, author.id);
+    await success(
+      send(appeals, json("POST", { token: spentLink, reason })),
+      openAppealResultSchema,
+    );
+    const reviewed = await removedPost(author);
+    const { appealId } = await success(
+      send(appeals, json("POST", { postId: reviewed.postId, reason }), author),
+      openAppealResultSchema,
+    );
+    await db.update(appeal).set({ status: "upheld" }).where(eq(appeal.id, appealId));
+    const undone = await removedPost(author);
+    await db.update(post).set({ removedAt: null }).where(eq(post.id, undone.postId));
+    const deleted = await removedPost(author);
+    await db.delete(post).where(eq(post.id, deleted.postId));
+    // Last, because `removedPost` returns the newest action there is.
+    const superseded = await removedPost(author);
+    await insertModerationAction(db, {
+      action: "post_removed",
+      targetType: "post",
+      targetId: superseded.postId,
+      createdAt: new Date(Date.now() + 1000),
+    });
+    const restoration = await insertModerationAction(db, {
+      action: "post_restored",
+      targetType: "post",
+      targetId: neverRemoved,
+    });
+    const purged = await createTestUser();
+    const ban = await insertModerationAction(db, {
+      action: "user_banned",
+      targetType: "user",
+      targetId: purged.id,
+    });
+    await db.delete(user).where(eq(user.id, purged.id));
+
+    const link = async (actionId: string, account: TestUser) => ({
+      token: await appealLink(actionId, account.id),
+    });
+    const refusals: [Record<string, string>, TestUser | undefined, string][] = [
+      [{}, undefined, "Provide either an appeal link or the removed post."],
+      [
+        { token: spentLink, postId: open.postId },
+        author,
+        "Provide either an appeal link or the removed post.",
+      ],
+      [{ token: "not-a-link" }, undefined, "This appeal link is invalid or has expired."],
+      [{ postId: open.postId }, undefined, "Unauthorized"],
+      [{ postId: open.postId }, stranger, "You can only appeal your own posts."],
+      [{ postId: neverRemoved }, author, "This post has no removal to appeal."],
+      [await link(open.actionId, stranger), undefined, "This appeal link is no longer valid."],
+      [await link(deleted.actionId, author), undefined, "This appeal link is no longer valid."],
+      [await link(ban, purged), undefined, "This appeal link is no longer valid."],
+      [await link(restoration, author), undefined, "This action can't be appealed."],
+      [
+        await link(undone.actionId, author),
+        undefined,
+        "There's nothing to appeal anymore — this action was already undone.",
+      ],
+      [
+        await link(superseded.actionId, author),
+        undefined,
+        "A newer moderation action has superseded this one.",
+      ],
+      [{ token: spentLink }, undefined, "This appeal link has already been used."],
+      [{ postId: open.postId }, author, "There's already an open appeal for this action."],
+      [
+        await link(reviewed.actionId, author),
+        undefined,
+        "This action has already been appealed, and the review is final.",
+      ],
+    ];
+    for (const [body, account, message] of refusals) {
+      const check = await send(appealChecks, json("POST", body), account);
+      const submit = await send(appeals, json("POST", { ...body, reason }), account);
+      const refusal: unknown = await check.json();
+      expect(refusal).toMatchObject({ error: { message } });
+      expect({ status: check.status, refusal }, message).toEqual({
+        status: submit.status,
+        refusal: await submit.json(),
+      });
+    }
+
+    // Only the two appeals opened above.
+    expect(await db.select({ id: appeal.id }).from(appeal)).toHaveLength(2);
+  });
+
+  it("spends the link's read budget, so reloading the page never uses up the tries at submitting", async () => {
+    const author = await createTestUser();
+    const { actionId } = await removedPost(author);
+    const nonce = randomUUID();
+    const token = await appealLink(actionId, author.id, nonce);
+    const consumed: [string, RateLimitPolicy][] = [];
+    const rateLimiter: RateLimiter = {
+      consume: (key, policy) => {
+        consumed.push([key, policy]);
+        return anonContext.rateLimiter.consume(key, policy);
+      },
+    };
+
+    for (let load = 0; load <= RATE_LIMITS.report.limit; load += 1) {
+      await success(
+        send(appealChecks, json("POST", { token }), undefined, { rateLimiter }),
+        checkAppealResultSchema,
+      );
+    }
+    expect(new Set(consumed.map(([key]) => key))).toEqual(new Set([`read:appeal:${nonce}`]));
+    expect(consumed[0][1]).toEqual(RATE_LIMITS.read);
+
+    // Neither the budget nor the link itself is spent.
+    expect(await anonContext.db.select({ id: appeal.id }).from(appeal)).toEqual([]);
+    await success(send(appeals, json("POST", { token, reason })), openAppealResultSchema);
+  });
+});
+
 describe("the per-account budgets", () => {
   it("spend the route's policy on the account key, on every route", async () => {
     const [member, moderator, staff] = await Promise.all([
@@ -425,7 +559,7 @@ describe("the per-account budgets", () => {
     expect(Object.keys(table).sort()).toEqual(
       moderationRoutes
         .map((route) => route.operationId)
-        .filter((name) => name !== "openAppeal")
+        .filter((name) => name !== "openAppeal" && name !== "checkAppeal")
         .sort(),
     );
 

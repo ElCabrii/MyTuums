@@ -296,8 +296,10 @@ it("publishes repeated multipart attachments in order, and edit and delete keep 
 
 it("validates a single file as bytes and refuses malformed submissions before writing", async () => {
   const account = await createTestUser();
+  // Kotlin's generated client sends these empty parts for the options left out.
+  const unset = { parentId: "", quotedPostId: "", videoId: "", isPrivate: "" };
   const single = await success(
-    send(posts, { method: "POST", body: form("", {}, [png("single.png")]) }, account),
+    send(posts, { method: "POST", body: form("", unset, [png("single.png")]) }, account),
     createPostResultSchema,
   );
   expect(single.attachments).toHaveLength(1);
