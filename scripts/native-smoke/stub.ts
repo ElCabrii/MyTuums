@@ -1,14 +1,78 @@
 // Loopback stand-in for /api/v1 used by the native client smoke programs.
-// Prints its port, then answers two requests:
+// Prints its port, then answers:
 //   GET /api/v1/games/missing   -> the API's 404 error body
 //   GET /api/v1/games/future    -> a 404 whose error code no client knows yet
 //   PUT /api/v1/me/images/avatar -> the Content-Type each multipart part arrived with
+//   GET /api/v1/me               -> an account with null in every field that allows it
+//   POST /api/v1/posts           -> the post, when the API's own schema accepts the form
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
+import {
+  type createPostResultSchema,
+  createPostRoute,
+} from "../../packages/api/src/rest/posts/contract.js";
+import type { meSchema } from "../../packages/api/src/rest/users/contract.js";
 
+type Account = ReturnType<typeof meSchema.parse>;
+type CreatedPost = ReturnType<typeof createPostResultSchema.parse>;
 type Reply =
   | { error: { code: string; message: string; details?: { slug: string } | null } }
-  | { kind: "avatar"; url: string; originalUrl: string };
+  | { kind: "avatar"; url: string; originalUrl: string }
+  | Account
+  | CreatedPost;
+
+const account: Account = {
+  id: "account-1",
+  name: "Ann",
+  email: "ann@example.test",
+  emailVerified: true,
+  createdAt: "2026-12-01T10:00:00.000Z",
+  updatedAt: "2026-12-01T10:00:00.000Z",
+  image: null,
+  username: null,
+  displayUsername: null,
+  role: null,
+  banned: null,
+  banReason: null,
+  banExpires: null,
+  twoFactorEnabled: null,
+  lastLoginMethod: null,
+  dateOfBirth: null,
+  bio: null,
+  bannerImage: null,
+  imageOriginal: null,
+  bannerImageOriginal: null,
+  themePreference: null,
+  localePreference: null,
+  legalAcceptedAt: null,
+  legalVersion: null,
+  isPrivate: null,
+};
+
+const postForm = createPostRoute.request.body.content["multipart/form-data"].schema;
+const createdPost = (form: ReturnType<typeof postForm.parse>): CreatedPost => ({
+  id: "0d97ee29-7896-4c53-9161-c54fc1ca1b51",
+  content: form.content,
+  removed: false,
+  deleted: false,
+  removedReason: null,
+  unavailable: false,
+  accountDeleted: false,
+  private: false,
+  createdAt: "2026-12-01T10:00:00.000Z",
+  editedAt: null,
+  parentId: form.parentId ?? null,
+  quotedPostId: null,
+  attachments: [],
+  author: { id: "account-1", name: "Ann", username: null, displayUsername: null, image: null },
+  likeCount: 0,
+  replyCount: 0,
+  repostCount: 0,
+  viewerHasLiked: false,
+  viewerHasReposted: false,
+  viewerHasBookmarked: false,
+  repostedBy: null,
+});
 
 const server = createServer((req, res) => {
   const chunks: Buffer[] = [];
@@ -42,6 +106,22 @@ const server = createServer((req, res) => {
         if (name) types[name] = /content-type: ([^\r\n]+)/i.exec(head)?.[1] ?? "none";
       }
       json(200, { kind: "avatar", url: types.display, originalUrl: types.original });
+      return;
+    }
+    if (req.method === "GET" && url === "/api/v1/me") {
+      json(200, account);
+      return;
+    }
+    if (req.method === "POST" && url === "/api/v1/posts") {
+      new Response(Buffer.concat(chunks), {
+        headers: { "content-type": req.headers["content-type"] ?? "" },
+      })
+        .formData()
+        .then((form) => postForm.parse(Object.fromEntries(form)))
+        .then(
+          (form) => json(200, createdPost(form)),
+          (cause: Error) => json(400, { error: { code: "BAD_REQUEST", message: cause.message } }),
+        );
       return;
     }
     json(500, {

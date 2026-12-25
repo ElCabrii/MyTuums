@@ -1,6 +1,8 @@
 import java.io.File
 import kotlin.system.exitProcess
 import org.openapitools.client.apis.GamesApi
+import org.openapitools.client.apis.MeApi
+import org.openapitools.client.apis.PostsApi
 import org.openapitools.client.apis.UsersApi
 import org.openapitools.client.infrastructure.ClientError
 import org.openapitools.client.infrastructure.ClientException
@@ -39,4 +41,12 @@ fun main(args: Array<String>) {
     val stored = UsersApi(base).apiV1MeImagesKindPut(UsersApi.KindApiV1MeImagesKindPut.AVATAR, original, display)
     check(stored.originalUrl == "image/png", "kotlin: original part is image/png")
     check(stored.url == "image/jpeg", "kotlin: display part is image/jpeg")
+
+    val me = MeApi(base).apiV1MeGet()
+    check(me.username == null && me.banExpires == null && me.isPrivate == null, "kotlin: an account's null fields decode")
+
+    val post = PostsApi(base).createPost("hello")
+    check(post.content == "hello" && post.parentId == null && post.videoId == null, "kotlin: a post without optional parts")
+    val reply = PostsApi(base).createPost("reply", parentId = post.id)
+    check(reply.parentId == post.id, "kotlin: an id goes back as the server wrote it")
 }
