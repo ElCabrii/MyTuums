@@ -18,6 +18,10 @@ const SECRETS = {
   resetToken: "q7Xb2LmN9pRt4VwY8zAc3DfG",
   lettersOnlyToken: "qXbLmNpRtVwYzAcDfGhJkMnP",
   appealToken: "eyJhY3Rpb25JZCI6IjEyMyJ9.c2lnbmF0dXJl",
+  backupCode: "aB3dE-f7GhI",
+  // Base32 of "not-a-real-two-factor-secret-ok!", as Better Auth writes a setup secret.
+  twoFactorSecret: "NZXXILLBFVZGKYLMFV2HO3ZNMZQWG5DPOIWXGZLDOJSXILLPNMQQ",
+  steamId: "76561198012345678",
   sql: `select "email" from "user" where "id" = $1`,
   email: "planted.person@example.com",
   conversationId: "0b9f6a52-6f0e-4c8e-9d2f-3a1c5e7b9d10",
@@ -192,6 +196,15 @@ describe("emitStructuredEvent", () => {
     expectNoSecrets(JSON.stringify(lines));
   });
 
+  it("keeps a name that only has the shape of a secret", () => {
+    const { lines, sink } = capture();
+    // A job named like a backup code, and a passkey error named like a setup secret.
+    for (const operation of ["clean-media", "ERROR_MALFORMED_PUBKEYCREDPARAMS"]) {
+      emitStructuredEvent({ event: "probe", level: "info", service: "jobs", operation }, sink);
+      expect(lines.at(-1)?.event.operation).toBe(operation);
+    }
+  });
+
   it("reports a failure's safe details, and never throws", () => {
     const { lines, sink } = capture();
     reportBackendFailure({ event: "failed", service: "server" }, plantedError(), sink);
@@ -353,8 +366,10 @@ describe("parseClientErrorPayload", () => {
 
   it("accepts the smallest payload and a commit as the release", () => {
     expect(parse({})).toEqual({ ok: true, payload: minimal });
-    const release = "f273c208a7fc4d68e2ba939d8b582bc6b0547f44";
-    expect(parse({ release })).toEqual({ ok: true, payload: { ...minimal, release } });
+    // The last is a short commit that happens to hold no letter.
+    for (const release of ["f273c208a7fc4d68e2ba939d8b582bc6b0547f44", "0.10.7+12345678"]) {
+      expect(parse({ release })).toEqual({ ok: true, payload: { ...minimal, release } });
+    }
   });
 
   it("refuses an oversized body before reading it, and bad JSON", () => {

@@ -14,9 +14,11 @@ import {
   LOCALE_PREFERENCE_INVALID_MESSAGE,
   LOCALE_PREFERENCES,
   MINIMUM_AGE_YEARS,
+  NAME_CHARACTERS_MESSAGE,
   NAME_MAX_LENGTH,
   NAME_TOO_LONG_MESSAGE,
   isNameWithinLimit,
+  nameRuleViolation,
   normalizeUsername,
   truncateName,
   parseDateOfBirthParts,
@@ -257,6 +259,7 @@ describe("display name limit", () => {
     expect(isNameWithinLimit("")).toBe(true);
     expect(isNameWithinLimit("x".repeat(NAME_MAX_LENGTH))).toBe(true);
     expect(isNameWithinLimit("x".repeat(NAME_MAX_LENGTH + 1))).toBe(false);
+    expect(nameRuleViolation("x".repeat(NAME_MAX_LENGTH + 1))).toBe(NAME_TOO_LONG_MESSAGE);
   });
 
   it("truncates only what is over the bound, never splitting a surrogate pair", () => {
@@ -265,6 +268,81 @@ describe("display name limit", () => {
     const cut = truncateName(`${"x".repeat(NAME_MAX_LENGTH - 1)}😀`);
     expect(cut).toHaveLength(NAME_MAX_LENGTH - 1);
     expect(cut).toBe("x".repeat(NAME_MAX_LENGTH - 1));
+  });
+});
+
+describe("display name characters", () => {
+  const FAMILY = "\u{1F468}\u200D\u{1F469}\u200D\u{1F467}\u200D\u{1F466}";
+  const character = (code: string) => String.fromCodePoint(Number.parseInt(code, 16));
+
+  // What cannot be seen in a name is written as an escape.
+  it.each([
+    ["a family emoji alone, held together by joiners", FAMILY],
+    ["a family emoji after a name", `Ana ${FAMILY}`],
+    [
+      "the flag of England alone, spelled in tags",
+      "🏴\u{E0067}\u{E0062}\u{E0065}\u{E006E}\u{E0067}\u{E007F}",
+    ],
+    ["a heart with its variation selector", "\u2764\uFE0F"],
+    ["Persian with a non-joiner", "علی\u200Cرضا"],
+    ["Hindi with a joiner", "राजेन्\u200Dद्र"],
+    ["Hindi with a non-joiner", "श्\u200Cयाम"],
+    ["Arabic", "محمد الفارسي"],
+    ["Arabic with vowel marks", "مُحَمَّد"],
+    ["Hebrew", "יעל כהן"],
+    ["Hebrew with vowel points", "דָּוִד"],
+    ["Hebrew beside Latin", "דוד David"],
+    ["Japanese with a wide space", "山田\u3000太郎"],
+    ["Korean", "김민준"],
+    ["Korean stored letter by letter", "김민준".normalize("NFD")],
+    ["Thai", "สมชาย"],
+    ["an accent stored on its own", "Zoe\u0308"],
+    ["a no-break space between words", "Jean\u00A0Paul"],
+  ])("accepts %s, and keeps it as it is at sign-up", (_kind, name) => {
+    expect(nameRuleViolation(name)).toBeNull();
+    expect(truncateName(name)).toBe(name);
+  });
+
+  // Control characters, then the marks, embeddings, overrides and isolates that
+  // reorder the text around them.
+  const FORBIDDEN =
+    "0000 0007 0009 000A 000D 001B 007F 0085 009F " +
+    "061C 200E 200F 202A 202B 202C 202D 202E 2066 2067 2068 2069";
+  it.each(FORBIDDEN.split(" "))(
+    "refuses U+%s anywhere in a name, and drops it at sign-up",
+    (code) => {
+      const hidden = character(code);
+      for (const name of [`${hidden}Alice`, `Ali${hidden}ce`, `Alice${hidden}`]) {
+        expect(nameRuleViolation(name)).toBe(NAME_CHARACTERS_MESSAGE);
+        expect(truncateName(name)).toBe("Alice");
+      }
+    },
+  );
+
+  // Spaces, joiners, fillers, variation selectors, tags and the blank glyphs.
+  const INVISIBLE =
+    "0020 00A0 00AD 034F 115F 1160 17B4 180E 2003 2028 200B 200C 200D 2060 2800 3000 " +
+    "3164 FE0F FEFF FFA0 FFF9 1D159 E0067 E0100";
+  it.each(INVISIBLE.split(" "))(
+    "refuses a name made only of U+%s, and leaves it empty at sign-up",
+    (code) => {
+      const blank = character(code);
+      for (const name of [blank, ` ${blank}\u200B${blank} `]) {
+        expect(nameRuleViolation(name)).toBe(NAME_CHARACTERS_MESSAGE);
+        expect(truncateName(name)).toBe("");
+      }
+    },
+  );
+
+  it("holds for the check both sides run before they store a name", () => {
+    expect(isNameWithinLimit("\u202EecilA")).toBe(false);
+    expect(isNameWithinLimit("\u3164")).toBe(false);
+  });
+
+  it("never shortens a name to one it would refuse", () => {
+    expect(truncateName(`${"\u200B".repeat(NAME_MAX_LENGTH)}Alice`)).toBe("");
+    // What is dropped does not count.
+    expect(truncateName(`${"\u202E".repeat(NAME_MAX_LENGTH)}Alice`)).toBe("Alice");
   });
 });
 
@@ -338,6 +416,9 @@ describe("rejection messages", () => {
     expect(USERNAME_LENGTH_MESSAGE).toBe("Username must be between 3 and 20 characters long.");
     expect(USERNAME_CHARACTERS_MESSAGE).toBe(
       "Username can only contain letters, numbers, underscores, and hyphens.",
+    );
+    expect(NAME_CHARACTERS_MESSAGE).toBe(
+      "Your display name contains hidden characters. Please type it instead of pasting it.",
     );
     expect(DOB_INVALID_MESSAGE).toBe("Please enter a valid date of birth.");
     expect(DOB_UNDER_AGE_MESSAGE).toBe("You must be at least 15 years old to create an account.");

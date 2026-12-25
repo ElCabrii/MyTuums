@@ -279,6 +279,21 @@ describe("LinkedText", () => {
     );
   });
 
+  // Without it, right-to-left text draws "@alice" as "alice@", and a post that
+  // opens with a link takes its direction from that link.
+  it("isolates each link from the direction of the words around it", async () => {
+    await renderWithProviders(
+      <p dir="auto">
+        <LinkedText text="@alice שלום #tuums https://example.com/" />
+      </p>,
+    );
+
+    const links = screen.getAllByRole("link");
+    expect(links).toHaveLength(3);
+    for (const link of links) expect(link.closest("bdi")).toHaveTextContent(link.textContent);
+    expect(screen.getByText(/שלום/)).toHaveAttribute("dir", "auto");
+  });
+
   it("renders a mention, a tag and a URL in the same text as their own links", async () => {
     const text = "@alice tagged #Tuums in https://example.com";
     await renderWithProviders(
@@ -311,6 +326,39 @@ describe("firstLinkUrl", () => {
     // Trailing sentence punctuation stays out of the address; the parser
     // percent-encodes and completes whatever the author typed.
     expect(firstLinkUrl("(https://Example.com/path,)")).toBe("https://example.com/path");
+  });
+
+  it.each([
+    ["https://example.com/Foo_(bar)", "https://example.com/Foo_(bar)"],
+    ["https://example.com/Foo_(bar_(baz))", "https://example.com/Foo_(bar_(baz))"],
+    ["(https://example.com/Foo_(bar_(baz)))", "https://example.com/Foo_(bar_(baz))"],
+    ["((see [https://example.com/Foo_(bar)[1]])).", "https://example.com/Foo_(bar)[1]"],
+    ["[Foo](https://example.com/Foo_(bar))!", "https://example.com/Foo_(bar)"],
+    ["{https://example.com/{id}/Foo_(bar)}, then", "https://example.com/%7Bid%7D/Foo_(bar)"],
+    ["(https://example.com/Foo_(bar).)?!", "https://example.com/Foo_(bar)"],
+    ["https://example.com/a(b])}", "https://example.com/a(b])"],
+    ["https://example.com/((a", "https://example.com/((a"],
+  ])("links %s up to the last bracket the address opened", (text, href) => {
+    expect(firstLinkUrl(text)).toBe(href);
+  });
+
+  // Recounting every bracket at each step back took 30 times as long as the same
+  // text without brackets, so a page of 20 such messages froze the tab.
+  it("reads 2,000 characters crafted to be slow in about the time of ordinary ones", () => {
+    const starts = "http://[".repeat(100);
+    // The fastest of five reads, in CPU time: a busy machine slows both texts alike.
+    const cost = (message: string) => {
+      const reads = Array.from({ length: 5 }, () => {
+        const before = process.cpuUsage();
+        firstLinkUrl(message);
+        const { user, system } = process.cpuUsage(before);
+        return user + system;
+      });
+      return Math.min(...reads);
+    };
+    const letters = cost(starts + "a".repeat(1200));
+
+    expect(cost(starts + ")".repeat(1200))).toBeLessThan(10 * letters);
   });
 
   it("returns null for text with no recognized URL", () => {

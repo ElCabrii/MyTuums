@@ -346,20 +346,46 @@ export const NAME_MAX_LENGTH = 50;
 /** Rejection for a display name over {@link NAME_MAX_LENGTH}. */
 export const NAME_TOO_LONG_MESSAGE = "Your display name must be 50 characters or fewer.";
 
-/** Whether a display name fits. Callers decide whether to trim first. */
+/** Rejection for a display name {@link isReadableName} refuses. */
+export const NAME_CHARACTERS_MESSAGE =
+  "Your display name contains hidden characters. Please type it instead of pasting it.";
+
+/** Control characters, and the marks and overrides that reorder the text around a name. */
+const FORBIDDEN_NAME_CHARACTER = /[\p{Cc}\p{Bidi_Control}]/u;
+/** Only spaces, format characters, fillers and blank glyphs: nothing anyone can see. */
+const INVISIBLE_NAME = /^[\s\p{Cf}\p{Default_Ignorable_Code_Point}\u2800\u{1D159}]+$/u;
+
+/**
+ * Whether a name reads as what it is: nothing hidden that reorders the text
+ * around it, and something to see. Other invisible characters are fine beside
+ * visible ones: a family emoji, the flag of England, Persian and Hindi need
+ * them. An empty name passes, since presence is the form's rule.
+ */
+export function isReadableName(name: string): boolean {
+  return !FORBIDDEN_NAME_CHARACTER.test(name) && !INVISIBLE_NAME.test(name);
+}
+
+/** The first rule a display name violates, or `null`. Callers decide whether to trim first. */
+export function nameRuleViolation(name: string): string | null {
+  if (name.length > NAME_MAX_LENGTH) return NAME_TOO_LONG_MESSAGE;
+  return isReadableName(name) ? null : NAME_CHARACTERS_MESSAGE;
+}
+
+/** Whether a display name may be stored: it fits, and {@link isReadableName} accepts it. */
 export function isNameWithinLimit(name: string): boolean {
-  return name.length <= NAME_MAX_LENGTH;
+  return nameRuleViolation(name) === null;
 }
 
 /**
- * A name shortened to the bound, for the create path only (OAuth and One Tap
- * sign-ups must not fail on a long provider name). Never ends on half of a
- * surrogate pair.
+ * A name made storable, for the create path only (OAuth and One Tap sign-ups
+ * must not fail on a provider's name): forbidden characters dropped, then cut to
+ * the bound, never on half of a surrogate pair. Empty when nothing can be seen,
+ * which shows as the handle.
  */
 export function truncateName(name: string): string {
-  if (isNameWithinLimit(name)) return name;
-  const cut = name.slice(0, NAME_MAX_LENGTH);
-  return /[\uD800-\uDBFF]$/.test(cut) ? cut.slice(0, -1) : cut;
+  const kept = name.split(FORBIDDEN_NAME_CHARACTER).join("");
+  const cut = kept.slice(0, NAME_MAX_LENGTH).replace(/[\uD800-\uDBFF]+$/, "");
+  return isReadableName(cut) ? cut : "";
 }
 
 // --------------------------------------------------------------------------

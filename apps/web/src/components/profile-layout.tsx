@@ -331,7 +331,10 @@ export function ProfileLayout() {
         <div className="mb-6 space-y-3">
           <div>
             <div className="flex flex-wrap items-end gap-2">
-              <h1 className="min-w-0 text-2xl font-bold tracking-tight [overflow-wrap:anywhere] sm:text-3xl">
+              <h1
+                dir="auto"
+                className="min-w-0 text-2xl font-bold tracking-tight [overflow-wrap:anywhere] sm:text-3xl"
+              >
                 {displayName}
               </h1>
               {/* Earned badges (issue #308) — the API's display set, already
@@ -346,7 +349,10 @@ export function ProfileLayout() {
               emits React text children and profile links rather than HTML, so
               linkification does not create an escaping boundary. */}
           {profile.bio && (
-            <p className="max-w-2xl text-sm leading-relaxed [overflow-wrap:anywhere] whitespace-pre-line">
+            <p
+              dir="auto"
+              className="max-w-2xl text-sm leading-relaxed [overflow-wrap:anywhere] whitespace-pre-line"
+            >
               <LinkedText text={profile.bio} />
             </p>
           )}
