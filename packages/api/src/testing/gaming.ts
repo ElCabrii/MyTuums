@@ -50,7 +50,7 @@ export function fakeGaming(answers: Partial<GamingInternalService> = {}) {
           accounts: linkIds.map((linkId) => ({
             linkId,
             provider: "steam",
-            displayName: "Live name",
+            displayName: "Gordon",
             publicPath: null,
             steam: { gameCount: 2, totalPlaytimeMinutes: 90 },
             topRanks: [],

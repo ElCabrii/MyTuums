@@ -579,7 +579,7 @@ describe("a profile's gaming accounts", () => {
     expect(await card(viewer)).toEqual({
       linkId,
       provider: "steam",
-      displayName: "Live name",
+      displayName: "Gordon",
       showsLibrary: false,
       steam: null,
       sync: null,
@@ -627,7 +627,7 @@ describe("a profile's gaming accounts", () => {
     await seedLink(owner, { visibility: "everyone" });
     const response = await readGaming(viewer, owner, fakeGaming().service, { writesBlocked: true });
     expect(userGamingSchema.parse(await response.json()).accounts).toMatchObject([
-      { displayName: "Live name" },
+      { displayName: "Gordon" },
     ]);
     expect(await db.select().from(userGamingAccount)).toMatchObject([
       { displayName: "Stored name" },
