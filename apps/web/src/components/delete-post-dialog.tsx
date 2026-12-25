@@ -72,7 +72,9 @@ function DeletePostDialogBody({
         )}
         <Button
           variant="destructive"
-          className="w-full"
+          // Keeps focus while it waits, so a refusal can be retried from the keyboard.
+          focusableWhenDisabled
+          className="w-full aria-disabled:pointer-events-none aria-disabled:opacity-50"
           disabled={deletePost.isPending}
           onClick={() => {
             deletePost.mutate({ postId });
