@@ -76,19 +76,20 @@ test.describe("notifications", () => {
     await expect(page).toHaveURL(/\/notifications$/);
     // Earlier attempts keep their rows in the shared database. Match this
     // attempt's post and reply so duplicates cannot obscure a real failure.
+    // \u2069 closes the marks that keep an Arabic or Hebrew name in order.
     await expect(
       page
         .getByRole("link")
-        .filter({ hasText: `${BOB.name} liked your post` })
+        .filter({ hasText: `${BOB.name}\u2069 liked your post` })
         .filter({ hasText: seeded.content }),
     ).toBeVisible();
     await expect(
       page
         .getByRole("link")
-        .filter({ hasText: `${BOB.name} replied to your post` })
+        .filter({ hasText: `${BOB.name}\u2069 replied to your post` })
         .filter({ hasText: replyContent }),
     ).toBeVisible();
-    await expect(page.getByText(`${BOB.name} followed you`).first()).toBeVisible();
+    await expect(page.getByText(`${BOB.name}\u2069 followed you`).first()).toBeVisible();
 
     // Opening the page advanced the read cursor: the badge — re-fetched on
     // this same navigation — reads as the plain bell again, and the unread

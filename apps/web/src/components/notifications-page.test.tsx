@@ -87,6 +87,26 @@ describe("NotificationsPage", () => {
     expect(screen.getAllByText(m.notifications_unread_label())).toHaveLength(5);
   });
 
+  // Wave 13: an Arabic or Hebrew name swapped places with the sentence's own words.
+  it("keeps a right-to-left name and post preview in their own direction", async () => {
+    const queryClient = createTestQueryClient();
+    const actor = makeAuthor({ name: "נועם כהן!" });
+    const rows = (["like", "reply", "repost", "quote", "follow", "follow_request"] as const).map(
+      (type) => makeNotification({ type, actor, postContent: type === "like" ? "مرحبا!" : null }),
+    );
+    queryFixtures(queryClient).notifications.data([{ items: rows, nextCursor: null }]);
+
+    await renderWithProviders(<NotificationsPage />, {
+      queryClient,
+      initialPath: "/notifications",
+      signedInAs: true,
+    });
+
+    // Isolate marks do inside a sentence what `dir` does on an element.
+    expect(screen.getAllByText(/^\u2068נועם כהן!\u2069 /)).toHaveLength(rows.length);
+    expect(screen.getByText("مرحبا!")).toHaveAttribute("dir", "auto");
+  });
+
   it("previews the post's text and thumbnails under the sentence (issue #281)", async () => {
     const like = makeNotification({
       type: "like",

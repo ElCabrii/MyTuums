@@ -168,7 +168,7 @@ function ConversationRow({ item }: { item: ConversationItem }) {
   const handle = handleOf(item.user);
   const displayName = item.group?.name || item.user?.name || handle || m.user_unknown();
   const last = item.lastMessage;
-  const preview = `${last?.body && !item.group && last.senderId !== item.user?.id ? `${m.messages_you()}: ` : ""}${messagePreview(last)}`;
+  const mine = last?.body && !item.group && last.senderId !== item.user?.id;
 
   return (
     <Link
@@ -188,13 +188,20 @@ function ConversationRow({ item }: { item: ConversationItem }) {
       />
       <span className="min-w-0 flex-1">
         <span className="flex items-baseline justify-between gap-2">
-          <span className="truncate text-sm font-semibold">{displayName}</span>
+          <span dir="auto" className="truncate text-sm font-semibold">
+            {displayName}
+          </span>
           <span className="text-muted-foreground shrink-0 text-xs">
             <RelativeTime date={item.lastMessageAt} />
           </span>
         </span>
         <span className="mt-0.5 flex items-center gap-2">
-          <span className="text-muted-foreground min-w-0 flex-1 truncate text-sm">{preview}</span>
+          <span className="text-muted-foreground flex min-w-0 flex-1 text-sm">
+            {mine && <span className="shrink-0 whitespace-pre">{`${m.messages_you()}: `}</span>}
+            <span dir="auto" className="truncate">
+              {messagePreview(last)}
+            </span>
+          </span>
           {item.unreadCount > 0 && (
             <span className="bg-primary text-primary-foreground shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold">
               {item.unreadCount > 99 ? "99+" : item.unreadCount}

@@ -135,7 +135,9 @@ function SuggestionRow({
           fallbackClassName="text-xs font-bold bg-primary text-primary-foreground"
         />
         <span className="min-w-0">
-          <span className="text-foreground block truncate text-sm font-medium">{displayName}</span>
+          <span dir="auto" className="text-foreground block truncate text-left text-sm font-medium">
+            {displayName}
+          </span>
           <span className="text-muted-foreground block truncate text-xs">@{handle}</span>
         </span>
       </Link>
@@ -147,7 +149,9 @@ function SuggestionRow({
           className="h-8 w-8 shrink-0"
           fallbackClassName="text-xs font-bold bg-primary text-primary-foreground"
         />
-        <span className="text-foreground block truncate text-sm font-medium">{displayName}</span>
+        <span dir="auto" className="text-foreground block truncate text-left text-sm font-medium">
+          {displayName}
+        </span>
       </div>
     );
   }

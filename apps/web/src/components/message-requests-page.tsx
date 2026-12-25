@@ -102,6 +102,7 @@ function RequestRow({ item }: { item: MessageRequestItem }) {
           {handle ? (
             <Link
               id={nameId}
+              dir="auto"
               to="/@{$username}"
               params={{ username: handle }}
               className="hover:text-primary dark:hover:text-link truncate text-sm font-semibold no-underline"
@@ -109,7 +110,7 @@ function RequestRow({ item }: { item: MessageRequestItem }) {
               {displayName}
             </Link>
           ) : (
-            <span id={nameId} className="truncate text-sm font-semibold">
+            <span id={nameId} dir="auto" className="truncate text-sm font-semibold">
               {displayName}
             </span>
           )}
@@ -117,7 +118,7 @@ function RequestRow({ item }: { item: MessageRequestItem }) {
             <RelativeTime date={item.lastMessageAt} />
           </span>
         </div>
-        <p className="text-muted-foreground mt-1 line-clamp-2 text-sm">
+        <p dir="auto" className="text-muted-foreground mt-1 line-clamp-2 w-fit text-sm">
           {item.group
             ? m.groups_invitation({
                 names: item.group.members.map((member) => member.name).join(", "),

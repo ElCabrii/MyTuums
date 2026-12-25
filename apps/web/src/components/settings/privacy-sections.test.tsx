@@ -215,6 +215,9 @@ describe("BlockedUsersSection", () => {
 
     expect(screen.getByRole("link", { name: /Linked Person/ })).toHaveAttribute("href", "/@linked");
     expect(screen.getByText("No Handle").closest("a")).toBeNull();
+    for (const name of ["Linked Person", "No Handle"]) {
+      expect(screen.getByText(name)).toHaveAttribute("dir", "auto");
+    }
     // Each button says who it unblocks, not one more "Unblock".
     const buttons = [
       screen.getByRole("button", { name: "Unblock Linked Person" }),
@@ -278,6 +281,7 @@ describe("FollowRequestsSection", () => {
       signedInAs: true,
     });
     const user = userEvent.setup();
+    expect(screen.getByText("Casey")).toHaveAttribute("dir", "auto");
 
     await user.click(screen.getByRole("button", { name: "Accept Casey" }));
     const accepting = await screen.findByRole("alert");

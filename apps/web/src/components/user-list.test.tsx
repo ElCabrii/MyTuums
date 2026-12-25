@@ -41,5 +41,8 @@ describe("UserList", () => {
       "href",
       "/@caseynolan",
     );
+    // The name picks its own direction; the handle below it stays left to right.
+    expect(screen.getByText("Casey Nolan")).toHaveAttribute("dir", "auto");
+    expect(screen.getByText("@caseynolan").closest('[dir="auto"]')).toBeNull();
   });
 });

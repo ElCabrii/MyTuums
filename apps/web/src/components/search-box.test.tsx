@@ -46,6 +46,7 @@ describe("SearchBox suggestions", () => {
     // substring rather than the exact computed name.
     expect(screen.getByRole("option", { name: /Alex Mercer/ })).toBeInTheDocument();
     expect(screen.getByRole("option", { name: "See all results" })).toBeInTheDocument();
+    expect(screen.getByText("Alex Mercer")).toHaveAttribute("dir", "auto");
   });
 
   it("navigates to the profile on a user-row click and dismisses the list", async () => {

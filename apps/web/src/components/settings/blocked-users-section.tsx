@@ -67,7 +67,8 @@ export function BlockedUsersSection() {
                     >
                       <span
                         id={nameId}
-                        className="text-foreground block truncate text-sm font-medium"
+                        dir="auto"
+                        className="text-foreground block truncate text-left text-sm font-medium"
                       >
                         {displayName}
                       </span>
@@ -78,7 +79,8 @@ export function BlockedUsersSection() {
                   ) : (
                     <span
                       id={nameId}
-                      className="text-foreground block truncate text-sm font-medium"
+                      dir="auto"
+                      className="text-foreground block truncate text-left text-sm font-medium"
                     >
                       {displayName}
                     </span>

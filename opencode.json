@@ -4,9 +4,10 @@
     "bash": {
       "npx *": "deny",
       "pnpm dlx *": "deny",
-      "pnpm * dlx *": "deny",
+      "pnpm -* dlx *": "deny",
       "pnpm create *": "deny",
-      "pnpm * create *": "deny",
+      "pnpm -C * create *": "deny",
+      "pnpm --dir * create *": "deny",
       "pnpx *": "deny",
       "npm exec *": "deny",
       "npm x *": "deny",

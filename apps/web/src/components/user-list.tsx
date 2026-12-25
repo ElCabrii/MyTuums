@@ -47,13 +47,21 @@ export function UserRow({ user }: { user: UserSummary | SearchUser | RankingSugg
       <div className="min-w-0 flex-1">
         {handle ? (
           <ProfileLink username={handle} className="block min-w-0 hover:underline">
-            <span id={nameId} className="text-foreground block truncate text-sm font-bold">
+            <span
+              id={nameId}
+              dir="auto"
+              className="text-foreground block truncate text-left text-sm font-bold"
+            >
               {displayName}
             </span>
             <span className="text-muted-foreground block truncate text-xs">@{handle}</span>
           </ProfileLink>
         ) : (
-          <span id={nameId} className="text-foreground block truncate text-sm font-bold">
+          <span
+            id={nameId}
+            dir="auto"
+            className="text-foreground block truncate text-left text-sm font-bold"
+          >
             {displayName}
           </span>
         )}

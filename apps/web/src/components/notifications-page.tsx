@@ -294,7 +294,9 @@ function NotificationRow({
           tombstone rule every post surface follows).
         */}
         {item.postContent && (
-          <p className="text-muted-foreground mt-0.5 truncate text-xs">{item.postContent}</p>
+          <p dir="auto" className="text-muted-foreground mt-0.5 truncate text-left text-xs">
+            {item.postContent}
+          </p>
         )}
         {item.postAttachments.length > 0 && (
           <div className="mt-1.5">
