@@ -685,6 +685,28 @@ describe("PostCard", () => {
       );
     });
 
+    it("lets each name and each text choose its own direction, quoted post included", async () => {
+      const post = makePost({
+        content: "مرحبا @alice",
+        author: makeAuthor({ name: "ليلى الفارسي" }),
+        quotedPostId: "quoted-1",
+        quoted: {
+          id: "quoted-1",
+          content: "שלום @alice",
+          removed: false,
+          deleted: false,
+          removedReason: null,
+          attachments: [],
+          author: makeAuthor({ name: "נועם כהן" }),
+        },
+      });
+      await renderWithProviders(<PostCard post={post} />, { signedInAs: true });
+
+      for (const text of [/^ليلى/, /^مرحبا/, /^נועם/, /^שלום/]) {
+        expect(screen.getByText(text)).toHaveAttribute("dir", "auto");
+      }
+    });
+
     // Issue #403: a quoted video whose served projection lost the `video`
     // playback object fell through the grid's image branch, so the browser
     // requested the HLS manifest as an `<img>`. A quoted attachment that

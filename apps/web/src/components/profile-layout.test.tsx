@@ -327,6 +327,21 @@ describe("ProfileLayout bio", () => {
     });
   });
 
+  it("lets the name and the bio each choose their own direction", async () => {
+    const profile = makeProfile({ username: "layla", name: "ليلى الفارسي", bio: "مطورة ألعاب" });
+    const queryClient = createTestQueryClient();
+    queryFixtures(queryClient).profile.data("layla", profile);
+
+    await renderWithProviders(<ProfileLayout />, {
+      queryClient,
+      initialPath: "/@layla",
+      signedInAs: true,
+    });
+
+    expect(screen.getByRole("heading", { name: "ليلى الفارسي" })).toHaveAttribute("dir", "auto");
+    expect(screen.getByText("مطورة ألعاب")).toHaveAttribute("dir", "auto");
+  });
+
   it("does not publish a suspended profile bio in document metadata", async () => {
     const privateBio = "This suspended bio must not reach page metadata.";
     const profile = makeProfile({

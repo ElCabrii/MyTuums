@@ -119,11 +119,16 @@ function QuotedPostCard({
         className="mb-1 flex items-center gap-1.5 hover:underline"
         onClick={(e) => e.stopPropagation()}
       >
-        <span className="text-foreground truncate text-sm font-bold">{authorName}</span>
+        <span dir="auto" className="text-foreground truncate text-sm font-bold">
+          {authorName}
+        </span>
         {quotedHandle && <span className="text-muted-foreground text-xs">@{quotedHandle}</span>}
       </Link>
       {quoted.content && (
-        <p className="text-foreground/90 text-sm leading-relaxed break-words whitespace-pre-line">
+        <p
+          dir="auto"
+          className="text-foreground/90 text-sm leading-relaxed break-words whitespace-pre-line"
+        >
           <LinkedText text={quoted.content} gameMentions={gameMentions} />
         </p>
       )}
@@ -433,11 +438,15 @@ export const PostCard = memo(function PostCard({
                   className="flex min-w-0 items-center gap-1.5 hover:underline"
                   onClick={(e) => e.stopPropagation()}
                 >
-                  <span className="text-foreground truncate text-sm font-bold">{authorName}</span>
+                  <span dir="auto" className="text-foreground truncate text-sm font-bold">
+                    {authorName}
+                  </span>
                   <span className="text-muted-foreground truncate text-xs">@{authorHandle}</span>
                 </ProfileLink>
               ) : (
-                <span className="text-foreground truncate text-sm font-bold">{authorName}</span>
+                <span dir="auto" className="text-foreground truncate text-sm font-bold">
+                  {authorName}
+                </span>
               )}
               {!hasDatesLine && timestamps}
 
@@ -588,6 +597,7 @@ export const PostCard = memo(function PostCard({
                   block above the attachment grid. */}
               {post.content && (
                 <p
+                  dir="auto"
                   className={`text-foreground/90 mb-3 leading-relaxed break-words whitespace-pre-line ${
                     isFocused ? "text-base" : "text-sm"
                   }`}

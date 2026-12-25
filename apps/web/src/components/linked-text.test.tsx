@@ -279,6 +279,21 @@ describe("LinkedText", () => {
     );
   });
 
+  // Without it, right-to-left text draws "@alice" as "alice@", and a post that
+  // opens with a link takes its direction from that link.
+  it("isolates each link from the direction of the words around it", async () => {
+    await renderWithProviders(
+      <p dir="auto">
+        <LinkedText text="@alice שלום #tuums https://example.com/" />
+      </p>,
+    );
+
+    const links = screen.getAllByRole("link");
+    expect(links).toHaveLength(3);
+    for (const link of links) expect(link.closest("bdi")).toHaveTextContent(link.textContent);
+    expect(screen.getByText(/שלום/)).toHaveAttribute("dir", "auto");
+  });
+
   it("renders a mention, a tag and a URL in the same text as their own links", async () => {
     const text = "@alice tagged #Tuums in https://example.com";
     await renderWithProviders(

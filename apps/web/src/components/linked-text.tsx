@@ -404,11 +404,17 @@ export function LinkedText({
   text: string;
   gameMentions?: Record<string, string>;
 }) {
-  return linkedSegments(text).map((segment) => (
-    <Fragment key={`${segment.kind}-${segment.start}`}>
-      {renderSegment(segment, gameMentions)}
-    </Fragment>
-  ));
+  return linkedSegments(text).map((segment) => {
+    // A link keeps its own direction: right-to-left text would draw "@alice" as
+    // "alice@". A `dir="auto"` parent then reads its direction from the words
+    // around the link, so an Arabic post may open with one.
+    const Wrapper = segment.kind === "text" ? Fragment : "bdi";
+    return (
+      <Wrapper key={`${segment.kind}-${segment.start}`}>
+        {renderSegment(segment, gameMentions)}
+      </Wrapper>
+    );
+  });
 }
 
 /**
