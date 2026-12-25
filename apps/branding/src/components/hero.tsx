@@ -36,8 +36,8 @@ export function Hero() {
         <img
           src="/shots/quote.webp"
           alt={m.shot_quote_alt()}
-          width={719}
-          height={808}
+          width={1079}
+          height={1212}
           className="border-border/60 mx-auto mt-16 w-full max-w-lg rounded-xl border shadow-2xl shadow-black/20"
         />
       </div>
