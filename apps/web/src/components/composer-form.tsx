@@ -112,7 +112,7 @@ export function ComposerForm({
   const trimmed = value.trim();
   const remaining = POST_MAX_LENGTH - value.length;
   const isTooLong = remaining < 0;
-  // The same cross-field rule `post.create` enforces (issue #202): text,
+  // The same cross-field rule `POST /api/v1/posts` enforces (issue #202): text,
   // images, or both — never neither. "Images" counts the ones this form is
   // choosing plus the ones the target already carries
   // (`existingAttachmentCount`). Attachment validation/pending state still

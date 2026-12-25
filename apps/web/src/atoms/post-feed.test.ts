@@ -681,8 +681,8 @@ describe("query readiness (issue #353)", () => {
     postRest.linkCard.mockResolvedValue({ card: null });
 
     const threadAtom = threadAtomFamily("post-1");
-    // The thread page's reply list rides the direct-reply mode of the same
-    // procedure (`thread-page.tsx`), which is what makes it public.
+    // The thread page's reply list (`thread-page.tsx`) reads
+    // `GET /api/v1/posts/{postId}/replies`, which is public.
     const repliesAtom = postFeedAtom({ feed: "global", parentId: "post-1" });
     const continuationAtom = replyContinuationAtom("post-1", "cursor-1");
     const cardAtom = linkCardAtom("https://example.com/article");

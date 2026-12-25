@@ -305,7 +305,7 @@ describe("toggleFollowAtomFamily", () => {
 
   // Issue #127: the optimistic follow patch writes four caches — profile,
   // follower/following lists, and search results — so onMutate must cancel ALL
-  // of them before writing, or an in-flight `user.followers` refetch resolves
+  // of them before writing, or an in-flight followers refetch resolves
   // after the patch and overwrites the optimistic flip with pre-click state.
   // Here a stale followers refetch is already in flight; cancelling it is what
   // keeps the optimistic `viewerIsFollowing: true` alive once it resolves.
@@ -411,9 +411,10 @@ describe("toggleFollowAtomFamily", () => {
     });
   });
 
-  // The cancel loop covers all four caches, not just `user.followers` — a stale
-  // `search.users` refetch must be discarded the same way, or a search result's
-  // follow button would flip back to pre-click state once the refetch lands.
+  // The cancel loop covers all four caches, not just the followers list — a
+  // stale user-search refetch must be discarded the same way, or a search
+  // result's follow button would flip back to pre-click state once the refetch
+  // lands.
   it("cancels an in-flight search.users refetch too", async () => {
     const { store, queryClient } = freshStoreWithTarget(
       makeProfile({
@@ -461,7 +462,7 @@ describe("toggleFollowAtomFamily", () => {
 
   // Following someone changes which posts belong in the Following feed, and
   // there's no way to synthesise that client-side — so unlike every other
-  // cache this module touches, `post.list` has to actually be refetched.
+  // cache this module touches, the feed has to actually be refetched.
   // Ranked (issue #305): the sweep hits the ranked key the home feed reads
   // plus the chronological fallback, and nothing else.
   it("invalidates exactly the Following feed without resetting its rendered rows", async () => {

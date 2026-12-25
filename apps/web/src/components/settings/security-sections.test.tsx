@@ -5,7 +5,7 @@ import { renderWithProviders } from "@/test/render";
 import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createStore } from "jotai";
-import { authPendingAtom } from "@/atoms/auth";
+import { authErrorAtom, authPendingAtom } from "@/atoms/auth";
 import { passkeysQueryKey } from "@/atoms/passkey";
 import {
   twoFactorPanelAtom,
@@ -57,6 +57,25 @@ describe("TwoFactorSection", () => {
       }),
     );
     expect(store.get(twoFactorPanelAtom)).toBe("idle");
+    expect(store.get(twoFactorSetupAtom)).toBeNull();
+  });
+
+  it("stays on the password step, with the error and no secret, when enabling is refused", async () => {
+    vi.mocked(authClient.twoFactor.enable).mockResolvedValueOnce({
+      data: null,
+      error: { message: "Invalid password" },
+    });
+    const store = createStore();
+    await renderWithProviders(<TwoFactorSection />, { store, signedInAs: true });
+    const user = userEvent.setup();
+
+    await user.click(screen.getByRole("button", { name: m.twofa_enable() }));
+    await user.type(screen.getByLabelText(m.auth_field_password()), "wrong-password");
+    await user.click(screen.getByRole("button", { name: m.twofa_enable() }));
+
+    // The settings page shows this in its shared banner.
+    await waitFor(() => expect(store.get(authErrorAtom)).toBe("Invalid password"));
+    expect(store.get(twoFactorPanelAtom)).toBe("enable");
     expect(store.get(twoFactorSetupAtom)).toBeNull();
   });
 

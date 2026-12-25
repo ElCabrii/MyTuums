@@ -5,6 +5,9 @@ import { m } from "@/paraglide/messages.js";
  * screens of the app, side by side. Real pixels over mockups — the feed with
  * its composer and the threaded conversation are the product's own proof.
  * `width`/`height` keep the layout stable while the lazy images load.
+ *
+ * Each file is a 719px-wide crop of the dark desktop layout, captured at 1.5x.
+ * That is 2x for the size each one shows at side by side.
  */
 export function Shots() {
   return (
@@ -13,16 +16,16 @@ export function Shots() {
         <img
           src="/shots/feed.webp"
           alt={m.shot_feed_alt()}
-          width={719}
-          height={839}
+          width={1079}
+          height={1259}
           loading="lazy"
           className="border-border/60 w-full rounded-xl border shadow-2xl shadow-black/20"
         />
         <img
           src="/shots/thread.webp"
           alt={m.shot_thread_alt()}
-          width={719}
-          height={830}
+          width={1079}
+          height={1245}
           loading="lazy"
           className="border-border/60 w-full rounded-xl border shadow-2xl shadow-black/20"
         />

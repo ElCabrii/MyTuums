@@ -117,7 +117,7 @@ describe("blockedUsersAtom", () => {
     singletonStore.get(unblockAtom).mutate({ userId: "blocked-1" });
 
     // The success sweep must hit the list's own key — the spy pattern from
-    // reply-composer.test.ts's post.list/post.thread assertions. Unblocking
+    // reply-composer.test.ts's post-list and thread assertions. Unblocking
     // clears the row server-side, so the mounted list has to refetch rather
     // than be patched (the same reason every viewer-scoped cache is swept).
     await vi.waitFor(() =>

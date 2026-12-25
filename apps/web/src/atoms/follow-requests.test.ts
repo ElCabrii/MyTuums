@@ -63,7 +63,7 @@ describe("cancelFollowRequestAtom", () => {
         ?.pages[0]?.ranking?.suggestions.find((i) => i.id === "target-1")?.viewerIsFollowing,
     ).toBe(false);
     // The ranked feed itself is never invalidated for a withdrawn request —
-    // neither its exact entry nor the shared post.list prefix.
+    // neither its exact entry nor the prefix every post list shares.
     expect(invalidateSpy).not.toHaveBeenCalledWith({ queryKey: rankedKey });
     expect(invalidateSpy).not.toHaveBeenCalledWith({ queryKey: postListQueryKeyPrefix });
 

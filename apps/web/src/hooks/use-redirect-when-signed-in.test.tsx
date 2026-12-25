@@ -1,9 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { act } from "@testing-library/react";
-import { createStore } from "jotai";
 
 import { renderWithProviders } from "@/test/render";
-import { offerTwoFactorAtom } from "@/atoms/onboarding";
 import { useRedirectWhenSignedIn } from "@/hooks/use-redirect-when-signed-in";
 
 /**
@@ -65,57 +63,6 @@ describe("useRedirectWhenSignedIn", () => {
     expect(router.state.location.pathname).toBe("/welcome");
   });
 
-  /**
-   * The two-factor offer is a one-shot flag `signUpAtom` raises, and this hook
-   * is what acts on it — the offer must not depend on the route knowing about
-   * it, and the hook must stay the single owner of navigation.
-   */
-  describe("the post-sign-up two-factor offer", () => {
-    it("sends a freshly signed-up session to /welcome, ahead of its profile", async () => {
-      const store = createStore();
-      store.set(offerTwoFactorAtom, true);
-
-      const { router } = await renderWithProviders(<RedirectProbe />, {
-        store,
-        signedInAs: true,
-      });
-
-      expect(router.state.location.pathname).toBe("/welcome");
-    });
-
-    it("beats a ?redirect=, so the offer is never silently skipped", async () => {
-      const store = createStore();
-      store.set(offerTwoFactorAtom, true);
-
-      const { router } = await renderWithProviders(<RedirectProbe redirect="/discover" />, {
-        store,
-        signedInAs: true,
-      });
-
-      expect(router.state.location.pathname).toBe("/welcome");
-    });
-
-    it("falls through to the normal rule once the flag is cleared", async () => {
-      // Skipping and enrolling both clear the flag; this is what turns that
-      // into "and now you land on your profile" without a second navigate().
-      const store = createStore();
-      store.set(offerTwoFactorAtom, true);
-
-      const { router } = await renderWithProviders(<RedirectProbe />, {
-        store,
-        signedInAs: true,
-      });
-      expect(router.state.location.pathname).toBe("/welcome");
-
-      await act(async () => {
-        store.set(offerTwoFactorAtom, false);
-        await Promise.resolve();
-      });
-
-      expect(router.state.location.pathname).toBe("/@alexmercer");
-    });
-  });
-
   it("does nothing for a signed-out visitor", async () => {
     const { router } = await renderWithProviders(<RedirectProbe redirect="/discover" />, {
       initialPath: "/login",
@@ -150,19 +97,6 @@ describe("useRedirectWhenSignedIn", () => {
       });
 
       expect(router.state.location.pathname).toBe("/@alexmercer");
-    });
-
-    it("does not re-navigate when the two-factor offer is already rendering on /welcome", async () => {
-      const store = createStore();
-      store.set(offerTwoFactorAtom, true);
-
-      const { router } = await renderWithProviders(<RedirectProbe />, {
-        store,
-        initialPath: "/welcome",
-        signedInAs: true,
-      });
-
-      expect(router.state.location.pathname).toBe("/welcome");
     });
   });
 });

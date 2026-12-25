@@ -14,6 +14,7 @@ import { caseAtom } from "@/atoms/moderation";
 import {
   blockDialogAtom,
   deletePostDialogAtom,
+  deleteMessageDialogAtom,
   editPostDialogAtom,
   quoteDialogAtom,
   reportDialogAtom,
@@ -114,6 +115,7 @@ describe("clearViewerState", () => {
     appStore.set(reportDialogAtom, { targetType: "user", targetId: "user-1" });
     appStore.set(blockDialogAtom, { userId: "user-1", handle: "alex" });
     appStore.set(deletePostDialogAtom, "post-1");
+    appStore.set(deleteMessageDialogAtom, "message-1");
     appStore.set(editPostDialogAtom, { postId: "post-1", content: "Draft", attachmentCount: 0 });
     appStore.set(shareDialogAtom, makePost());
     appStore.set(quoteDialogAtom, makePost());
@@ -125,10 +127,11 @@ describe("clearViewerState", () => {
         appStore.get(reportDialogAtom),
         appStore.get(blockDialogAtom),
         appStore.get(deletePostDialogAtom),
+        appStore.get(deleteMessageDialogAtom),
         appStore.get(editPostDialogAtom),
         appStore.get(shareDialogAtom),
         appStore.get(quoteDialogAtom),
-      ]).toEqual([null, null, null, null, null, null]);
+      ]).toEqual([null, null, null, null, null, null, null]);
     });
   });
 

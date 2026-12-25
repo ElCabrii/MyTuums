@@ -155,16 +155,16 @@ export function ProfileLayout() {
   const hasViewableAvatar = Boolean(profile.image && failedAvatarUrl !== profile.image);
 
   // The `suspended` flag is the server's contract for a banned profile (see
-  // `user.byUsername`): the profile resolves instead of 404ing, and the page
-  // renders a stub rather than the full profile — no bio, no counts, no
-  // Follow affordance. The account cannot sign in while the ban holds, so
-  // the stub never needs to explain itself to its own owner. For the staff
-  // who imposed the sentence, the same stub is the one place to lift it:
-  // the gate mirrors `moderation.unbanUser`'s own gate (`staffProcedure`,
-  // packages/api/src/procedures.ts) — the tier that can impose a ban is the
-  // tier that can undo it, so the button never renders for a role the
-  // server would 403. On success the mutation's cache sweep refetches
-  // `user.byUsername`, and the stub swaps back to the full profile.
+  // `GET /api/v1/users/{username}`): the profile resolves instead of 404ing,
+  // and the page renders a stub rather than the full profile — no bio, no
+  // counts, no Follow affordance. The account cannot sign in while the ban
+  // holds, so the stub never needs to explain itself to its own owner. For
+  // the staff who imposed the sentence, the same stub is the one place to
+  // lift it: the gate mirrors the unban route's own (staff,
+  // packages/api/src/rest/moderation/routes.ts) — the tier that can impose a
+  // ban is the tier that can undo it, so the button never renders for a role
+  // the server would 403. On success the mutation's cache sweep refetches the
+  // profile query, and the stub swaps back to the full profile.
   if (profile.suspended) {
     return (
       <ProfileMessage icon={ShieldAlert} title={`@${handle}`}>

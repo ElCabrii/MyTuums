@@ -7,7 +7,7 @@ import { viewerRoleAtom } from "@/atoms/session";
  * of the moderation route gate (used by `routes/moderation.tsx` and the
  * header's Moderation nav item).
  *
- * The server is the real enforcement: every moderation procedure checks the
+ * The server is the real enforcement: every moderation route checks the
  * role on the session, so a client that gets this wrong only misdraws a
  * page whose data calls all 403. This hook exists purely so a route can
  * decide what to render (queue vs forbidden page, staff-only tabs) before

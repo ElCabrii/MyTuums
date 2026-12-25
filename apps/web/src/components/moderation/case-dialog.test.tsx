@@ -280,7 +280,7 @@ describe("CaseDialog — a banned target's actions", () => {
     );
   });
 
-  // `unbanUser` is a `staffProcedure` server-side (`packages/api/src/moderation.ts`),
+  // Unban is staff-only server-side (`packages/api/src/rest/moderation/routes.ts`),
   // matching Ban's own gate — a moderator who saw this button would have it
   // 403 on click. This pins the fix, not just the current behaviour.
   it("hides Unban/Unsuspend from a moderator", async () => {

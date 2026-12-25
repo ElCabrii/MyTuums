@@ -221,7 +221,7 @@ describe("readCachedIsFollowing", () => {
     expect(readCachedIsFollowing(queryClient, "target-1")).toBe(true);
   });
 
-  // The search page renders live follow buttons off `search.users` rows
+  // The search page renders live follow buttons off user-search rows
   // (user-list.tsx), and a user who appears ONLY there has no profile or
   // follower-list cache entry yet. The direction must come from that row or
   // every click on a search-result button would be treated as "follow" —

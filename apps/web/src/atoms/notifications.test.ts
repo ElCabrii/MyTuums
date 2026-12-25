@@ -163,10 +163,10 @@ it("loads the next viewer's notifications after sign-out and remount", async () 
 });
 
 /**
- * The markRead contract (0.4.0 audit finding): opening the notifications page
- * stamped everything read, then INVALIDATED both caches — refetching the list
- * and the badge with data the mutation's own outcome already determines. The
- * atom now patches both caches in place; this pins that no refetch is
+ * The mark-all-read contract (0.4.0 audit finding): opening the notifications
+ * page stamped everything read, then INVALIDATED both caches — refetching the
+ * list and the badge with data the mutation's own outcome already determines.
+ * The atom now patches both caches in place; this pins that no refetch is
  * requested and that the visible state still flips.
  */
 describe("markAllReadAtom", () => {

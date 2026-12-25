@@ -5,7 +5,7 @@ import { m } from "@/paraglide/messages.js";
 
 /**
  * The bookmarks page (route `/bookmarks`): the caller's private saved posts,
- * newest save first. The feed itself is a `post.list` scope (`feed:
+ * newest save first. The feed itself is a post-list scope (`feed:
  * "bookmarks"`), so it shares the feed atom family — and therefore the
  * optimistic like/delete sweeps — with every other post surface.
  *

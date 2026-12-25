@@ -13,6 +13,7 @@ import {
   setMessageDraft,
 } from "@/atoms/messages";
 import type { ThreadItem } from "@/atoms/messages";
+import { deleteMessageDialogAtom } from "@/atoms/dialog-targets";
 import { setTestSession, signedInSession, signedOutSession } from "@/test/auth-fixture";
 import { queryClient as singletonQueryClient } from "@/lib/query-client";
 import { forgetViewerAtom, sessionAtom } from "@/atoms/session";
@@ -344,7 +345,28 @@ it("deleting the caller's own message tombstones it optimistically and restores 
   expect(threadItems("c-1")[0].deletedAt).not.toBeNull();
 });
 
+// The dialog can be closed while the request waits offline. A refusal after that
+// put the message back without a word.
+it("a refused deletion speaks up only when its dialog is no longer there to", async () => {
+  const shown = vi.spyOn(toast, "error");
+  seedThread("c-1", [makeMessage({ id: "regrettable", senderId: VIEWER })]);
+  api.deleteMessage.mockRejectedValue(new Error("refused"));
+  const remove = () =>
+    expect(
+      singletonStore.get(deleteMessageAtom).mutateAsync({ messageId: "regrettable" }),
+    ).rejects.toThrow("refused");
+
+  singletonStore.set(deleteMessageDialogAtom, "regrettable");
+  await remove();
+  expect(shown).not.toHaveBeenCalled();
+
+  singletonStore.set(deleteMessageDialogAtom, null);
+  await remove();
+  expect(shown).toHaveBeenCalledExactlyOnceWith(m.messages_delete_error());
+});
+
 it("a late failed delete cannot restore the previous viewer's plaintext after logout (issue #408)", async () => {
+  const shown = vi.spyOn(toast, "error");
   seedThread("c-private", [
     makeMessage({ id: "private-message", senderId: VIEWER, body: "previous-viewer-plaintext" }),
   ]);
@@ -374,6 +396,7 @@ it("a late failed delete cannot restore the previous viewer's plaintext after lo
     singletonQueryClient.getQueryData(messageThreadQueryOptions("c-private").queryKey),
   ).toBeUndefined();
   expect(threadItems("c-current")[0].body).toBe("current-viewer-message");
+  expect(shown).not.toHaveBeenCalled();
 });
 
 it.each(["accept", "decline"] as const)(

@@ -9,7 +9,6 @@ import { dateOfBirthToIso } from "@/lib/auth-validation";
 import { SESSION_NOT_FRESH } from "@/lib/auth-error-message";
 import { LEGAL_VERSION, normalizeUsername } from "@my-tuums/auth/rules";
 import { postSignInDestination, sanitizeDestination } from "@/lib/redirect";
-import { offerTwoFactorAtom } from "@/atoms/onboarding";
 import { reportClientError } from "@/lib/monitoring";
 import { m } from "@/paraglide/messages.js";
 
@@ -538,9 +537,6 @@ export const signOutAtom = atom(null, async (get, set): Promise<void> => {
     // challenge's methods would otherwise still be on screen for whoever signs
     // in next on this browser.
     set(twoFactorMethodsAtom, []);
-    // A sign-up offer that was never answered belongs to that sign-up, not to
-    // whoever signs in next on this browser.
-    set(offerTwoFactorAtom, false);
     set(authErrorAtom, null);
   } finally {
     set(authPendingAtom, false);

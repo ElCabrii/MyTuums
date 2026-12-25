@@ -26,7 +26,6 @@ import {
 import {
   composerFocusAtom,
   conversationWithFamily,
-  deleteMessageAtom,
   hideConversationAtom,
   markThreadReadAtom,
   messageDraftAtomFamily,
@@ -45,7 +44,7 @@ import {
 } from "@/atoms/video-upload";
 import { RestApiError } from "@/api/rest-client";
 import { viewerIdAtom } from "@/atoms/session";
-import { reportDialogAtom } from "@/atoms/dialog-targets";
+import { deleteMessageDialogAtom, reportDialogAtom } from "@/atoms/dialog-targets";
 import type { ComposerAttachment } from "@/atoms/composer";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { cn } from "cn";
@@ -153,7 +152,7 @@ export function MessageThreadPane({ conversationId }: { conversationId: string }
   // burn the reader's unread state.
   //
   // The sender does NOT gate this: the cursor advances through the newest
-  // displayed message even when it is the viewer's own — `message.send`
+  // displayed message even when it is the viewer's own — sending a message
   // never moves `lastReadAt`, so a reply sitting above an unacknowledged
   // incoming message must still clear it. The server accepts advancing
   // through an owned message.
@@ -507,7 +506,13 @@ const MessageRow = memo(function MessageRow({
 }) {
   const mine = item.senderId === viewerId;
   return (
-    <div data-slot="message-row" className={`group flex ${mine ? "justify-end" : "justify-start"}`}>
+    <div
+      data-slot="message-row"
+      // Where `DeleteMessageDialog` leaves focus. A deleted row holds nothing that takes it.
+      id={`message-${item.id}`}
+      tabIndex={item.deletedAt === null ? undefined : -1}
+      className={`group flex outline-offset-2 ${mine ? "justify-end" : "justify-start"}`}
+    >
       {item.deletedAt !== null ? (
         <p className="text-muted-foreground my-1 self-center text-xs italic">
           {m.messages_tombstone()}
@@ -566,7 +571,10 @@ const MessageRow = memo(function MessageRow({
           bubble sideways the moment it renders. A touch screen of any width
           cannot hover: it has the held menu of `MessageHoldActions` instead. */}
       <div className="text-muted-foreground pointer-events-none ml-1 hidden w-7 shrink-0 items-center justify-center self-center opacity-0 transition-opacity group-focus-within:pointer-events-auto group-focus-within:opacity-100 group-hover:pointer-events-auto group-hover:opacity-100 motion-reduce:transition-none md:pointer-fine:flex">
-        {mine && item.deletedAt === null && <DeleteOwnAction messageId={item.id} />}
+        {/* A message still being sent has no server id to delete by. */}
+        {mine && !item.pending && item.deletedAt === null && (
+          <DeleteOwnAction messageId={item.id} />
+        )}
         {!mine && item.deletedAt === null && (
           <ReportMessageAction
             messageId={item.id}
@@ -588,24 +596,15 @@ function DeleteOwnAction({
   expanded?: boolean;
   onAction?: () => void;
 }) {
-  const remove = useAtomValue(deleteMessageAtom);
+  const setDeleting = useSetAtom(deleteMessageDialogAtom);
   return (
     <button
       type="button"
       aria-label={m.messages_delete()}
       title={m.messages_delete()}
-      disabled={remove.isPending}
       onClick={() => {
         onAction?.();
-        remove.mutate(
-          { messageId },
-          {
-            onError: () => {
-              toast.error(m.messages_action_error());
-              remove.reset();
-            },
-          },
-        );
+        setDeleting(messageId);
       }}
       className={
         expanded

@@ -17,6 +17,7 @@ import type {
   MessageRequestItem,
   SentMessage,
 } from "@/lib/api-types";
+import { deleteMessageDialogAtom } from "@/atoms/dialog-targets";
 import { protectedProductReadyAtom } from "@/atoms/query-readiness";
 import { viewerIdAtom } from "@/atoms/session";
 import {
@@ -250,9 +251,9 @@ interface SendVariables {
   /** The open thread the composer sits in, when there is one. */
   conversationId?: string;
   /**
-   * The wire shape of `message.send` (one media GROUP per message) plus the
-   * conversationId for a group destination. Direct sends retain recipientId;
-   * their optional conversationId scopes the optimistic cache.
+   * The wire shape of `POST /api/v1/messages` (one media GROUP per message)
+   * plus the conversationId for a group destination. Direct sends retain
+   * recipientId; their optional conversationId scopes the optimistic cache.
    */
   images?: File[];
   voice?: File;
@@ -277,9 +278,9 @@ function pendingMediaOf(variables: SendVariables): PendingMedia | undefined {
 
 /**
  * The key prefix of ONE conversation's thread query. Partial matching (the
- * same mechanism the bare `.key()` prefixes rely on) selects exactly that
- * conversation's pages — never another thread's cache, which a bare
- * `thread.key()` would also hit.
+ * same mechanism the `*KeyPrefix` constants rely on) selects exactly that
+ * conversation's pages — never another thread's cache, which
+ * `isMessageThreadKey` would also match.
  */
 function threadKeyOf(conversationId: string) {
   return messageThreadKeyPrefix(conversationId);
@@ -493,8 +494,12 @@ export const deleteMessageAtom = atomWithMutation<
         },
       };
     },
-    onError: (_error, _variables, context) => {
-      rollbackIfCurrent(queryClient, get(viewerIdAtom), context);
+    onError: (_error, { messageId }, context) => {
+      const viewerId = get(viewerIdAtom);
+      rollbackIfCurrent(queryClient, viewerId, context);
+      if (!context?.viewerId || viewerId !== context.viewerId) return;
+      // Its dialog shows the error, unless it was closed while the request waited offline.
+      if (get(deleteMessageDialogAtom) !== messageId) toast.error(m.messages_delete_error());
     },
     onSuccess: (_message, _variables, context) => {
       if (!context?.viewerId || get(viewerIdAtom) !== context.viewerId) return;

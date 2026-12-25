@@ -11,6 +11,7 @@ import type { MessageItem } from "@/lib/api-types";
 import { messageThreadQueryOptions } from "@/lib/query-definitions";
 import { clearMessageDrafts } from "@/atoms/messages";
 import { reportDialogAtom } from "@/atoms/dialog-targets";
+import { GlobalDialogs } from "@/components/global-dialogs";
 import { MessageThreadPane, NewMessagePane } from "@/components/message-thread";
 import { renderWithProviders } from "@/test/render";
 import { createTestQueryClient } from "@/test/factories";
@@ -29,6 +30,7 @@ const api = {
   unreadCount: vi.fn<() => Promise<RestBody>>(),
   send: vi.fn<() => Promise<RestBody>>(),
   hide: vi.fn<(conversationId: string) => Promise<RestBody>>(),
+  remove: vi.fn<(messageId: string) => Promise<RestBody>>(),
 };
 
 /** Fixtures hold `Date`s; the wire carries the ISO text the hydrators revive. */
@@ -55,6 +57,8 @@ installTestRestFetch(async (url: string, options: RequestInit = {}) => {
   if (method === "GET" && path.endsWith("/conversation")) return api.conversationWith();
   if (method === "GET" && path === "/api/v1/messages/unread-count") return api.unreadCount();
   if (method === "POST" && path === "/api/v1/messages") return wire(await api.send());
+  const removed = /^\/api\/v1\/messages\/([^/]+)$/.exec(path);
+  if (method === "DELETE" && removed) return wire(await api.remove(removed[1]));
   throw new Error(`Unexpected request ${method} ${url}`);
 });
 
@@ -400,6 +404,72 @@ it("shows a message as it is sent, then lets older ones load without jumping bac
   await screen.findByText("from long ago");
   // Two rows came in above and the button left: what was being read is 100px lower.
   expect(thread.scrollTop).toBe(100);
+});
+
+// One click used to delete a message for good. The button that opens the dialog goes
+// away with the message, which would leave focus at the top of the page.
+it("asks before it deletes a message, and never loses the keyboard's place", async () => {
+  const { queryClient, render } = makePane(
+    <>
+      <MessageThreadPane conversationId="c-1" />
+      <GlobalDialogs />
+    </>,
+  );
+  const now = new Date();
+  const own = pageMessage({ id: "own", senderId: VIEWER, body: "sent too soon" });
+  seedThread(queryClient, "c-1", [own], now);
+  api.thread.mockResolvedValue({
+    conversationId: "c-1",
+    lastReadAt: now,
+    hidden: false,
+    user: { id: OTHER, name: "Other", username: "other", displayUsername: "Other", image: null },
+    items: [own],
+    nextCursor: null,
+  });
+  const user = userEvent.setup();
+  const screen = await render();
+  const opener = () => screen.getByRole("button", { name: m.messages_delete() });
+  const confirm = () => screen.findByRole("button", { name: m.messages_delete_submit() });
+  const rowOf = (text: string) => screen.getByText(text).closest("[data-slot='message-row']");
+
+  await user.click(opener());
+  await screen.findByRole("dialog", { name: m.messages_delete_title() });
+  await user.keyboard("{Escape}");
+  await waitFor(() => expect(opener()).toHaveFocus());
+  expect(api.remove).not.toHaveBeenCalled();
+
+  let refuse!: (error: Error) => void;
+  api.remove.mockReturnValueOnce(new Promise((_, reject) => (refuse = reject)));
+  await user.click(opener());
+  await user.click(await confirm());
+  await screen.findByText(m.messages_tombstone());
+  refuse(new Error("refused"));
+  await screen.findByRole("alert");
+  await user.keyboard("{Escape}");
+  await waitFor(() => expect(rowOf("sent too soon")?.contains(document.activeElement)).toBe(true));
+
+  api.remove.mockResolvedValueOnce({ id: "own", conversationId: "c-1", deletedAt: now });
+  await user.click(opener());
+  await user.click(await confirm());
+  await waitFor(() => expect(rowOf(m.messages_tombstone())).toHaveFocus());
+  expect(api.remove).toHaveBeenLastCalledWith("own");
+  expect(screen.queryByText("sent too soon")).not.toBeInTheDocument();
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+});
+
+it("does not offer to delete a message that is still being sent", async () => {
+  api.send.mockReturnValue(new Promise(() => {}));
+  const { queryClient, render } = makePane(<MessageThreadPane conversationId="c-1" />);
+  seedThread(queryClient, "c-1", [], new Date());
+  api.thread.mockReturnValue(new Promise(() => {}));
+  const screen = await render();
+
+  fireEvent.change(screen.getByRole("textbox", { name: "Write a message" }), {
+    target: { value: "on its way" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Send" }));
+  expect(await screen.findByText("on its way")).toBeVisible();
+  expect(screen.queryByRole("button", { name: m.messages_delete() })).not.toBeInTheDocument();
 });
 
 it("announces a message from someone else, but not old ones or the viewer's own", async () => {

@@ -157,8 +157,9 @@ app's build from the same origin.
   paused** (`isPending && !isPaused`). Offline the answer may never come, and the
   dialog would trap its reader. The request is still sent on reconnection.
 - **Global action dialogs load on first request.** `src/components/global-dialogs.tsx`
-  hosts the single Report/Block/Delete/Edit/Quote/Share instances. It observes
-  lightweight identities in `src/atoms/dialog-targets.ts` and `src/atoms/share-dialog.ts`
+  hosts the single Report/Block/Delete post/Delete message/Edit/Quote/Share
+  instances. It observes lightweight identities in `src/atoms/dialog-targets.ts`
+  and `src/atoms/share-dialog.ts`
   without importing mutations or dialog implementations. Each lazy wrapper stays
   mounted after its first request so the dialog retains ownership of closing,
   focus restoration, and body/mutation cleanup. Consent, changelog, and analytics
@@ -353,7 +354,7 @@ app's build from the same origin.
 - **Callback URLs given to better-auth must be absolute**
   (`window.location.origin`). A relative one resolves against the API origin
   and dead-ends in dev.
-- **`updateUser` goes through the auth client, never a server procedure.**
+- **`updateUser` goes through the auth client, never an `/api/v1` route.**
   `packages/auth`'s database hooks are the single enforcement point for
   user-field rules.
 - **Never edit `src/components/ui`.** Those are upstream shadcn primitives;
@@ -686,13 +687,18 @@ composer of its own. `composerFocusAtom` hands it the focus in the commit that
 removes the old one, so nothing typed meanwhile is lost.
 
 At any width, a half-second touch hold on a message opens its actions dialog;
-deletion still requires a separate tap. Movement, scrolling, cancellation and
-early release cancel the hold. Media controls and links keep their normal
-interactions. The action column with hover/focus controls exists only from the
+deletion still requires a separate tap, then a confirmation. Movement, scrolling,
+cancellation and early release cancel the hold. Media controls and links keep
+their normal interactions. The action column with hover/focus controls exists only from the
 `md` breakpoint up and with a pointer that can hover; a phone or tablet has no
 invisible one. `message-hold-actions.tsx` owns the gesture and an accessible
 button alternative. The native-touch browser regression lives in
 `e2e/tests/specs/message-hold.spec.ts`.
+
+`delete-message-dialog.tsx` confirms a deletion. The row turns into "Message
+deleted" as soon as the request leaves, and its button goes with it, so once a
+deletion was attempted the dialog returns focus to the row. A refusal shows in the
+dialog, or as a toast when the dialog was closed while the request waited offline.
 
 `src/components/message-thread.tsx` owns the recipient-scoped composer: up to
 four images, one voice message, or one video, optionally with text. Image

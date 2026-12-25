@@ -145,7 +145,7 @@ export type FollowDirection = "followers" | "following";
 export type PostFeedKind = "posts" | "replies" | "both" | "shares";
 
 /**
- * Which `post.list` scope a feed atom reads. The two home scopes are the
+ * Which post-list scope a feed atom reads. The two home scopes are the
  * persisted `FeedScope`; `discover` is the out-of-network reading surface
  * (issue #305); `bookmarks` is the caller's private saved page and is
  * never a home-feed choice — it deliberately stays out of `feedScopeAtom`'s
@@ -602,9 +602,9 @@ export function threadQueryOptions(postId: string) {
  * staleTime only keeps remounts (a feed scrolling the same card back into
  * view) from re-asking. A `{ card: null }` answer is cached the same way —
  * "no card" is a stable property of the URL within the window, and refetching
- * it per view is exactly what the procedure's rate tier exists to stop.
+ * it per view is exactly what the routes' rate tier exists to stop.
  *
- * REST splits the old call in two: a public GET answers from the server's
+ * Reading a card takes two routes: a public GET answers from the server's
  * cache, and only a signed-in viewer POSTs to have the page fetched, on a miss
  * or once the stored card is a week old: a card nobody refreshes is deleted
  * after 90 days, even one people still see every day. The viewer's state rides
@@ -957,7 +957,7 @@ export function unreadNotificationCountQueryOptions() {
  * form so nobody has to argue about a post they cannot see.
  *
  * `enabled` gates two things at once. There may be no identifier at all (the
- * page's "nothing to appeal" state), and the procedure is session-gated while
+ * page's "nothing to appeal" state), and the route is session-gated while
  * the page itself is not: a signed-out visitor holding a suspension or ban
  * link would only ever get UNAUTHORIZED, so the query is never sent rather
  * than fired to fail. The form does not depend on any of this.
@@ -986,7 +986,7 @@ export function appealPreviewQueryOptions(
  * list, so they can be granted a role.
  *
  * `enabled` gates the empty query the same way `searchUsersQueryOptions` does:
- * the field starts empty and the procedure rejects an empty `q`.
+ * the field starts empty and the route rejects an empty `q`.
  */
 export function teamSearchQueryOptions(q: string) {
   const normalized = q.trim();

@@ -2,7 +2,6 @@ import { useEffect } from "react";
 import { useNavigate, useRouter } from "@tanstack/react-router";
 import { useAtomValue } from "jotai";
 import { isSignedInAtom, needsDobAtom, viewerHandleAtom } from "@/atoms/session";
-import { offerTwoFactorAtom } from "@/atoms/onboarding";
 import { sanitizeDestination } from "@/lib/redirect";
 
 /**
@@ -47,7 +46,6 @@ export function useRedirectWhenSignedIn(redirectFromSearch?: string | null): voi
   const isSignedIn = useAtomValue(isSignedInAtom);
   const handle = useAtomValue(viewerHandleAtom);
   const needsDob = useAtomValue(needsDobAtom);
-  const offerTwoFactor = useAtomValue(offerTwoFactorAtom);
 
   useEffect(() => {
     if (!isSignedIn) return;
@@ -61,27 +59,6 @@ export function useRedirectWhenSignedIn(redirectFromSearch?: string | null): voi
     // pathname by a few milliseconds is fine for the self-navigation guard
     // below.
     const { pathname } = router.state.location;
-
-    // A sign-up that has just completed goes to `/welcome` for the two-factor
-    // offer instead of straight to its profile. Ahead of the `?redirect=`
-    // branch on purpose: the offer is shown once, and losing it to a
-    // `?redirect=` someone happened to arrive with would mean an account
-    // silently never gets asked. `/welcome` renders the offer only when the
-    // session is otherwise complete, so an OAuth sign-up still sees the handle
-    // form first — and this flag is never set for one anyway.
-    //
-    // Not a redirect loop: `/welcome`'s Skip and its successful enrolment both
-    // clear the flag, at which point this effect re-runs and falls through to
-    // the rules below.
-    if (offerTwoFactor) {
-      // Already on `/welcome`? The offer is what this page is rendering right
-      // now — navigating to the same path would remount the route, and the
-      // unmount resets the page's drafts (`resetHandleClaimAtom` in
-      // atoms/handle-claim.ts), discarding a handle the person has already
-      // typed. The guard matters the same way in the handle-less branch below.
-      if (pathname !== "/welcome") void navigate({ to: "/welcome", replace: true });
-      return;
-    }
 
     const redirect = sanitizeDestination(redirectFromSearch);
     if (redirect && handle && !needsDob) {
@@ -97,8 +74,10 @@ export function useRedirectWhenSignedIn(redirectFromSearch?: string | null): voi
       // would immediately bounce them here anyway via `useRequireHandle`, and
       // routing through the intermediate page just adds a visible flash of a
       // feed they cannot yet participate in. Skipped when the session is
-      // already there — same remount/cleared-draft reason as the offer branch,
-      // and the E2E suite caught it as a lost fill before a handle claim.
+      // already there: navigating to the same path would remount the route, and
+      // the unmount resets the page's drafts (`resetHandleClaimAtom` in
+      // atoms/handle-claim.ts), discarding a handle the person has already
+      // typed. The E2E suite caught it as a lost fill before a handle claim.
       //
       // `.catch(() => {})`: the stub route tree in the component tests has no
       // `/welcome`, so the navigate rejects there; the real tree never does.
@@ -106,5 +85,5 @@ export function useRedirectWhenSignedIn(redirectFromSearch?: string | null): voi
       // the test process.
       void navigate({ to: "/welcome", replace: true }).catch(() => {});
     }
-  }, [isSignedIn, handle, needsDob, offerTwoFactor, navigate, redirectFromSearch, router]);
+  }, [isSignedIn, handle, needsDob, navigate, redirectFromSearch, router]);
 }

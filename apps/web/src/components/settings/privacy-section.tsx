@@ -12,7 +12,7 @@ import { m } from "@/paraglide/messages.js";
  *
  * Reads the stored flag off the session (null = public, like every other
  * additionalField) and writes it through `saveIsPrivateAtom` (`updateUser`).
- * The profile's locked branch reads the same flag off `byUsername`, so the
+ * The profile's locked branch reads the same flag off the profile query, so the
  * toggle flips the profile once that query is invalidated — no reload.
  */
 export function PrivacySection() {

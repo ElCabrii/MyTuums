@@ -74,8 +74,8 @@ export const waitForCompletion = (): Promise<void> =>
  *
  * The `waitFor*` helpers above all wait out a refetch something else already
  * started — `updateUser` fires one itself, and they just outlast it. This has
- * nothing to outlast: `user.uploadImage` writes the row with Drizzle, straight
- * past Better Auth, so the client has no idea anything changed.
+ * nothing to outlast: the image upload route writes the row with Drizzle,
+ * straight past Better Auth, so the client has no idea anything changed.
  *
  * The refetch goes through the store's own `refetch` (the atom's `fetchSession`,
  * better-auth's `client/session-atom.mjs`) — the code path that actually writes

@@ -65,7 +65,7 @@ export const hydrateProfileEditAtom = atom(null, (get, set) => {
 });
 
 /**
- * Drops the cached `user.byUsername` entry for the signed-in person.
+ * Drops the cached profile of the signed-in person.
  *
  * Necessary because none of these writes go through the query mutation layer:
  * the profile page reads a *query*, and nothing invalidates it when the session
@@ -147,7 +147,7 @@ export const saveProfileAtom = atom(null, async (get, set): Promise<boolean> => 
  * stored display object rather than sent as separate state. The original stays
  * untouched, which is what lets a future re-crop start from the full image.
  *
- * The upload procedure writes the user row itself, past Better Auth, so the
+ * The upload route writes the user row itself, past Better Auth, so the
  * session the client holds is stale the moment this resolves — hence
  * `refreshSession()` rather than the `waitFor*` helpers, which only outlast a
  * refetch something else already started. The refresh is also what brings the

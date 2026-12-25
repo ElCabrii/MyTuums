@@ -335,7 +335,7 @@ describe("AppealPage — the removed post preview", () => {
     expect(await screen.findByRole("heading", { name: m.appeal_title() })).toBeInTheDocument();
     expect(screen.getByLabelText(m.appeal_field_reason())).toBeInTheDocument();
     expect(screen.queryByText(m.appeal_preview_title())).not.toBeInTheDocument();
-    // The procedure is session-gated: a signed-out visitor holding a
+    // The preview route is session-gated: a signed-out visitor holding a
     // suspension or ban link would only ever get UNAUTHORIZED back.
     expect(moderationApi.previewAppeal).not.toHaveBeenCalled();
   });

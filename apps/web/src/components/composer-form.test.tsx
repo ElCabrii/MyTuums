@@ -110,7 +110,7 @@ describe("ComposerForm", () => {
     expect(onSubmit).toHaveBeenCalledWith("hello");
   });
 
-  // The same cross-field rule `post.create` enforces (issue #202): text,
+  // The same cross-field rule `POST /api/v1/posts` enforces (issue #202): text,
   // images, or both — never neither. A blank body is submittable only while
   // at least one validated attachment rides along, and the body arrives as "".
   it("enables submit for a whitespace-only body once a validated attachment rides along", async () => {
@@ -672,7 +672,7 @@ describe("ComposerForm game tags (issue #314, Q4)", () => {
       posts: [],
     };
     const onValueChange = vi.fn();
-    // The typeahead procedure is session-gated, so its query stays idle
+    // The typeahead route is session-gated, so its query stays idle
     // until the session is ready (issue #353) — render signed in.
     const rendered = await renderComposer(
       {

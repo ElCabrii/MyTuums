@@ -206,7 +206,7 @@ function matchMention(characters: string[], cursor: number): Match | undefined {
 /**
  * The longest tag a `#` can introduce. Derived from the search query ceiling
  * rather than invented: a tag link's query is `#` plus the canonical tag, so
- * any tag this tokenizer recognizes produces a query `search.posts` accepts
+ * any tag this tokenizer recognizes produces a query post search accepts
  * instead of one it would reject on length.
  */
 const HASHTAG_MAX_LENGTH = SEARCH_QUERY_MAX_LENGTH - 1;

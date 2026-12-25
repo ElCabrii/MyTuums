@@ -279,7 +279,7 @@ describe("post-cache", () => {
   });
 
   describe("readCachedPost", () => {
-    // Opening `/post/<id>` cold seeds only `post.thread`, not any `post.list`
+    // Opening `/post/<id>` cold seeds only a thread entry, not any post-list
     // entry — the post isn't in the home feed, a profile feed, or a reply
     // list. If `readCachedPost` only checked feeds, the like button on that
     // page would find nothing to optimistically patch and would just sit
@@ -673,7 +673,7 @@ describe("post-cache", () => {
   });
 
   describe("removePostFromBookmarksFeed", () => {
-    // The bookmarks page's cache is one `post.list` entry narrowed by the
+    // The bookmarks page's cache is one post-list entry narrowed by the
     // `feed: "bookmarks"` input — the same prefix every other feed shares.
     // The removal must hit that entry alone: an un-bookmark is not a
     // deletion, and the post keeps rendering everywhere else it is cached.

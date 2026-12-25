@@ -70,10 +70,9 @@ function roleItems(grantable: readonly string[]): Record<string, string> {
  * beside it: both lists render the same rows, and two lists that can show the
  * same person twice read as a bug.
  *
- * Staff-only: the tab is hidden below staff, and `moderation.team` /
- * `moderation.searchUsers` deny below staff server-side regardless. The
- * set-role dialog lives here because this view is its only reader (same mount
- * reasoning as `CaseDialog`).
+ * Staff-only: the tab is hidden below staff, and the roster and lookup routes
+ * deny below staff server-side regardless. The set-role dialog lives here
+ * because this view is its only reader (same mount reasoning as `CaseDialog`).
  */
 export function TeamView() {
   const query = useAtomValue(teamSearchInputAtom);

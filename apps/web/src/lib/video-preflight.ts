@@ -3,7 +3,7 @@
  *
  * Inspects a chosen file's duration, dimensions and encoded frame rate before
  * the composer creates any server upload record or contacts the provider: no
- * draft state, no `video.begin`, no tus transport, until every available
+ * draft state, no `POST /api/v1/videos`, no tus transport, until every available
  * check passes. This is a cooperative early refusal with specific localized
  * copy — the server's byte cap and the provider's `maxDurationSeconds` remain
  * the enforcement boundary, so a modified client gains nothing.
