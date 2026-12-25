@@ -9,7 +9,7 @@
  * The client re-encodes selected stills through a canvas and animated GIFs
  * through its frame-aware worker before uploading (`apps/web/src/lib/media.ts`),
  * which means a well-behaved upload is already a small raster image. None of
- * that is trusted here: a caller can post anything to the procedure directly,
+ * that is trusted here: a caller can post anything to the API directly,
  * so the declared MIME type is checked against an allowlist AND against the
  * file's own leading bytes.
  */
@@ -145,12 +145,12 @@ export function acceptImage(
  *
  * The owner's id is in the path so objects are attributable and so the E2E
  * suite can delete a user's uploads by prefix — but it is never the *authority*
- * on who may write there. That is the session, checked in the procedure. A
+ * on who may write there. That is the session, checked by the route. A
  * uuid rather than the original filename because filenames are caller-supplied
  * and would let one upload overwrite another.
  *
- * The `id` parameter is what pairs the two objects of one upload: the
- * procedure mints ONE uuid and passes it to both calls, so the display and
+ * The `id` parameter is what pairs the two objects of one upload: the caller
+ * (`profile-media.ts`) mints ONE uuid and passes it to both calls, so display and
  * original keys differ only in the `.orig` infix — `.../<uuid>.webp` and
  * `.../<uuid>.orig.jpg` — which is what lets a future reaper pair them and a
  * human read the bucket. Defaulted here so single-object callers (tests,

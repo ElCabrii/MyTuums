@@ -481,7 +481,7 @@ describe("object keys", () => {
   });
 
   it("pairs display and original on the caller-supplied id, differing only in the infix", () => {
-    // The PROCEDURE mints one uuid and passes it to both calls; the infix is
+    // The CALLER mints one uuid and passes it to both calls; the infix is
     // what tells the two apart. That pairing is what lets a future reaper
     // match them and a human read the bucket.
     const id = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee";

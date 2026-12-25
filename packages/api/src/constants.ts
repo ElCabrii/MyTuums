@@ -74,7 +74,7 @@ export const GAME_SLUG_MAX_LENGTH = 120;
  */
 export const GAME_FAVORITES_PAGE_SIZE = 12;
 
-/** Default and maximum page sizes for `notification.list`. */
+/** Default and maximum page sizes for `GET /api/v1/notifications`. */
 export const NOTIFICATION_PAGE_SIZE = 20;
 export const NOTIFICATION_PAGE_SIZE_MAX = 50;
 
@@ -199,6 +199,13 @@ export const FEED_RANK_POOL_LIMIT = 500;
  * decade-old account costs the same as a new one.
  */
 export const FEED_RANK_HISTORY_LIMIT = 200;
+
+/**
+ * How many different tags scoring reads per post, first ones first, so stuffing
+ * more games into a post reaches no more of their fans. Search and the game
+ * filter still see every tag.
+ */
+export const FEED_RANK_TAGS_PER_POST = 5;
 
 /** How far up a reply chain the topic walk follows `parent_id` per reply. */
 export const FEED_RANK_THREAD_WALK_MAX_DEPTH = 25;

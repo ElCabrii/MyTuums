@@ -80,6 +80,7 @@ async function makePost(
 let viewer: TestUser;
 let cold: TestUser;
 let followed: TestUser;
+let followedReposter: TestUser;
 let strangerB: TestUser;
 let strangerC: TestUser;
 let strangerD: TestUser;
@@ -126,6 +127,7 @@ beforeAll(async () => {
   viewer = await createTestUser();
   cold = await createTestUser();
   followed = await createTestUser();
+  followedReposter = await createTestUser();
   strangerB = await createTestUser();
   strangerC = await createTestUser();
   strangerD = await createTestUser();
@@ -142,7 +144,11 @@ beforeAll(async () => {
   ancientAuthor = await createTestUser();
   privateReposter = await createTestUser();
 
-  await db.insert(follow).values({ followerId: viewer.id, followingId: followed.id });
+  await db
+    .insert(follow)
+    .values(
+      [followed, followedReposter].map(({ id }) => ({ followerId: viewer.id, followingId: id })),
+    );
   await db.insert(gameFavorite).values({ gameId: 51, userId: viewer.id });
 
   pDoomOld = await makePost(strangerB.id, "#doom forever", 30);
@@ -208,8 +214,8 @@ beforeAll(async () => {
   await db.insert(postLike).values({ postId: root, userId: viewer.id });
   await db.insert(postLike).values({ postId: pHades, userId: viewer.id });
   await db.insert(postBookmark).values({ postId: bookmarkSeed, userId: viewer.id });
-  // A self-repost (dual-arm dedup case) and a stranger amplification.
-  await db.insert(postRepost).values({ postId: pFollowOld, userId: followed.id });
+  // A followed author's post (dual-arm dedup case) and a stranger's, both amplified.
+  await db.insert(postRepost).values({ postId: pFollowOld, userId: followedReposter.id });
   await db.insert(postRepost).values({ postId: pDoomOld, userId: followed.id });
   await db.insert(followRequest).values({ requesterId: viewer.id, targetId: requestedAuthor.id });
 });
@@ -264,7 +270,7 @@ describe("ranked global (For you)", () => {
     const positions = new Map(page.items.map((item, index) => [item.id, index]));
     // The followed post carries follow plus like-author affinity; the
     // newcomer's two-topic match plus freshness still wins. (pFollowOld is
-    // excluded as the comparator: its self-repost refreshes its event.)
+    // excluded as the comparator: its repost refreshes its event.)
     expect(positions.get(pLikedTopicNew)).toBeLessThan(
       positions.get(pLikeSeedPost) ?? Number.MAX_SAFE_INTEGER,
     );
@@ -466,9 +472,9 @@ describe("ranked Following", () => {
     expect(ids).toContain(pDoomOld);
     expect(ids).not.toContain(pPlainNew);
     expect(ids).not.toContain(pHades);
-    // The self-repost deduplicates to one event, attributed to the reposter.
+    // Authored and reposted inside Following: one event, attributed to the reposter.
     const followEvent = page.items.find((item) => item.id === pFollowOld);
-    expect(followEvent?.repostedBy?.id).toBe(followed.id);
+    expect(followEvent?.repostedBy?.id).toBe(followedReposter.id);
     // The stranger's original arrives only as the followed repost event.
     expect(page.items.find((item) => item.id === pDoomOld)?.repostedBy?.id).toBe(followed.id);
     // Following carries no suggestions by design: its candidates are the
@@ -484,12 +490,12 @@ describe("ranked Following", () => {
     });
     const snapshotId = first.ranking?.snapshotId;
     const before = first.items.find((item) => item.id === pFollowOld);
-    expect(before?.repostedBy?.id).toBe(followed.id);
+    expect(before?.repostedBy?.id).toBe(followedReposter.id);
     const position = first.items.findIndex((item) => item.id === pFollowOld);
 
     await db
       .delete(postRepost)
-      .where(and(eq(postRepost.postId, pFollowOld), eq(postRepost.userId, followed.id)));
+      .where(and(eq(postRepost.postId, pFollowOld), eq(postRepost.userId, followedReposter.id)));
     try {
       const resumed = await api.post.list(rankedContext(viewer), {
         feed: "following",
@@ -503,7 +509,7 @@ describe("ranked Following", () => {
       expect(resumed.items[position]?.id).toBe(pFollowOld);
       expect(resumed.items[position]?.repostedBy).toBeNull();
     } finally {
-      await db.insert(postRepost).values({ postId: pFollowOld, userId: followed.id });
+      await db.insert(postRepost).values({ postId: pFollowOld, userId: followedReposter.id });
     }
   });
 });

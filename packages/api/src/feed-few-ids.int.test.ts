@@ -101,7 +101,7 @@ it.each([
 it.each([{ feed: "discover", ranked: true } as const, { feed: "global" } as const])(
   `the $feed feed of a game is alike for ${RARE_MATCH_LIMIT} posts that may carry its tag and one more`,
   async (input) => {
-    await addUsers(["viewer", "author"]);
+    await addUsers(["viewer", "author", "reposter"]);
     await db.insert(game).values({ igdbId: 1, slug: "doom", hashtagKey: "doom", name: "DOOM" });
     await db.insert(post).values([
       ...Array.from({ length: RARE_MATCH_LIMIT }, (_, index) => ({
@@ -116,7 +116,7 @@ it.each([{ feed: "discover", ranked: true } as const, { feed: "global" } as cons
     await db.insert(postRepost).values(
       ["tagged-3", "tagged-4", "tagged-9", "untagged"].map((name) => ({
         postId: detId(name),
-        userId: "author",
+        userId: "reposter",
         createdAt: hoursAgo(2),
       })),
     );

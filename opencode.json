@@ -3,7 +3,10 @@
   "permission": {
     "bash": {
       "npx *": "deny",
-      "pnpm dlx *": "deny"
+      "pnpm dlx *": "deny",
+      "pnpx *": "deny",
+      "npm exec *": "deny",
+      "bunx *": "deny"
     }
   },
   "lsp": {

@@ -284,7 +284,8 @@ error-code enum for it.
   like/unlike shape; a quote is a post plus an FK-less `quotedPostId`. Both render
   through `postSelection` and the shared `postAttachmentsSelection`. The degradation
   matrix (deleted, removed, banned/blocked, private originals) is pinned in
-  `src/reposts.int.test.ts`.
+  `src/reposts.int.test.ts`. An author's repost of their own post is an event on
+  profiles and chronological lists only; ranked feeds ignore it.
 - **Idempotent pairs, never toggles.** `like`/`unlike`, `repost`/`unrepost`,
   `bookmark`/`unbookmark`, `follow`/`unfollow`. A bookmark is private by
   construction: its only reads are the saver's own `GET /api/v1/me/bookmarks`
@@ -309,6 +310,10 @@ error-code enum for it.
   newest first. Equal scores keep the candidates' newest-first order, so never add a
   tie-break: every post of the current hour ties. A page reads five entries beyond
   its size, then full batches when hidden posts leave it short.
+  Nothing an author does alone may score: engagement counts, the viewer's history and
+  repost events leave out what people do on their own posts (the counts on a card
+  include it), and scoring reads only the first `FEED_RANK_TAGS_PER_POST` tags of a post.
+  `src/feed-rank-abuse.int.test.ts` pins this.
   Maintenance is request-time only (one batch inserts, sweeps and trims).
   Weights, windows and caps are the `FEED_RANK_*` constants; the narrative is in
   [docs/architecture.md](../../docs/architecture.md#ranked-feeds).

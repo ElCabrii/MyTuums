@@ -238,7 +238,7 @@ describe("post.create", () => {
     const author = await createTestUser();
     // `publishPost` with `imageUpload: true` and no recorded upload always
     // refuses with INTERNAL_SERVER_ERROR ("The image upload expired..."), so a
-    // text-only create succeeding proves the router passed `false`; the image
+    // text-only create succeeding proves `createPost` passed `false`; the image
     // create proves the true branch still consumes a recorded upload.
     const text = await api.post.create(contextFor(author), { content: "no media" });
     expect(text.attachments).toHaveLength(0);
@@ -639,7 +639,7 @@ describe("post.delete", () => {
   it("a concurrent conditional moderator tombstone and author deletion cannot both win", async () => {
     const author = await createTestUser();
     const [target] = await seedPosts(author.id, 1);
-    // Isolate the deletion race from the moderation router's audit/email
+    // Isolate the deletion race from the moderation action's audit/email
     // contract: its competing state transition may only remove a live post.
     const [removal, deletion] = await Promise.allSettled([
       anonContext.db

@@ -109,7 +109,7 @@ const requesterIdParam = z.object({ requesterId: z.string().min(1) });
 const targetIdParam = z.object({ targetId: z.string().min(1) });
 const imageKindParam = z.object({ kind: z.enum(IMAGE_KINDS) });
 
-/** The two files `user.uploadImage` took: the untouched original and the display copy. */
+/** The two files of one image upload: the untouched original and the display copy. */
 export const profileImageFormSchema = z.object({
   original: z.instanceof(File).openapi({ type: "string", format: "binary" }),
   display: z.instanceof(File).openapi({ type: "string", format: "binary" }),

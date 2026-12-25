@@ -212,10 +212,11 @@ it.each([
   "beside %i reposts from this week, one from 10 days ago ranks: %s",
   async (recent, ranks) => {
     const author = await createTestUser();
+    const reposter = await createTestUser();
     const q = `cases window ${recent}`;
     const repost = async (age: number) => {
       const id = await makePost(author.id, q, new Date(NOW.getTime() - 40 * DAY));
-      await makeRepost(id, author.id, new Date(NOW.getTime() - age));
+      await makeRepost(id, reposter.id, new Date(NOW.getTime() - age));
       return id;
     };
     const old = await repost(10 * DAY);

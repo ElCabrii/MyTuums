@@ -41,14 +41,14 @@ export const searchPostsPageSchema = z.object({
   gameMentions: z.record(z.string(), z.string()),
 });
 
-/** The search term and page window shared by `search.users` and `search.posts`. */
+/** The search term and page window shared by the user and post searches. */
 export const searchPageQuerySchema = z.object({
   q: z.string().trim().min(1).max(SEARCH_QUERY_MAX_LENGTH),
   cursor: z.string().max(CURSOR_MAX_ENCODED_LENGTH).optional(),
   limit: z.coerce.number().int().min(1).max(SEARCH_PAGE_SIZE_MAX).default(SEARCH_PAGE_SIZE),
 });
 
-/** The typeahead window: a term only, as `search.typeahead` took it. */
+/** The typeahead input: a term only. */
 export const searchTypeaheadQuerySchema = z.object({
   q: z.string().trim().min(1).max(SEARCH_QUERY_MAX_LENGTH),
 });

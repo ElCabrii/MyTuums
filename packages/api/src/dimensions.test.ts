@@ -221,7 +221,7 @@ describe("imageDimensions", () => {
    * bytes of `canvas.toBlob(..., "image/webp")` in Chrome, captured from a
    * 667x500 canvas — the shape `apps/web/src/lib/media.ts` produces for a
    * banner. Chrome attaches an ICC profile to canvas WebP output, which forces
-   * the extended VP8X container, so this is what the upload procedure actually
+   * the extended VP8X container, so this is what the upload route actually
    * receives for EVERY image the web app re-encodes. A hand-built fixture can
    * agree with a misreading of the spec; this cannot.
    */

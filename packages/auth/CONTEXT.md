@@ -229,6 +229,13 @@ Each of these is a deliberate, non-default setting. The inline comment in
   browser as `?error=`, and `apps/web/src/lib/auth-error-message.ts` maps it.
   `packages/api/src/auth-linking.int.test.ts` pins it through the real OAuth
   callback; re-read Better Auth's OAuth link-account module on every upgrade.
+- **Only password sign-ins ask for a two-factor code.** Better Auth's hook runs on
+  `/sign-in/email` and `/sign-in/username`. OAuth callbacks and One Tap create a
+  session without a code (the provider authenticated the person), and so do
+  passkeys (they are the second factor), on purpose. A new sign-in plugin is
+  outside the hook too: decide whether that is acceptable, then say so in
+  [docs/security.md](../../docs/security.md#authentication-and-sessions).
+  `packages/api/src/auth-linking.int.test.ts` pins the provider half.
 - **`oneTap()` registers unconditionally and `trustedOrigins` is
   `[webOrigin]`.** The web client never calls One Tap without
   `VITE_GOOGLE_CLIENT_ID`.

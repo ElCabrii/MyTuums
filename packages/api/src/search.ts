@@ -21,7 +21,7 @@ import { invisibleAuthor, privatePostHidden, visibleUser } from "./visibility.js
 
 const searchUserCursor = createCursorCodec(z.string().min(1));
 
-/** `search.posts` ties on `post.id`, which is a uuid in both stores. */
+/** The post search ties on `post.id`, which is a uuid. */
 const searchPostCursor = createCursorCodec(z.uuid());
 
 const searchUserSelection = (viewerId: string) => ({

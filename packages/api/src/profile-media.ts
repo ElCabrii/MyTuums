@@ -28,7 +28,7 @@ export const IMAGE_REJECTION_MESSAGES = {
   content: "That file doesn't look like an image.",
 } satisfies Record<ImageRejection, string>;
 
-/** The upload procedures' refusal when this environment has no bucket. */
+/** Refuses an upload when this environment has no bucket. */
 export function requireStorage(context: { storage: ObjectStorage | null }): ObjectStorage {
   if (!context.storage) {
     throw new AppError("NOT_IMPLEMENTED", {

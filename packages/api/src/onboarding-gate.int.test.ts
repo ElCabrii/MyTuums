@@ -34,10 +34,10 @@ const createPost = (caller: TestUser) =>
  * the write routes refuse a session whose account never claimed a handle
  * or declared a date of birth — OAuth/passkey sign-ups land with neither, and
  * the client-side `/welcome` redirect is a courtesy anyone can skip. These
- * tests prove the refusal happens at the procedure boundary, that the legal
- * consent gate is not what fired (every fixture here has current consent), and
- * that the one surface an incomplete account must be able to reach — the
- * `/welcome` claim through `auth.api.updateUser` — is untouched by the gate.
+ * tests prove the refusal happens at the route, that the legal consent gate is
+ * not what fired (every fixture here has current consent), and that the one
+ * surface an incomplete account must be able to reach — the `/welcome` claim
+ * through `auth.api.updateUser` — is untouched by the gate.
  */
 describe("onboarding gate", () => {
   it("admits a completed account", async () => {

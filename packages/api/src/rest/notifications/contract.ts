@@ -10,7 +10,7 @@ import { postAttachmentSchema } from "../posts/contract.js";
 import { userCardSchema } from "../user-card.js";
 import { errorResponse, isoDateTime, jsonResponse, pageOf } from "../schema.js";
 
-/** One notification row: `notification.list`'s projection, dates as ISO text. */
+/** One notification row: `listNotifications`' projection, dates as ISO text. */
 export const notificationItemSchema = z.object({
   id: z.string(),
   type: z.enum(NOTIFICATION_TYPES),

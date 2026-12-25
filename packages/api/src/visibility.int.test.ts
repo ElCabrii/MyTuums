@@ -44,7 +44,7 @@ afterAll(async () => {
   await closeDb();
 });
 
-/** A moderator for the removal fixtures — the moderation suite owns the procedure's own behaviour. */
+/** A moderator for the removal fixtures — the moderation suite owns the removal's own behaviour. */
 async function moderatorUser(): Promise<TestUser> {
   const user = await createTestUser();
   await setUserRole(user.id, "moderator");

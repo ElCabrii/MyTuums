@@ -16,10 +16,10 @@ import { restRoutes } from "./contract.js";
 const NUL = "a\u0000b";
 
 /**
- * Routes that answer a NUL with no match, not a refusal: the search surfaces, the games list, and every route the old `post.list`
- * procedure served (the feeds, ranked snapshots, replies, profile posts and
- * bookmarks). That procedure alone skipped `noNulInput`. They must never fail
- * with a server error for any input.
+ * Routes that answer a NUL with no match, not a refusal: the search surfaces,
+ * the games list, and the post lists (the feeds, ranked snapshots, replies,
+ * profile posts and bookmarks). They have no `noNulInput` gate and must never
+ * fail with a server error for any input.
  */
 const NUL_SAFE = new Set<string>([
   "GET /api/v1/games",
