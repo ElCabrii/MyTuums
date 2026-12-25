@@ -155,6 +155,7 @@ PlanetScale Postgres through TLS-protected PgBouncer.
 Separate local, preview and production resources.
 
 Apply committed migrations before replacing Workers, from the branch's latest commit.
+A migration that ran anywhere is never edited, redated or removed.
 Never share destructive maintenance targets across environments.
 
 ## Non-functional requirements
@@ -182,6 +183,8 @@ Playwright HTTP and browser journeys against isolated resources.
 Follow TESTING_STRATEGY.md. Verify UI changes in a browser.
 
 ## Decisions log
+
+2026-12-25 — `pnpm db:migrate` and the deploy refuse a migration that Drizzle would silently skip: one older than the newest that the database ran, or one whose file changed after it ran (needs approval) — the new Workers would run on a schema that misses a change, and `0013` was once rewritten under its own date. The deploy checks this before the build, because the new link fetcher used to go live first. Nothing is repaired automatically (docs/operations.md) — rejected: running the older migration late, which can fail or undo what a newer one did.
 
 2026-12-25 — `POST /api/v1/appeals/checks` tells the appeal page whether opening an appeal would be accepted (needs approval) — a dead or used link was reported only after the appeal had been written. Same body without `reason`, no session, the same refusals from the same code, no write, and the link's `read:appeal:<nonce|actionId>` budget — rejected: a `GET` (the token would be in URLs and logs), sharing the submit budget, hiding the form when the check itself fails.
 

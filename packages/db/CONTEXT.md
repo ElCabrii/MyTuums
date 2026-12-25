@@ -150,6 +150,11 @@ is both: the generated index needs the hand-written function above it.
 on a table waits behind a blocked schema change, so a migration stuck behind a long
 query gives up, rolls back and says so. Run it again later.
 
+A migration that ran anywhere is final. Drizzle compares only dates, so it would skip,
+without an error, a migration older than the newest one a database ran and one that was
+changed after it ran. `assertMigrationHistory` refuses both, in `scripts/migrate.ts` and
+early in a deploy ([what to do then](../../docs/operations.md#migrations)).
+
 ## Postgres layout
 
 The schema and migrations live in `src/schema/` and `drizzle-pg/`. 44 tables (the design's 43 minus `rate_limit`,

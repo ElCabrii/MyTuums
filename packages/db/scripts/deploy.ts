@@ -32,7 +32,7 @@ import {
   type PgEnvironment,
   type PgTarget,
 } from "./target.js";
-import { runPgMigrate } from "./migrate.js";
+import { assertMigrationHistory, runPgMigrate } from "./migrate.js";
 import { runPgGrant } from "./grant.js";
 import type { EnvironmentName } from "../src/environment-identity.js";
 
@@ -207,6 +207,19 @@ async function readDatabaseState(
       .enum(["preview", "production", "development", "test"])
       .safeParse(result.rows[0]?.environment);
     return { marker: parsed.success ? parsed.data : null, accounts };
+  } finally {
+    await client.end().catch(() => {});
+  }
+}
+
+async function checkMigrationHistory(target: PgTarget): Promise<void> {
+  const client = new pg.Client({
+    connectionString: target.url,
+    application_name: "mytuums-deploy",
+  });
+  await client.connect();
+  try {
+    await assertMigrationHistory(client);
   } finally {
     await client.end().catch(() => {});
   }
@@ -451,6 +464,11 @@ export function pgDeploySteps(
     {
       description: `check ${target} database and bucket identity markers, and that the database holds the copied accounts`,
       run: () => checkMarkers(input),
+    },
+    // The migrations step refuses the same, but only once the new link fetcher is live.
+    {
+      description: `check the committed migrations against those the ${target} database ran`,
+      run: () => checkMigrationHistory(input.migrationTarget),
     },
     {
       description: `check ${workerName(target, "app")} has the DATABASE_URL secret`,

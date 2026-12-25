@@ -18,6 +18,7 @@ import {
 } from "../scripts/deploy.js";
 import type { PgTarget } from "../scripts/target.js";
 import type { MaintenanceMode } from "../scripts/worker-deploy.js";
+import { createPgTestDatabase, pgTestUrl } from "./testing/index.js";
 
 const environment: PgEnvironment = {
   host: "db.example.test",
@@ -63,9 +64,10 @@ void test("the preview plan checks markers, secrets and then migrates, grants, m
   const plan = descriptions(input({ maintenance: undefined }));
   assert.match(plan[0] ?? "", /read the live MAINTENANCE_MODE of mytuums-preview-app/u);
   assert.match(plan[1] ?? "", /check preview database and bucket identity markers/u);
-  assert.match(plan[2] ?? "", /check mytuums-preview-app has the DATABASE_URL secret/u);
-  assert.match(plan[3] ?? "", /check mytuums-preview-jobs has the DATABASE_URL secret/u);
-  assert.equal(plan[4], "pnpm build");
+  assert.match(plan[2] ?? "", /check the committed migrations against those the preview database/u);
+  assert.match(plan[3] ?? "", /check mytuums-preview-app has the DATABASE_URL secret/u);
+  assert.match(plan[4] ?? "", /check mytuums-preview-jobs has the DATABASE_URL secret/u);
+  assert.equal(plan[5], "pnpm build");
   assert.ok(plan.every((step) => !step.includes("--assets")));
   assert.ok(plan.some((step) => step.includes("link-fetcher")));
   const migrate = plan.findIndex((step) => step.includes("Postgres migrations"));
@@ -151,6 +153,45 @@ void test("a freeze set after the first read still stops the deploy before the W
   assert.ok(
     !descriptions(input({ maintenance: "off" })).some((step) => step.includes("re-read the live")),
   );
+});
+
+// Wave 11A: the link fetcher was replaced before anything looked at what the database had run.
+void test("a database that ran other migrations stops the deploy before it changes anything", async () => {
+  const database = await createPgTestDatabase();
+  // pg reads the user from the query: a login of the recorded branch that opens the local server.
+  const url = new URL(pgTestUrl(database.name));
+  url.search = `user=${url.username}`;
+  url.username = `postgres.${environment.branch}`;
+
+  /** The steps that ran. Only the comparison of the migrations is the real one. */
+  const ran: string[] = [];
+  const steps = pgDeploySteps(
+    input({ migrationTarget: { ...migrationTarget, url: url.href } }),
+  ).map((step) =>
+    step.description.includes("committed migrations")
+      ? step
+      : { ...step, run: () => Promise.resolve(void ran.push(step.description)) },
+  );
+  const refused = async (message: RegExp) => {
+    ran.length = 0;
+    await assert.rejects(
+      runSteps(steps, () => {}),
+      message,
+    );
+    assert.doesNotMatch(ran.join("\n"), /pnpm|wrangler|Postgres migrations|grant/u);
+  };
+
+  try {
+    await runSteps(steps, () => {});
+    assert.equal(ran.length, steps.length - 1);
+
+    await database.pool.query("update drizzle.__drizzle_migrations set hash = 'x' where id = 14");
+    await refused(/ran another version of 0013_search_fold_plpgsql,/u);
+    await database.pool.query("delete from drizzle.__drizzle_migrations where id = 14");
+    await refused(/would skip 0013_search_fold_plpgsql:/u);
+  } finally {
+    await database.drop();
+  }
 });
 
 // Wave 7A: it asked for a clean checkout, as if nothing had changed, with the new Workers live.
@@ -315,8 +356,8 @@ void test("production deploys the built web assets through the Worker config, li
   assert.ok(
     plan.some((step) => step.includes("check mytuums-production-app has the DATABASE_URL secret")),
   );
-  assert.equal(plan[4], "pnpm build");
-  assert.match(plan[5] ?? "", /@my-tuums\/link-fetcher exec wrangler deploy/u);
+  assert.equal(plan[5], "pnpm build");
+  assert.match(plan[6] ?? "", /@my-tuums\/link-fetcher exec wrangler deploy/u);
   assert.ok(plan.every((step) => !step.includes("--assets")));
   assert.ok(plan.some((step) => step.includes("record environment production")));
   assert.ok(plan.some((step) => step.includes("@my-tuums/branding")));

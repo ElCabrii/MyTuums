@@ -37,7 +37,9 @@ await test("migrations give up on a blocked table, but still wait for another ru
   const limit = first(/^set lock_timeout = '10s'$/i);
   // Set any earlier, it would also cut short the wait for the run that holds this lock.
   assert.equal(limit, first(/pg_advisory_lock/) + 1);
-  assert.equal(limit, first(/create|alter|drop/i) - 1);
+  // Under that lock as well: until then another run can still change what this one reads.
+  const ledger = first(/to_regclass/);
+  assert.ok(limit < ledger && ledger < first(/create|alter|drop/i));
 });
 
 await test("a migration that gave up says why and that nothing was applied", async (t) => {

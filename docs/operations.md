@@ -168,9 +168,10 @@ host, PlanetScale branch id (the part after the dot in a login's user name,
 for example `postgres.<branch id>`) and app role are recorded in
 `packages/db/pg-environments.json`; a host or branch that does not match, a
 pooled address or a database/bucket marker naming another environment refuses
-before anything is deployed. The deploy also lists both Workers' secret names
-with `wrangler secret list` and refuses unless each carries `DATABASE_URL`,
-naming the Worker. Before either of those, a deploy without `--maintenance`
+before anything is deployed. So does a migration that Drizzle would skip on that
+database (see [Migrations](#migrations)). The deploy also lists both Workers'
+secret names with `wrangler secret list` and refuses unless each carries
+`DATABASE_URL`, naming the Worker. Before any of those, a deploy without `--maintenance`
 reads both Workers' live `MAINTENANCE_MODE` and stops if writes are frozen (see
 [Write maintenance mode](#write-maintenance-mode)). `--dry-run` prints the checks
 without running them:
@@ -345,8 +346,16 @@ pnpm db:test:setup
 ```
 
 Drizzle silently skips a migration dated (`when` in `packages/db/drizzle-pg/meta/_journal.json`) before the
-last applied one. When two branches each add a migration, the second to merge
-regenerates its own; `packages/db/scripts/migration-journal.test.ts` fails otherwise.
+last applied one, and one that was changed after it ran. `pnpm db:migrate` and the
+deploy refuse both and name the migration. When two branches each add a migration,
+the second to merge regenerates its own;
+`packages/db/scripts/migration-journal.test.ts` fails otherwise.
+
+Keep a refused migration that another environment already ran, and repair the
+database that refuses it. As the migration login, in one transaction, run the SQL
+that it missed and correct the migration's row in `drizzle.__drizzle_migrations`:
+`hash` is the file's `sha256sum`, `created_at` its `when`. A local development
+database only needs `pnpm dev:db:reset`.
 
 Migrations use Drizzle's committed ledger and run before deployment, never at
 Worker startup. Locally, point `DATABASE_URL` at the loopback development
