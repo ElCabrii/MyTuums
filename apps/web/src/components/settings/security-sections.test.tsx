@@ -1,11 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createTestQueryClient } from "@/test/factories";
 import { queryFixtures } from "@/test/query-fixtures";
-import { renderWithProviders } from "@/test/render";
+import { renderWithProviders, type RenderWithProvidersOptions } from "@/test/render";
 import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createStore } from "jotai";
 import { authErrorAtom, authPendingAtom } from "@/atoms/auth";
+import { linkedAccountsQueryKey } from "@/atoms/linked-accounts";
 import { passkeysQueryKey } from "@/atoms/passkey";
 import {
   twoFactorPanelAtom,
@@ -26,7 +27,43 @@ beforeEach(() => {
   vi.clearAllMocks();
 });
 
+/** The two-factor card of an account that signs in with a password. */
+function renderTwoFactorSection(options: Omit<RenderWithProvidersOptions, "queryClient">) {
+  const queryClient = createTestQueryClient();
+  queryClient.setQueryData(linkedAccountsQueryKey, [{ providerId: "credential" }]);
+  return renderWithProviders(<TwoFactorSection />, { ...options, queryClient });
+}
+
 describe("TwoFactorSection", () => {
+  // Wave 9C: a provider sign-up has no password, so the form it was given could only fail.
+  it("explains that a password comes first to an account without one", async () => {
+    let answer!: () => void;
+    vi.mocked(authClient.listAccounts).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          answer = () => resolve({ data: [{ providerId: "google" }], error: null });
+        }),
+    );
+    await renderWithProviders(<TwoFactorSection />, { signedInAs: true });
+
+    // Not known yet: no button that would then be taken away.
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+
+    act(() => answer());
+    expect(
+      await screen.findByText(m.twofa_needs_password({ link: m.auth_forgot_password_link() })),
+    ).toBeVisible();
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+  });
+
+  it("still offers two-factor when the sign-in methods could not be loaded", async () => {
+    const queryClient = createTestQueryClient();
+    await queryFixtures(queryClient).query.error(linkedAccountsQueryKey, new Error("offline"));
+    await renderWithProviders(<TwoFactorSection />, { queryClient, signedInAs: true });
+
+    expect(screen.getByRole("button", { name: m.twofa_enable() })).toBeEnabled();
+  });
+
   it("runs the password, QR/backup-code, and TOTP verification steps", async () => {
     vi.mocked(authClient.twoFactor.enable).mockResolvedValueOnce({
       data: {
@@ -37,7 +74,7 @@ describe("TwoFactorSection", () => {
       error: null,
     });
     const store = createStore();
-    await renderWithProviders(<TwoFactorSection />, { store, signedInAs: true });
+    await renderTwoFactorSection({ store, signedInAs: true });
     const user = userEvent.setup();
 
     await user.click(screen.getByRole("button", { name: m.twofa_enable() }));
@@ -66,7 +103,7 @@ describe("TwoFactorSection", () => {
       error: { message: "Invalid password" },
     });
     const store = createStore();
-    await renderWithProviders(<TwoFactorSection />, { store, signedInAs: true });
+    await renderTwoFactorSection({ store, signedInAs: true });
     const user = userEvent.setup();
 
     await user.click(screen.getByRole("button", { name: m.twofa_enable() }));
@@ -81,7 +118,7 @@ describe("TwoFactorSection", () => {
 
   it("disables two-factor with the current password", async () => {
     const store = createStore();
-    await renderWithProviders(<TwoFactorSection />, {
+    await renderTwoFactorSection({
       store,
       signedInAs: { twoFactorEnabled: true },
     });
@@ -103,7 +140,7 @@ describe("TwoFactorSection", () => {
       error: null,
     });
     const store = createStore();
-    await renderWithProviders(<TwoFactorSection />, { store, signedInAs: true });
+    await renderTwoFactorSection({ store, signedInAs: true });
     const user = userEvent.setup();
     await user.click(screen.getByRole("button", { name: m.twofa_enable() }));
     await user.type(screen.getByLabelText(m.auth_field_password()), ACCOUNT_PASSPHRASE);
@@ -148,7 +185,7 @@ describe("TwoFactorSection — enrolment fallbacks (issue #169)", () => {
       data: { method: "totp", totpURI: TOTP_URI, backupCodes: ["backup-one"] },
       error: null,
     });
-    await renderWithProviders(<TwoFactorSection />, { store, signedInAs: true });
+    await renderTwoFactorSection({ store, signedInAs: true });
     const user = userEvent.setup();
     await user.click(screen.getByRole("button", { name: m.twofa_enable() }));
     await user.type(screen.getByLabelText(m.auth_field_password()), ACCOUNT_PASSPHRASE);
@@ -158,7 +195,7 @@ describe("TwoFactorSection — enrolment fallbacks (issue #169)", () => {
   }
 
   it("gives the re-authentication field the semantics a password manager matches on", async () => {
-    await renderWithProviders(<TwoFactorSection />, { store: createStore(), signedInAs: true });
+    await renderTwoFactorSection({ store: createStore(), signedInAs: true });
     const user = userEvent.setup();
     await user.click(screen.getByRole("button", { name: m.twofa_enable() }));
 
@@ -240,7 +277,7 @@ describe("TwoFactorSection — enrolment fallbacks (issue #169)", () => {
       error: null,
     });
     const store = createStore();
-    await renderWithProviders(<TwoFactorSection />, { store, signedInAs: true });
+    await renderTwoFactorSection({ store, signedInAs: true });
     const user = userEvent.setup();
     await user.click(screen.getByRole("button", { name: m.twofa_enable() }));
     await user.type(screen.getByLabelText(m.auth_field_password()), ACCOUNT_PASSPHRASE);

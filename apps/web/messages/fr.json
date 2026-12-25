@@ -230,6 +230,7 @@
   "twofa_enable": "Activer",
   "twofa_disable": "Désactiver",
   "twofa_password_hint": "Confirmez votre mot de passe pour continuer.",
+  "twofa_needs_password": "La double authentification nécessite un mot de passe, et votre compte n'en a pas encore. Définissez-en un d'abord : déconnectez-vous, choisissez « {link} » sur la page de connexion, puis suivez le lien que nous vous envoyons par e-mail.",
   "twofa_scan_hint": "Scannez ceci avec votre application d'authentification, puis saisissez le code affiché.",
   "twofa_cannot_scan": "Impossible de scanner le code ?",
   "twofa_secret_key": "Clé de configuration",

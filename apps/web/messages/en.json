@@ -230,6 +230,7 @@
   "twofa_enable": "Turn on",
   "twofa_disable": "Turn off",
   "twofa_password_hint": "Confirm your password to continue.",
+  "twofa_needs_password": "Two-factor authentication needs a password, and your account doesn't have one yet. Set one first: sign out, choose “{link}” on the sign-in page, then follow the link we email you.",
   "twofa_scan_hint": "Scan this with your authenticator app, then enter the code it shows.",
   "twofa_cannot_scan": "Can't scan the code?",
   "twofa_secret_key": "Setup key",
