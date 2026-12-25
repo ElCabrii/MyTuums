@@ -10,7 +10,12 @@ import { searchPostsAtom, searchUsersAtom } from "@/atoms/search";
 import { toggleLikeAtomFamily } from "@/atoms/like";
 import { toggleFollowAtomFamily } from "@/atoms/follow";
 import { createReplyAtomFamily, replyDraftAtomFamily } from "@/atoms/reply-composer";
-import { caseAtom } from "@/atoms/moderation";
+import {
+  appealCheckFamily,
+  appealPreviewFamily,
+  caseAtom,
+  encodeAppealKey,
+} from "@/atoms/moderation";
 import {
   blockDialogAtom,
   deletePostDialogAtom,
@@ -98,6 +103,15 @@ describe("clearViewerState", () => {
     {
       family: "moderation case",
       read: (): object => caseAtom({ targetType: "post", targetId: "post-1" }),
+    },
+    // The previous viewer's removed post, and whether they could appeal it.
+    {
+      family: "appeal preview",
+      read: (): object => appealPreviewFamily(encodeAppealKey({ postId: "post-1" })),
+    },
+    {
+      family: "appeal check",
+      read: (): object => appealCheckFamily(encodeAppealKey({ postId: "post-1" })),
     },
   ];
 

@@ -12,6 +12,7 @@ import type { MutationOptions, QueryClient } from "@tanstack/react-query";
 import {
   banUser,
   blockUser,
+  checkAppeal,
   openAppeal,
   removePost,
   report,
@@ -24,6 +25,7 @@ import {
   unblockUser,
 } from "@/api/generated/api";
 import type {
+  CheckAppealBody,
   OpenAppealBody,
   ReportBody,
   ResolveModerationCaseBody,
@@ -495,6 +497,35 @@ export const setRoleAtom = atomWithMutation((get) => {
 export const encodeAppealKey = (identifier: { token?: string; postId?: string }): string =>
   identifier.token ? `token|${identifier.token}` : `postId|${identifier.postId ?? ""}`;
 
+function decodeAppealKey(key: string): CheckAppealBody {
+  const separator = key.indexOf("|");
+  const value = key.slice(separator + 1);
+  return key.slice(0, separator) === "token" ? { token: value } : { postId: value };
+}
+
+/**
+ * Whether this appeal would be accepted, asked before the form appears so that
+ * nobody writes one for a dead link. It needs no session, like the submit.
+ *
+ * Asked once per visit. A retry would keep the form hidden, and a second answer
+ * would take it away from someone typing in it. `networkMode: "always"` makes
+ * an offline check fail at once instead of waiting, and also turns off the
+ * refetch on reconnect.
+ */
+export const appealCheckFamily = atomFamily((key: string) =>
+  atomWithQuery(() => {
+    const identifier = decodeAppealKey(key);
+    return {
+      queryKey: ["appealCheck", key],
+      queryFn: ({ signal }) => checkAppeal(identifier, { signal }),
+      enabled: Boolean(identifier.token || identifier.postId),
+      retry: false,
+      networkMode: "always",
+      refetchOnWindowFocus: false,
+    };
+  }),
+);
+
 /**
  * The removed post behind one appeal identifier — what the appeal page renders
  * above its form.
@@ -507,13 +538,7 @@ export const encodeAppealKey = (identifier: { token?: string; postId?: string })
  */
 export const appealPreviewFamily = atomFamily((key: string) =>
   atomWithQuery((get) => {
-    const separator = key.indexOf("|");
-    const kind = key.slice(0, separator);
-    const value = key.slice(separator + 1);
-    const base = appealPreviewQueryOptions(
-      kind === "token" ? { token: value } : { postId: value },
-      get(isSignedInAtom),
-    );
+    const base = appealPreviewQueryOptions(decodeAppealKey(key), get(isSignedInAtom));
     return { ...base, enabled: get(protectedProductReadyAtom) && (base.enabled ?? true) };
   }),
 );
@@ -600,4 +625,8 @@ export function clearModerationFamilies(): void {
   for (const key of caseFamily.getParams()) caseFamily.remove(key);
   for (const key of caseReviewNoteFamily.getParams()) caseReviewNoteFamily.remove(key);
   for (const key of appealReviewFamily.getParams()) appealReviewFamily.remove(key);
+  // These two are keyed on the appeal, not on who asked: a kept entry would show
+  // the last viewer's removed post to the next one.
+  for (const key of appealPreviewFamily.getParams()) appealPreviewFamily.remove(key);
+  for (const key of appealCheckFamily.getParams()) appealCheckFamily.remove(key);
 }
