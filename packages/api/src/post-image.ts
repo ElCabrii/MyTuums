@@ -13,6 +13,8 @@ import {
   isStructurallyValidPostImage,
 } from "./post-image-validation.js";
 
+export { gifFrameSummary, gifWithinLimits };
+
 /** The reason codes shared by profile and post-image upload validation. */
 export type ImageRejection = "type" | "size" | "content";
 

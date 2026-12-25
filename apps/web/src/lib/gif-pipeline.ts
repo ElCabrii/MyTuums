@@ -1,17 +1,20 @@
 import { applyPalette, GIFEncoder, quantize } from "gifenc";
-import { decompressFrames, parseGIF, type ParsedFrame, type ParsedGif } from "gifuct-js";
-import {
-  GIF_MAX_CUMULATIVE_PIXELS,
-  GIF_MAX_FRAMES,
-  GIF_MAX_TOTAL_DURATION_MS,
-  type ImageKind,
-} from "@my-tuums/api/constants";
+import { decompressFrame, parseGIF, type ParsedFrame, type ParsedGif } from "gifuct-js";
+import { GIF_MAX_CUMULATIVE_PIXELS, type ImageKind } from "@my-tuums/api/constants";
+import { gifFrameSummary, gifWithinLimits } from "@my-tuums/api/post-image";
 import {
   calculateDisplayLayout,
   ImageError,
   type Crop,
   type DisplayLayout,
 } from "@/lib/media-layout";
+
+declare module "gifenc" {
+  interface GifEncoderInstance {
+    /** The bytes written so far, without a copy. */
+    bytesView(): Uint8Array;
+  }
+}
 
 /**
  * Decode → composite → crop/scale → re-encode, for one animated GIF.
@@ -84,52 +87,6 @@ function loopCount(parsed: ParsedGif): number {
 function logicalScreenBackground(parsed: ParsedGif): RgbaColor {
   const color = parsed.lsd.gct.exists ? parsed.gct[parsed.lsd.backgroundColorIndex] : undefined;
   return color ? [color[0], color[1], color[2], 255] : TRANSPARENT_BACKGROUND;
-}
-
-/**
- * Composites every decoded frame onto the full logical screen, honouring GIF
- * disposal semantics, and returns one full-canvas RGBA buffer per frame.
- *
- * Pre-compositing to full frames — rather than re-deriving each frame's visual
- * state at encode time — is what lets crop/scale run identically to the still
- * image path: `calculateDisplayLayout`'s source rect is defined in logical
- * screen space, and every composited frame here IS the logical screen, so the
- * same rect crops every one of them correctly regardless of a frame's own
- * (possibly much smaller) sub-rect.
- */
-function compositeFrames(
-  frames: ParsedFrame[],
-  screen: { width: number; height: number },
-  background: RgbaColor,
-): Array<{ data: Uint8ClampedArray; delay: number }> {
-  const canvas = new Uint8ClampedArray(screen.width * screen.height * 4);
-  fillRect(
-    canvas,
-    screen.width,
-    { left: 0, top: 0, width: screen.width, height: screen.height },
-    background,
-  );
-  const composited: Array<{ data: Uint8ClampedArray; delay: number }> = [];
-  let previousState: Uint8ClampedArray | null = null;
-
-  for (const frame of frames) {
-    const disposal = frame.disposalType ?? 0;
-    // Disposal applies AFTER this frame is shown, but "restore to previous"
-    // restores what the canvas looked like BEFORE this frame was drawn, so the
-    // snapshot has to be taken now.
-    if (disposal === 3) previousState = canvas.slice();
-
-    drawPatch(canvas, screen.width, frame);
-    composited.push({ data: canvas.slice(), delay: frame.delay || 0 });
-
-    if (disposal === 2) {
-      fillRect(canvas, screen.width, frame.dims, background);
-    } else if (disposal === 3 && previousState) {
-      canvas.set(previousState);
-    }
-  }
-
-  return composited;
 }
 
 /** Draws one frame's patch onto the shared canvas; a transparent source pixel leaves the canvas untouched. */
@@ -218,22 +175,6 @@ function resampleRegion(
   return out;
 }
 
-/**
- * Resamples one composited frame into the encode buffer.
- *
- * The crop window is a region of the logical screen — the zoom floor keeps it
- * inside the source (issue #273) — so the plain resample is all there is: no
- * overhang to letterbox, no offset to place.
- */
-function resampleFrame(
-  frame: { data: Uint8ClampedArray },
-  screen: { width: number },
-  region: { x: number; y: number; width: number; height: number },
-  layout: DisplayLayout,
-): Uint8ClampedArray {
-  return resampleRegion(frame.data, screen.width, region, layout.width, layout.height);
-}
-
 function hasTransparency(rgba: Uint8ClampedArray): boolean {
   for (let index = 3; index < rgba.length; index += 4) {
     // GIF transparency is 1-bit: anything more than half-transparent is worth
@@ -274,57 +215,63 @@ function readGif<Result>(read: () => Result): Result {
 }
 
 export function processAnimatedGif(source: ArrayBuffer, target: GifTarget): AnimatedGifResult {
-  const parsed = readGif(() => parseGIF(source));
-  const screen = { width: parsed.lsd.width, height: parsed.lsd.height };
+  // The server's own check, and it has to come first: gifuct-js trusts the file, and an
+  // LZW code size over 8 had it allocate `1 << size` entries until the worker died.
+  const summary = gifFrameSummary(new Uint8Array(source));
+  if (!summary) throw new ImageError("decode");
+  if (!gifWithinLimits(summary)) throw new ImageError("size");
 
-  // A cheap upper-bound guard BEFORE decompression: frame count and declared
-  // descriptor rects are available from the raw parse, so a hostile GIF
-  // claiming hundreds of full-canvas frames is refused before the worker
-  // spends time LZW-decoding any of them. A frame's declared rect cannot
-  // exceed the logical screen in a well-formed GIF, so `frames × screen area`
-  // is a safe (if loose) stand-in for the exact per-frame sum checked below.
-  const imageFrames = parsed.frames.filter(isImageFrame);
-  if (imageFrames.length === 0) throw new ImageError("decode");
-  if (screen.width === 0 || screen.height === 0) throw new ImageError("decode");
-  for (const frame of imageFrames) {
-    const { left, top, width, height } = frame.image.descriptor;
-    if (
-      width === 0 ||
-      height === 0 ||
-      left + width > screen.width ||
-      top + height > screen.height
-    ) {
-      throw new ImageError("decode");
-    }
-  }
-  if (imageFrames.length > GIF_MAX_FRAMES) throw new ImageError("size");
-  if (imageFrames.length * screen.width * screen.height > GIF_MAX_CUMULATIVE_PIXELS) {
+  const parsed = readGif(() => parseGIF(source));
+  const frames = parsed.frames.filter(isImageFrame);
+  if (frames.length !== summary.frames) throw new ImageError("decode");
+  const screen = { width: parsed.lsd.width, height: parsed.lsd.height };
+  // Each frame is composed and encoded whole, however small the part it changes.
+  if (frames.length * screen.width * screen.height > GIF_MAX_CUMULATIVE_PIXELS) {
     throw new ImageError("size");
   }
 
-  const frames = readGif(() => decompressFrames(parsed, true));
-  if (frames.length === 0) throw new ImageError("decode");
-
-  // The precise totals `gifWithinLimits` checks server-side, now from the
-  // decoded frames' actual rects and delays.
-  let cumulativePixels = 0;
-  let totalDurationMs = 0;
-  for (const frame of frames) {
-    cumulativePixels += frame.dims.width * frame.dims.height;
-    totalDurationMs += frame.delay || 0;
-  }
-  if (cumulativePixels > GIF_MAX_CUMULATIVE_PIXELS) throw new ImageError("size");
-  if (totalDurationMs > GIF_MAX_TOTAL_DURATION_MS) throw new ImageError("size");
-
-  const composited = compositeFrames(frames, screen, logicalScreenBackground(parsed));
   const layout =
     "kind" in target
       ? calculateDisplayLayout(screen, target.kind, target.crop)
       : fitLayout(screen, target.maxWidth, target.maxHeight);
-  // The resampling window is `layout.source*` in both cases: with a crop it is
-  // the crop rect — which the zoom floor keeps inside the logical screen, so
-  // `calculateDisplayLayout` returns it whole — and without one it is the
-  // centered default frame.
+
+  // Too heavy at one size: try half of it, as `media.ts` does for a still.
+  let { width, height } = layout;
+  while (true) {
+    const bytes = encodeFrames(parsed, frames, { ...layout, width, height }, target.maxBytes);
+    if (bytes) return { bytes, frameCount: frames.length };
+    if (width === 1 && height === 1) throw new ImageError("size");
+    width = Math.max(1, Math.floor(width / 2));
+    height = Math.max(1, Math.floor(height / 2));
+  }
+}
+
+/**
+ * Re-encodes the animation at `layout`'s size, or returns `null` as soon as it
+ * outweighs `maxBytes`.
+ *
+ * One frame at a time goes through decode, composite, crop/scale and encode. Holding
+ * them all decoded took about 1 GB for a long GIF.
+ *
+ * Compositing draws each frame on the full logical screen, honouring GIF disposal
+ * semantics. `calculateDisplayLayout`'s source rect is defined in that space, so the
+ * same rect crops every frame correctly regardless of a frame's own (possibly much
+ * smaller) sub-rect.
+ */
+function encodeFrames(
+  parsed: ParsedGif,
+  frames: GifImageFrameEntry[],
+  layout: DisplayLayout,
+  maxBytes: number,
+): Uint8Array | null {
+  const screen = { left: 0, top: 0, width: parsed.lsd.width, height: parsed.lsd.height };
+  const background = logicalScreenBackground(parsed);
+  const canvas = new Uint8ClampedArray(screen.width * screen.height * 4);
+  fillRect(canvas, screen.width, screen, background);
+
+  // The resampling window: with a crop it is the crop rect — which the zoom floor
+  // keeps inside the logical screen (issue #273), so there is no overhang to
+  // letterbox — and without one it is the centered default frame.
   const region = {
     x: layout.sourceX,
     y: layout.sourceY,
@@ -334,8 +281,19 @@ export function processAnimatedGif(source: ArrayBuffer, target: GifTarget): Anim
   const repeat = loopCount(parsed);
 
   const encoder = GIFEncoder();
-  for (const frame of composited) {
-    const resampled = resampleFrame(frame, screen, region, layout);
+  for (const entry of frames) {
+    const frame = readGif(() => decompressFrame(entry, parsed.gct, true));
+    const disposal = frame.disposalType ?? 0;
+    // Disposal applies AFTER this frame is shown, but "restore to previous"
+    // restores what the canvas looked like BEFORE this frame was drawn, so the
+    // snapshot has to be taken now.
+    const previousState = disposal === 3 ? canvas.slice() : null;
+
+    drawPatch(canvas, screen.width, frame);
+    const resampled = resampleRegion(canvas, screen.width, region, layout.width, layout.height);
+    // The file's own delay: gifuct-js turns "none" into 100 ms, and enough of those
+    // would push an animation the server accepts past its duration limit.
+    const delay = (entry.gce?.delay ?? 0) * 10;
 
     // Each encoded frame is the FULL composited canvas, not a delta, so the
     // decoder must clear before drawing the next one (`dispose: 2`) —
@@ -356,7 +314,7 @@ export function processAnimatedGif(source: ArrayBuffer, target: GifTarget): Anim
       const transparentIndex = palette.findIndex((color) => color[3] === 0);
       encoder.writeFrame(index, layout.width, layout.height, {
         palette,
-        delay: frame.delay,
+        delay,
         repeat,
         dispose: 2,
         transparent: transparentIndex >= 0,
@@ -367,16 +325,20 @@ export function processAnimatedGif(source: ArrayBuffer, target: GifTarget): Anim
       const index = applyPalette(resampled, palette, "rgb565");
       encoder.writeFrame(index, layout.width, layout.height, {
         palette,
-        delay: frame.delay,
+        delay,
         repeat,
         dispose: 2,
       });
     }
+    // `>=`: the trailer still adds a byte.
+    if (encoder.bytesView().byteLength >= maxBytes) return null;
+
+    if (disposal === 2) {
+      fillRect(canvas, screen.width, frame.dims, background);
+    } else if (previousState) {
+      canvas.set(previousState);
+    }
   }
   encoder.finish();
-
-  const bytes = encoder.bytes();
-  if (bytes.byteLength > target.maxBytes) throw new ImageError("size");
-
-  return { bytes, frameCount: composited.length };
+  return encoder.bytes();
 }
