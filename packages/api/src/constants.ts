@@ -200,6 +200,13 @@ export const FEED_RANK_POOL_LIMIT = 500;
  */
 export const FEED_RANK_HISTORY_LIMIT = 200;
 
+/**
+ * How many different tags scoring reads per post, first ones first, so stuffing
+ * more games into a post reaches no more of their fans. Search and the game
+ * filter still see every tag.
+ */
+export const FEED_RANK_TAGS_PER_POST = 5;
+
 /** How far up a reply chain the topic walk follows `parent_id` per reply. */
 export const FEED_RANK_THREAD_WALK_MAX_DEPTH = 25;
 

@@ -47,6 +47,7 @@ import {
   FEED_RANK_SPARSE_THRESHOLD,
   FEED_RANK_SUGGESTION_LIMIT,
   FEED_RANK_SUGGESTION_SCAN_LIMIT,
+  FEED_RANK_TAGS_PER_POST,
   FEED_RANK_THREAD_WALK_MAX_DEPTH,
   FEED_RANK_WEIGHT_FAVORITE_GAME,
   FEED_RANK_WEIGHT_FOLLOW,
@@ -100,14 +101,16 @@ interface RankCandidate {
   replyCount: number;
 }
 
-const likeCountOf = (postId: SQLWrapper) =>
-  sql<number>`(select count(*) from ${postLike} where ${postLike.postId} = ${postId})`;
+// What scoring counts leaves out the author's own likes, reposts and replies. The numbers
+// a reader sees (`postSelection` in posts.ts) include them.
+const likeCountOf = (postId: SQLWrapper, authorId: SQLWrapper) =>
+  sql<number>`(select count(*) from ${postLike} where ${postLike.postId} = ${postId} and ${postLike.userId} <> ${authorId})`;
 
-const repostCountOf = (postId: SQLWrapper) =>
-  sql<number>`(select count(*) from ${postRepost} where ${postRepost.postId} = ${postId})`;
+const repostCountOf = (postId: SQLWrapper, authorId: SQLWrapper) =>
+  sql<number>`(select count(*) from ${postRepost} where ${postRepost.postId} = ${postId} and ${postRepost.userId} <> ${authorId})`;
 
-const replyCountOf = (postId: SQLWrapper) =>
-  sql<number>`(select count(*) from ${post} as reply where reply.parent_id = ${postId} and reply.deleted_at is null)`;
+const replyCountOf = (postId: SQLWrapper, authorId: SQLWrapper) =>
+  sql<number>`(select count(*) from ${post} as reply where reply.parent_id = ${postId} and reply.author_id <> ${authorId} and reply.deleted_at is null)`;
 
 const rankReposter = alias(user, "rank_reposter");
 const laterRepost = alias(postRepost, "later_repost");
@@ -221,7 +224,7 @@ function rankReposterFilters(
   );
 }
 
-/** No visible repost of this post, up to `until`, is later than the row's own event. */
+/** No visible repost by someone else, up to `until`, is later than the row's own event. */
 function noLaterRepost(db: RankStore, args: RankSource, isLater: SQL, until?: Date) {
   return notExists(
     db
@@ -231,6 +234,7 @@ function noLaterRepost(db: RankStore, args: RankSource, isLater: SQL, until?: Da
       .where(
         and(
           eq(laterRepost.postId, post.id),
+          ne(laterRepost.userId, post.authorId),
           until ? lte(laterRepost.createdAt, until) : undefined,
           isLater,
           rankReposterFilters(args, laterRepost, laterReposter),
@@ -242,6 +246,8 @@ function noLaterRepost(db: RankStore, args: RankSource, isLater: SQL, until?: Da
 /**
  * The original behind one `post_repost` row, when it may be listed and no later
  * repost replaces that row: a viral post gives one event, never its whole log.
+ * An author's repost of their own post is no event here: it would make an old
+ * post fresh again.
  *
  * Joined laterally. `limit 1` keeps Postgres from merging it into the outer
  * query, where it expects far too few rows, so it reads every post and repost and
@@ -263,6 +269,7 @@ function rankOriginal(db: RankStore, args: RankSource, eligible: SQL | undefined
     .where(
       and(
         eq(post.id, postRepost.postId),
+        ne(postRepost.userId, post.authorId),
         eligible,
         noLaterRepost(
           db,
@@ -309,9 +316,9 @@ async function fetchAuthoredCandidates(
         content: post.content,
         createdAt: post.createdAt,
         followed: viewerIsFollowing(args.viewerId, post.authorId),
-        likeCount: likeCountOf(post.id),
-        repostCount: repostCountOf(post.id),
-        replyCount: replyCountOf(post.id),
+        likeCount: likeCountOf(post.id, post.authorId),
+        repostCount: repostCountOf(post.id, post.authorId),
+        replyCount: replyCountOf(post.id, post.authorId),
       })
       .from(post)
       .innerJoin(user, eq(user.id, post.authorId))
@@ -349,9 +356,9 @@ async function fetchRepostCandidates(
           reposterId: postRepost.userId,
           eventAt: postRepost.createdAt,
           followed: viewerIsFollowing(args.viewerId, original.authorId),
-          likeCount: likeCountOf(original.postId),
-          repostCount: repostCountOf(original.postId),
-          replyCount: replyCountOf(original.postId),
+          likeCount: likeCountOf(original.postId, original.authorId),
+          repostCount: repostCountOf(original.postId, original.authorId),
+          replyCount: replyCountOf(original.postId, original.authorId),
         })
         .from(postRepost)
         .innerJoin(rankReposter, eq(rankReposter.id, postRepost.userId))
@@ -520,9 +527,9 @@ interface ViewerHistory {
 }
 
 /**
- * The viewer's bounded history. The thread walk is one recursive query
- * (bounded to `FEED_RANK_THREAD_WALK_MAX_DEPTH`) instead of one query per
- * level.
+ * The viewer's bounded history, without what they did on their own posts. The
+ * thread walk is one recursive query (bounded to
+ * `FEED_RANK_THREAD_WALK_MAX_DEPTH`) instead of one query per level.
  */
 async function fetchViewerHistory(
   db: RankStore,
@@ -592,8 +599,10 @@ async function fetchViewerHistory(
       ${scope === "following" ? followedIdsOf(viewerId, FEW_FOLLOWED_RANKED) : sql`null`} as "followedIds"`);
 
   const row = history.rows[0];
-  const likes = row?.likes ?? [];
-  const reposts = row?.reposts ?? [];
+  // Filtered here, not in the query, which would read past every own post to fill its limit.
+  const byOthers = (entry: { authorId: string }) => entry.authorId !== viewerId;
+  const likes = (row?.likes ?? []).filter(byOthers);
+  const reposts = (row?.reposts ?? []).filter(byOthers);
   const favorites = row?.favorites ?? [];
   const replies = row?.replies ?? [];
 
@@ -606,18 +615,8 @@ async function fetchViewerHistory(
     authorRepostCounts.set(entry.authorId, (authorRepostCounts.get(entry.authorId) ?? 0) + 1);
   }
   const favoriteGameKeys = new Set(favorites);
-  const likedTopicKeys = new Set(
-    extractRankHashtagKeys(
-      likes.map((entry) => entry.content),
-      FEED_RANK_HISTORY_LIMIT * 2,
-    ),
-  );
-  const repostedTopicKeys = new Set(
-    extractRankHashtagKeys(
-      reposts.map((entry) => entry.content),
-      FEED_RANK_HISTORY_LIMIT * 2,
-    ),
-  );
+  const likedTopicKeys = scoredTags(likes.map((entry) => entry.content));
+  const repostedTopicKeys = scoredTags(reposts.map((entry) => entry.content));
 
   let replyTopicKeys = new Set<string>();
   const parents = [...new Set(replies.map((reply) => reply.parentId).filter((id) => id !== null))];
@@ -634,7 +633,7 @@ async function fetchViewerHistory(
       with recursive ancestors(start_id, id, parent_id, depth) as (
         select post.id, post.id, post.parent_id, 0
         from post
-        where post.id = any(${sql.param(parents)})
+        where post.id = any(${sql.param(parents)}) and post.author_id is distinct from ${viewerId}
         union all
         select ancestors.start_id, parent.id, parent.parent_id, ancestors.depth + 1
         from ancestors
@@ -687,7 +686,7 @@ async function fetchViewerHistory(
       const content = contentById.get(id);
       if (content !== undefined) contents.push(content);
     }
-    replyTopicKeys = new Set(extractRankHashtagKeys(contents, FEED_RANK_HISTORY_LIMIT * 2));
+    replyTopicKeys = scoredTags(contents);
   }
 
   return {
@@ -809,30 +808,7 @@ export async function buildRankSnapshot(
 
   const bucketedNow = rankBucketedNow(args.now);
   const scored = candidates.map((candidate) => {
-    const postKeys = extractRankHashtagKeys([candidate.content]);
-    let favoriteOverlap = 0;
-    let replyOverlap = 0;
-    let likedOverlap = 0;
-    let repostedOverlap = 0;
-    for (const key of postKeys) {
-      if (viewerHistory.favoriteGameKeys.has(key)) favoriteOverlap += 1;
-      if (viewerHistory.replyTopicKeys.has(key)) replyOverlap += 1;
-      if (viewerHistory.likedTopicKeys.has(key)) likedOverlap += 1;
-      if (viewerHistory.repostedTopicKeys.has(key)) repostedOverlap += 1;
-    }
-    const features: RankFeatures = {
-      favoriteGameOverlap: favoriteOverlap,
-      replyTopicOverlap: replyOverlap,
-      authorLikedPosts: viewerHistory.authorLikeCounts.get(candidate.authorId) ?? 0,
-      likedTopicOverlap: likedOverlap,
-      followsAuthor: candidate.authorId === args.viewerId || candidate.followed,
-      authorRepostedPosts: viewerHistory.authorRepostCounts.get(candidate.authorId) ?? 0,
-      repostedTopicOverlap: repostedOverlap,
-      likeCount: candidate.likeCount,
-      repostCount: candidate.repostCount,
-      replyCount: candidate.replyCount,
-      eventAgeHours: Math.max((bucketedNow.getTime() - candidate.eventAt.getTime()) / 3_600_000, 0),
-    };
+    const features = rankFeaturesOf(candidate, viewerHistory, args.viewerId, bucketedNow);
     return { candidate, features, score: scorePost(features) };
   });
 
@@ -1099,11 +1075,40 @@ export interface RankFeatures {
   authorRepostedPosts: number;
   /** Generic tag overlap with posts the viewer recently reposted. */
   repostedTopicOverlap: number;
+  /** Likes, reposts and replies by anyone but the author. */
   likeCount: number;
   repostCount: number;
   replyCount: number;
   /** Hours from the time-bucketed clock to the surfacing event. */
   eventAgeHours: number;
+}
+
+/** The tags scoring reads in these posts: the first few of each. */
+const scoredTags = (contents: readonly string[]) =>
+  new Set(contents.flatMap((text) => extractRankHashtagKeys([text], FEED_RANK_TAGS_PER_POST)));
+
+/** What one candidate is scored on, for one viewer at the bucketed clock. */
+export function rankFeaturesOf(
+  candidate: RankCandidate,
+  history: ViewerHistory,
+  viewerId: string,
+  now: Date,
+): RankFeatures {
+  const tags = [...scoredTags([candidate.content])];
+  const overlap = (keys: Set<string>) => tags.filter((tag) => keys.has(tag)).length;
+  return {
+    favoriteGameOverlap: overlap(history.favoriteGameKeys),
+    replyTopicOverlap: overlap(history.replyTopicKeys),
+    authorLikedPosts: history.authorLikeCounts.get(candidate.authorId) ?? 0,
+    likedTopicOverlap: overlap(history.likedTopicKeys),
+    followsAuthor: candidate.authorId === viewerId || candidate.followed,
+    authorRepostedPosts: history.authorRepostCounts.get(candidate.authorId) ?? 0,
+    repostedTopicOverlap: overlap(history.repostedTopicKeys),
+    likeCount: candidate.likeCount,
+    repostCount: candidate.repostCount,
+    replyCount: candidate.replyCount,
+    eventAgeHours: Math.max((now.getTime() - candidate.eventAt.getTime()) / 3_600_000, 0),
+  };
 }
 
 /**

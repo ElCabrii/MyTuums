@@ -312,7 +312,8 @@ and the reported one stay as long as the report does, and the group with them.
   `repost` / `unrepost`, idempotent, with the repost count derived on read. A
   repost is an event, not a post: it has no text or images of its own, and the
   home feeds render the original post attributed to the reposter at the
-  repost's timestamp. Reposting your own post is allowed; "reposting a repost"
+  repost's timestamp. Reposting your own post is allowed and shows on your
+  profile, but does not lift the post in the ranked home feeds; "reposting a repost"
   has no target — every repost action names an original post. A profile feed
   carries the author's own reposts interleaved with their posts at the
   repost's timestamp (the profile's All and Posts tabs; the Replies tab does
@@ -386,7 +387,11 @@ and the reported one stay as long as the report does, and the group with them.
   learning — a transparent weighted score over data the app already holds
   (favorites outrank likes, which outrank follows, which outrank reposts;
   replying anywhere in a thread counts as topic interest in that thread).
-  Bookmarks never feed the score. A repeated author is gently pushed down,
+  Bookmarks never feed the score. Nor does what people do on their own posts:
+  liking, reposting or answering your own post changes no score and never makes
+  an old post fresh again. Only a post's first five different hashtags count, so
+  adding more reaches nobody else; search and the game filter still read them
+  all. A repeated author is gently pushed down,
   never capped out. A viewer with no history gets a freshness/popularity
   ordering plus an optional nudge to favorite games for sharper suggestions.
   Removed or author-deleted posts never rank; if one disappears after the

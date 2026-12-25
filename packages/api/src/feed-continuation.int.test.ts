@@ -324,6 +324,7 @@ it("serves every event a plain in-memory reading of the rules serves, in order, 
       if (scope === "discover" && row.authorId === viewer) continue;
       const candidates = reposts
         .filter((repost) => repost.postId === row.id && visible(repost.userId))
+        .filter((repost) => repost.userId !== row.authorId)
         .filter((repost) => scope !== "following" || inFollowing(repost.userId))
         .map((repost) => ({ at: repost.createdAt, reposterId: repost.userId }));
       const own = { at: row.createdAt, reposterId: "" };
