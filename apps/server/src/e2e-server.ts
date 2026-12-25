@@ -118,6 +118,7 @@ try {
       worker: "e2e-jobs",
       exportName: "VideoWorkflow",
     },
+    GAMING_API: { type: "worker", worker: "e2e-stream", exportName: "GamingFixture" },
     ACCESS_TOKEN: { type: "json", value: token },
     ASSETS: { type: "assets" },
   };
