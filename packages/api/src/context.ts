@@ -13,7 +13,7 @@ import type { AppealTokenSigner } from "./appeal-token.js";
 
 type Session = Awaited<ReturnType<Auth["api"]["getSession"]>>;
 
-/** The session user shared by the procedure authorization middleware. */
+/** The session user the route gates check (`rest/middleware.ts`). */
 export type SessionUser = NonNullable<Session>["user"];
 
 export interface EmailSender {
@@ -28,7 +28,7 @@ export interface ApiServices {
   videoUploads: VideoUploads | null;
   /**
    * The video Workflow dispatcher, null where no VIDEO_WORKFLOW binding
-   * exists (tests without one). `message.send` needs it directly: a video
+   * exists (tests without one). Sending a message needs it directly: a video
    * message's job intent commits inside the send batch, so dispatch must be
    * reachable there — `videoUploads` owns its own submits' dispatches.
    */
@@ -44,16 +44,16 @@ export interface ApiServices {
   webOrigin: string;
   appealToken: AppealTokenSigner;
   /**
-   * Set while MAINTENANCE_MODE is `writes-blocked`. Read procedures that
-   * would otherwise refresh a cache or write on a miss check this and serve
-   * only what is stored, so the export and the copy see a still database.
+   * Set while MAINTENANCE_MODE is `writes-blocked`. Reads that would
+   * otherwise refresh a cache or write on a miss check this and serve only
+   * what is stored, so the export and the copy see a still database.
    */
   writesBlocked?: boolean;
 }
 
 export interface Context extends ApiServices {
   session: Session;
-  /** Set by procedure middleware after checking its authorization requirements. */
+  /** The signed-in caller, when there is one. */
   user?: SessionUser;
   requestId: string;
   /** The HTTP boundary must establish trusted client identity before passing these headers. */

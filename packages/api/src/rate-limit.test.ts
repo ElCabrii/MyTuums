@@ -305,7 +305,7 @@ describe("RATE_LIMITS", () => {
     // two tiers sharing one would silently share a budget.
     expect(new Set(policies.map((p) => p.name)).size).toBe(22);
     // And the moderation tiers exist at all — a tier dropped from RATE_LIMITS
-    // would unmask the procedure that names it in its `.use(rateLimit(...))`.
+    // would unmask the route that names it in its `rateLimit(...)` gate.
     expect(Object.keys(RATE_LIMITS)).toEqual(
       expect.arrayContaining(["report", "block", "moderate", "markRead"]),
     );

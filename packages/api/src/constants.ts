@@ -74,7 +74,7 @@ export const GAME_SLUG_MAX_LENGTH = 120;
  */
 export const GAME_FAVORITES_PAGE_SIZE = 12;
 
-/** Default and maximum page sizes for `notification.list`. */
+/** Default and maximum page sizes for `GET /api/v1/notifications`. */
 export const NOTIFICATION_PAGE_SIZE = 20;
 export const NOTIFICATION_PAGE_SIZE_MAX = 50;
 

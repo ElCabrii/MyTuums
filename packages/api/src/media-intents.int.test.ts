@@ -272,7 +272,7 @@ it("the daily inventory keeps every committed media object and deletes only orph
     height: 2,
   });
 
-  // 3. A message image and a voice note, through the real procedure.
+  // 3. A message image and a voice note, through the real send.
   const recipient = await createTestUser();
   await followUser(recipient.context.db, recipient.id, owner.id);
   await api.message.send(contextFor(owner), {

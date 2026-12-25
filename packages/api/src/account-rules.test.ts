@@ -296,10 +296,9 @@ describe("stored preferences", () => {
  * assertions are what turn that into a failing test instead.
  */
 /**
- * Moved here from `procedures.int.test.ts`, where the two pure-condition cases
- * were being proved through Postgres fixtures for a predicate with no database
- * in it. The consent gate's *wiring* (that `protectedProcedure` actually calls
- * this) stays over there.
+ * The predicate alone, which needs no database. The consent gate's *wiring*
+ * (that the signed-in routes actually call this) is pinned in
+ * `rest/rest-gates.int.test.ts`.
  */
 describe("legal consent predicate", () => {
   it("accepts a current acceptance", () => {

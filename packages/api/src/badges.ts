@@ -53,7 +53,7 @@ export interface BadgeTier {
 /**
  * Follower tiers, ascending. "More than X people follow you" is read
  * literally — a tier is earned strictly above its threshold, and stamped by
- * the `user.follow` whose insert first put the count there; whichever follow
+ * the follow whose insert first put the count there; whichever follow
  * later puts the count past the next threshold raises the badge to that
  * tier. `unfollow` never unstamps: the tier was genuinely reached, and
  * whether the count still stands is not part of what the badge claims.

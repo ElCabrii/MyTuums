@@ -11,7 +11,7 @@ import { closeDb, db } from "./testing/runtime.js";
  * the refusal, not a mock of it. The behavioural pins (fetch once per window,
  * the stored lead image, negative caching) use a fake transport for the same
  * reason the post-attachment suite uses a fake bucket: the boundary under test
- * is the procedure and the row, not somebody else's web server.
+ * is the card service and the row, not somebody else's web server.
  */
 import { createServer, type Server } from "node:http";
 import { eq } from "drizzle-orm";
@@ -607,7 +607,7 @@ describe("post.linkCard", () => {
     expect(firstKey && testStorageObjects.has(firstKey)).toBe(false);
   });
 
-  it("the linkCard tier gates the procedure — a 301st unfurl in a minute trips TOO_MANY_REQUESTS", async () => {
+  it("the linkCard tier gates the route — a 301st unfurl in a minute trips TOO_MANY_REQUESTS", async () => {
     const user = await createTestUser();
     const transport = scriptedTransport({ html: () => OG_PAGE, image: () => PNG_BYTES });
     const isolated = createRateLimiter();

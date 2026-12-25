@@ -229,14 +229,14 @@ describe("REST equals the service functions", () => {
     await seedNotifications(first, 1);
     await seedNotifications(second, 1);
 
-    const orpc = await markNotificationsRead(db, first.id);
+    const service = await markNotificationsRead(db, first.id);
     const { response, body } = await sendJson(
       "/api/v1/notifications/read",
       { method: "PUT" },
       second,
     );
     expect(response.status).toBe(200);
-    expect(notificationMarkReadResultSchema.parse(body)).toEqual(wire(orpc));
+    expect(notificationMarkReadResultSchema.parse(body)).toEqual(wire(service));
     expect(
       notificationUnreadCountSchema.parse(
         (await sendJson("/api/v1/notifications/unread-count", {}, second)).body,
@@ -252,7 +252,7 @@ describe("REST equals the service functions", () => {
 
     const firstItem = (await listNotifications(db, { viewerId: first.id, limit: 20 })).items[0];
     const secondItem = (await listNotifications(db, { viewerId: second.id, limit: 20 })).items[0];
-    const orpc = await deleteNotification(db, first.id, firstItem.id);
+    const service = await deleteNotification(db, first.id, firstItem.id);
     const { response, body } = await sendJson(
       `/api/v1/notifications/${secondItem.id}`,
       { method: "DELETE" },
@@ -260,7 +260,7 @@ describe("REST equals the service functions", () => {
     );
     expect(response.status).toBe(200);
     expect(notificationDeleteResultSchema.parse(body)).toEqual({
-      success: orpc.success,
+      success: service.success,
       id: secondItem.id,
     });
   });
@@ -271,30 +271,30 @@ describe("REST equals the service functions", () => {
     await seedNotifications(first, 1);
     await seedNotifications(second, 1);
 
-    const orpc = await clearNotifications(db, first.id);
+    const service = await clearNotifications(db, first.id);
     const { response, body } = await sendJson(
       "/api/v1/notifications",
       { method: "DELETE" },
       second,
     );
     expect(response.status).toBe(200);
-    expect(notificationClearResultSchema.parse(body)).toEqual(wire(orpc));
+    expect(notificationClearResultSchema.parse(body)).toEqual(wire(service));
   });
 
   it("push status/subscribe/unsubscribe: same bodies as the service", async () => {
     const first = await createTestUser();
     const second = await createTestUser();
 
-    const orpcStatus = await pushStatus(db, {
+    const serviceStatus = await pushStatus(db, {
       viewerId: first.id,
       sessionId: first.session.session.id,
       publicKey: PUBLIC_KEY,
     });
     const status = await sendJson("/api/v1/push/subscription", {}, first);
     expect(status.response.status).toBe(200);
-    expect(pushStatusSchema.parse(status.body)).toEqual(wire(orpcStatus));
+    expect(pushStatusSchema.parse(status.body)).toEqual(wire(serviceStatus));
 
-    const orpcSubscribe = await subscribePush(db, {
+    const serviceSubscribe = await subscribePush(db, {
       userId: first.id,
       sessionId: first.session.session.id,
       publicKey: PUBLIC_KEY,
@@ -310,20 +310,20 @@ describe("REST equals the service functions", () => {
       second,
     );
     expect(subscribe.response.status).toBe(200);
-    expect(pushSubscribeResultSchema.parse(subscribe.body)).toEqual(wire(orpcSubscribe));
+    expect(pushSubscribeResultSchema.parse(subscribe.body)).toEqual(wire(serviceSubscribe));
 
-    const orpcSecondStatus = await pushStatus(db, {
+    const serviceSecondStatus = await pushStatus(db, {
       viewerId: second.id,
       sessionId: second.session.session.id,
       publicKey: PUBLIC_KEY,
     });
     const secondStatus = await sendJson("/api/v1/push/subscription", {}, second);
-    expect(pushStatusSchema.parse(secondStatus.body)).toEqual(wire(orpcSecondStatus));
+    expect(pushStatusSchema.parse(secondStatus.body)).toEqual(wire(serviceSecondStatus));
 
-    const orpcUnsubscribe = await unsubscribePush(db, first.session.session.id);
+    const serviceUnsubscribe = await unsubscribePush(db, first.session.session.id);
     const unsubscribe = await sendJson("/api/v1/push/subscription", { method: "DELETE" }, second);
     expect(unsubscribe.response.status).toBe(200);
-    expect(pushUnsubscribeResultSchema.parse(unsubscribe.body)).toEqual(wire(orpcUnsubscribe));
+    expect(pushUnsubscribeResultSchema.parse(unsubscribe.body)).toEqual(wire(serviceUnsubscribe));
   });
 });
 

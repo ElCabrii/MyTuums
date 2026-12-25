@@ -1,9 +1,8 @@
 /**
  * The service calls behind every API operation, for suites that assert data
- * and effects and not HTTP behaviour (plan 005). Each function is the body of
- * the router handler it replaced: the same service call with the same
- * arguments, minus the middleware (session, consent, onboarding, role, rate
- * limit, NUL guard, zod parsing).
+ * and effects and not HTTP behaviour (plan 005). Each function makes the
+ * service call its REST route makes, minus the middleware (session, consent,
+ * onboarding, role, rate limit, NUL guard, zod parsing).
  *
  * A test whose assertion IS one of those gates, a status, an error envelope or
  * an input refusal, goes through `restRequest` (`./rest.ts`), where the
@@ -95,13 +94,13 @@ type ResolveInput = z.input<typeof caseTargetInput> & {
   note?: z.input<typeof noteInput>;
 };
 
-/** The signed-in caller, as `protectedProcedure` handed it to a handler. */
+/** The signed-in caller, as the signed-in gate hands it to a route. */
 function caller(context: Context): SessionUser {
   if (!context.session?.user) throw new AppError("UNAUTHORIZED");
   return context.session.user;
 }
 
-/** The context a handler received: the caller's session user rides on it. */
+/** The context a service receives: the caller's session user rides on it. */
 function member(context: Context) {
   return { ...context, user: caller(context) };
 }
@@ -121,7 +120,7 @@ export const api = {
     delete: (context: Context, input: { postId: string }) =>
       deletePostAndCleanUp(context, caller(context).id, input.postId),
     list: (context: Context, input: Omit<PostListInput, "viewerId" | "now"> = {}) =>
-      // The router's zod default: a ranked snapshot is bound to its scope, so `feed` must be set.
+      // A ranked snapshot is bound to its scope, so `feed` must be set.
       listPosts(context.db, {
         feed: "global",
         ...input,

@@ -38,8 +38,8 @@ async function createModerator(): Promise<TestUser> {
 /**
  * A repost at a chosen instant — the same timestamp control `seedPosts` gives
  * posts, because the feed assertions need a repost's event to sit at a known
- * position relative to authored posts. Procedure-level behaviour (idempotency,
- * counts) always goes through `post.repost`/`post.unrepost` like production.
+ * position relative to authored posts. The behaviour of a repost (idempotency,
+ * counts) always goes through `api.post.repost`/`unrepost`, like production.
  */
 async function seedRepost(postId: string, userId: string, createdAt: Date): Promise<void> {
   await db.insert(postRepost).values({ postId, userId, createdAt });

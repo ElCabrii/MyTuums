@@ -103,7 +103,7 @@ describe("post.like / post.unlike", () => {
     expect(before.post.likeCount).toBe(1);
 
     // post_like.user_id references user.id with onDelete: "cascade". Deleting
-    // the liker directly (there's no delete-user procedure) is what actually
+    // the liker directly (the API only schedules a deletion) is what actually
     // exercises the FK's cascade, rather than an application-level
     // decrement that could paper over a missing cascade in the schema.
     await author.context.db.delete(user).where(eq(user.id, liker.id));

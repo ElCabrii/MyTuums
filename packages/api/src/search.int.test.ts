@@ -55,8 +55,8 @@ function uniqueTag(): string {
  * `undefined`) when not given, so the column's own defaults apply.
  *
  * Goes through `anonContext.db` — a raw drizzle handle, not a rate-limited
- * procedure call — so this stays unaffected by search now requiring a
- * session (issue #36).
+ * API call — so this stays unaffected by search now requiring a session
+ * (issue #36).
  */
 async function seedPostContent(
   authorId: string,

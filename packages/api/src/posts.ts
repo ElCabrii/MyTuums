@@ -813,9 +813,8 @@ export async function listPosts(
 
   if (input.ranked) {
     if (!viewerId) throw new AppError("UNAUTHORIZED");
-    // SAFETY: the procedure's input refinement refuses ranked bookmarks and
-    // every scoping filter, and non-ranked discover; only the three ranked
-    // scopes reach the snapshot calls.
+    // SAFETY: only the two snapshot routes set `ranked`, and their contract
+    // accepts the three ranked scopes alone.
     const scope = input.feed as RankScope;
     const q = input.q;
     const gameSlug = input.gameSlug;
@@ -1005,8 +1004,8 @@ export async function listPosts(
       limit,
       authorId: input.authorId,
       // SAFETY: ranked returned above, `bookmarks` returned above, and the
-      // input refinement refuses non-ranked `discover`; only the two home
-      // feeds reach this call.
+      // chronological feed route does not accept `discover`; only the two
+      // home feeds reach this call.
       feed: input.feed as "global" | "following",
       kind,
       includeReposts: input.includeReposts ?? false,

@@ -1,4 +1,4 @@
-/** Native object operations available to application procedures. Delivery is separate. */
+/** Native object operations available to the API. Delivery is separate. */
 export interface ObjectStorage {
   put(key: string, body: Uint8Array, contentType: string): Promise<void>;
   remove(key: string): Promise<void>;

@@ -3,10 +3,9 @@ import { closeDb } from "./testing/runtime.js";
 /**
  * Focused tests for the appeal-intake module.
  *
- * The end-to-end behaviour of `moderation.appealOpen` — every refusal message,
- * both rate budgets, the token checks, the appealability gates — is pinned
- * through the procedure in `moderation.int.test.ts` and stays there: the
- * procedure is the interface its callers use. What lives here is what a single
+ * The end-to-end behaviour of opening an appeal — every refusal message, both
+ * rate budgets, the token checks, the appealability gates — is pinned in
+ * `moderation.int.test.ts` and stays there. What lives here is what a single
  * call cannot show:
  *
  * - the two sources normalising to the SAME appeal target, so an action

@@ -1,11 +1,11 @@
 import { api } from "./testing/api.js";
 import { closeDb } from "./testing/runtime.js";
 /**
- * `moderation.appealPreview` — the author-gated look at the post an appeal is
- * about.
+ * `GET /api/v1/appeals/previews` — the author-gated look at the post an appeal
+ * is about.
  *
  * What this pins is the authorization boundary, because that is the whole
- * reason the procedure exists in the shape it does: it is session-gated (a
+ * reason the preview exists in the shape it does: it is session-gated (a
  * post removal suspends nobody, so its author can always sign in), it answers
  * only to the appellant whatever identifier was presented, and it returns the
  * raw content and the tombstoned attachments that every other read surface
@@ -114,7 +114,7 @@ describe("moderation.appealPreview", () => {
       expect(result.post?.attachments[0].url).toContain(`/media/posts/${author.id}/${postId}/`);
     }
 
-    // The contrast that makes the procedure necessary: the ordinary read
+    // The contrast that makes the preview necessary: the ordinary read
     // surface nulls the content and drops the attachments, for the author too.
     const feed = await api.post.thread(contextFor(author), { postId });
     expect(feed.post.content).toBeNull();
@@ -181,7 +181,7 @@ describe("moderation.appealPreview", () => {
       .limit(1);
 
     // Not a refusal: the appeal form renders alone, exactly as it did before
-    // this procedure existed.
+    // previews existed.
     const result = await preview(suspended, { token: await link(action.id, suspended.id) });
     expect(result.post).toBeNull();
   });

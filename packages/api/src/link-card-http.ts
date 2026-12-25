@@ -6,7 +6,7 @@
  * Pure with respect to this package's database and bucket: the only I/O is
  * the injected `LinkFetchTransport`, so every rule here is unit-testable with
  * a fake transport while production runs the real DNS resolver and `fetch`.
- * The database cache lives beside the procedure in `./link-card.ts`.
+ * The database cache lives in `./link-card.ts`.
  *
  * Every refusal here is a *degrade to the plain link*, never an error the
  * post inherits: a dead URL, a timeout, an oversized or non-HTML target, or a
@@ -317,7 +317,7 @@ export async function guardedLinkFetch(
     } catch (error) {
       // Our own service failing is retried soon; any other refused/dropped/reset
       // connection is an ordinary dead target. The guard degrades to "no card";
-      // a transport error must never surface as a procedure failure the post inherits.
+      // a transport error must never surface as a request failure the post inherits.
       return {
         ok: false,
         reason: error instanceof LinkServiceUnavailableError ? "unavailable" : "network",

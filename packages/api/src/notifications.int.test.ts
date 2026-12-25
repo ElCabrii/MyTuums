@@ -40,7 +40,7 @@ async function moderatorUser(): Promise<TestUser> {
 }
 
 /**
- * Same idea at the staff rank: `banUser`/`unbanUser` are staff+ procedures,
+ * Same idea at the staff rank: `banUser`/`unbanUser` are staff+ actions,
  * and this test is the notification surface under them, not the ban gate.
  */
 async function staffUser(): Promise<TestUser> {
@@ -49,7 +49,7 @@ async function staffUser(): Promise<TestUser> {
   return freshSessionFor(staff);
 }
 
-/** The caller's notifications through the list procedure — the surface under test. */
+/** The caller's notifications through `listNotifications` — the surface under test. */
 function listFor(viewer: TestUser, cursor?: string, limit = 20) {
   return listNotifications(db, { viewerId: viewer.id, cursor, limit });
 }

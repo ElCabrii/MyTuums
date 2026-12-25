@@ -9,7 +9,7 @@
  * in apps/server; tests inject a recorder or nothing at all.
  *
  * Events carry ids only, never message text or another user's private state:
- * the payload behind an event always comes back from a Postgres-backed procedure.
+ * the payload behind an event always comes back from an API read of Postgres.
  * A missed or failed push loses nothing — Postgres is the single source of truth,
  * and clients refetch on reconnect and focus.
  */
@@ -51,7 +51,7 @@ export function createMessageNotifier(hubs: {
 }
 
 /**
- * The post-commit half every mutating message procedure ends with. A refused
+ * The post-commit half every message write ends with. A refused
  * or absent notifier must never fail (or roll back) a committed mutation,
  * and never turn a successful send into an error response.
  */

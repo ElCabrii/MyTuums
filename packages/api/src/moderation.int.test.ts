@@ -88,7 +88,7 @@ async function adminUser(): Promise<TestUser> {
  * Direct inserts for content-controlled post fixtures — the same idea as
  * `seedPosts` in testing/harness.ts, but with caller-chosen content, which
  * the case view and the removal emails quote. Goes through `anonContext.db`
- * (a raw drizzle handle, not a rate-limited procedure call).
+ * (a raw drizzle handle, not a rate-limited API call).
  */
 async function seedPostContent(
   authorId: string,
@@ -106,10 +106,10 @@ async function seedPostContent(
 }
 
 /**
- * Direct report inserts for fixtures where the procedure gets in the way —
+ * Direct report inserts for fixtures where `reportContent` gets in the way —
  * mostly so `createdAt` can be controlled precisely, which the queue's
- * grouping and tie-breaking tests need. Skips the procedure's self-report and
- * block checks deliberately: these are fixtures, not contract assertions.
+ * grouping and tie-breaking tests need. Skips its self-report and block
+ * checks deliberately: these are fixtures, not contract assertions.
  */
 async function seedReport(
   reporterId: string,
@@ -329,7 +329,7 @@ describe("report", () => {
     // timestamp without creating a new one") instead of doing nothing, and
     // the FIRST reason is the one moderators keep seeing. Before the
     // transactional fix, the `where resolvedAt is not null` guard made this
-    // a silent no-op while the procedure reported success.
+    // a silent no-op while the call reported success.
     const second = await api.moderation.report(contextFor(reporter), {
       targetType: "post",
       targetId: postRow.id,
@@ -2117,7 +2117,7 @@ describe("setRole, team, auditLog", () => {
     await setUserRole(mod.id, "moderator");
 
     // A plain `user` is invisible to `team` and reachable here — the whole
-    // point of the procedure (issue #145).
+    // point of the search (issue #145).
     const roster = await api.moderation.team(contextFor(admin));
     expect(roster.items.map((member) => member.id)).not.toContain(plain.id);
 
@@ -2201,11 +2201,9 @@ describe("setRole, team, auditLog", () => {
   });
 
   it("auditLog keyset walk returns every action exactly once, newest first — the boundary row is never dropped", async () => {
-    // The walk asserts against the WHOLE table, and each page is a procedure
-    // call against the `moderate` rate tier (60/min per user). The suite
-    // accumulates audit rows on purpose (evidence is append-only), so the
-    // table only grows — truncating here keeps the walk bounded and
-    // deterministic instead of one PR away from a rate-limit failure. The
+    // The walk asserts against the WHOLE table, and the suite accumulates
+    // audit rows on purpose (evidence is append-only), so the table only
+    // grows — truncating here keeps the walk bounded and deterministic. The
     // append-only re-walk below still proves the head-of-queue behavior.
     await anonContext.db.delete(moderationAction);
 

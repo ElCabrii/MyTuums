@@ -7,7 +7,7 @@ export const pushStatusSchema = z.object({
   endpoint: z.string().nullable(),
 });
 
-/** The browser's subscription input, the same two fields `push.subscribe` took. */
+/** The browser's subscription input. */
 export const pushSubscriptionBodySchema = z.object({
   endpoint: pushEndpoint,
   applicationServerKey: webPushPublicKey,

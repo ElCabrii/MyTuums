@@ -91,7 +91,7 @@ const followCursor = createCursorCodec(z.string().min(1));
 /** The handle bounds, from the account rules. */
 const usernameInput = z.string().trim().min(USERNAME_MIN_LENGTH).max(USERNAME_MAX_LENGTH);
 
-/** The procedure boundary's refusal, so a bad handle never reaches SQL. */
+/** Refuses a bad handle before it reaches SQL. */
 function parseUsername(raw: string): string {
   const result = usernameInput.safeParse(raw);
   if (!result.success) {
@@ -273,7 +273,7 @@ export async function listFollowRequests(
 }
 
 /**
- * `followRequest.accept`'s procedure tail: the count, plus whether the
+ * What accepting a follow request answers: the count, plus whether the
  * acceptor follows the requester back.
  */
 export async function acceptRequestAndReport(

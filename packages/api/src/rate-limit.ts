@@ -26,7 +26,7 @@ export interface RateLimitResult {
   retryAfterSeconds: number;
 }
 
-/** The counter procedures consume budget from and tests substitute. */
+/** The counter routes consume budget from and tests substitute. */
 export interface RateLimiter {
   consume(key: string, policy: RateLimitPolicy): Promise<RateLimitResult>;
 }
