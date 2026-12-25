@@ -703,7 +703,9 @@ dialog, or as a toast when the dialog was closed while the request waited offlin
 `src/components/message-thread.tsx` owns the recipient-scoped composer: up to
 four images, one voice message, or one video, optionally with text. Image
 acceptance/re-encoding, the media picker and Stream upload atoms are shared
-with posts. A selected video blocks sending until upload completes.
+with posts. A selected video blocks sending until upload completes. Leaving a
+conversation aborts the images still being prepared; the post composers abort them
+only once their draft is discarded, because navigation keeps it.
 `src/lib/voice-recorder.ts` owns microphone capture, cancellation (including a
 late permission grant), the five-minute limit and track release. Stop during
 pending microphone permission cancels capture and releases any late grant. Preview

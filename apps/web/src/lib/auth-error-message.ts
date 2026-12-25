@@ -24,6 +24,8 @@ const validationMessages = {
   "Username is already taken. Please try another.": () => m.validation_username_taken(),
   "Display Name is required.": () => m.validation_display_name_required(),
   "Your display name must be 50 characters or fewer.": () => m.validation_display_name_length(),
+  "Your display name contains hidden characters. Please type it instead of pasting it.": () =>
+    m.validation_display_name_characters(),
   "Please enter a valid email address.": () => m.validation_email_invalid(),
   "Password must be at least 8 characters long.": () => m.validation_password_length(),
   "Passwords do not match.": () => m.validation_password_mismatch(),

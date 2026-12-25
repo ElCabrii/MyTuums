@@ -176,8 +176,10 @@ Each of these is a deliberate, non-default setting. The inline comment in
   bypassing hooks.
 - **The display name is bounded by `NAME_MAX_LENGTH` in `src/rules.ts`.** The
   name is repeated on every row that joins its owner, like the images below.
-  Update-user refuses a longer name; the create path shortens it with
-  `truncateName`, so OAuth sign-ups never fail on a long provider name.
+  Update-user refuses a longer name, and one with control or bidi characters or
+  with nothing to see (`isReadableName`, which group names follow too); the create
+  path cleans and shortens it with `truncateName`, so OAuth sign-ups never fail on
+  a provider's name.
 - **Client writes of `image`/`bannerImage` are refused.** The web app only
   sets them through the upload procedure (Drizzle, bypassing hooks), and a
   client-chosen URL would make every browser that renders the account contact

@@ -283,6 +283,14 @@ it("refuses media past its limits with a 400 and stores nothing", async () => {
   expect(await db.select().from(messageAttachment)).toEqual([]);
 });
 
+it("refuses a group name with hidden characters", async () => {
+  const { sender, recipient } = await followedPair();
+  for (const name of ["\u202EpuorG", "\u3164"]) {
+    const body = { name, recipientIds: [recipient.id] };
+    await failure(restRequest(`${root}/groups`, json("POST", body), sender), 400, "BAD_REQUEST");
+  }
+});
+
 it("counts text length in UTF-16 units", async () => {
   const { sender, recipient } = await followedPair();
   const to = { recipientId: recipient.id };

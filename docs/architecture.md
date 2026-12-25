@@ -366,18 +366,24 @@ refuses to start without all three credential pairs. See [operations.md](operati
   load-bearing one: a ~200 KB PNG declaring 400 MP allocates about a gigabyte
   on decode, so an editor that measured the source first would freeze the tab
   merely on selection.
-- **Post image attachments are re-encoded in the browser and keep no original**
+- **Post image attachments are prepared in the browser and keep no original**
   (issue #207). The composer runs every picked file through
   `createPostAttachment` (`apps/web/src/lib/media.ts`) before it joins a
-  draft: decode → canvas re-encode to WebP (PNG where a browser lacks that
-  encoder) bounded by the server's own attachment caps — never upscaled, at
-  most 4096 px per side, shrunk until within `POST_ATTACHMENT_MAX_BYTES`.
-  Animated GIFs are the exception: a canvas would flatten them to one frame, so a
-  frame-aware codec pipeline (issue #201) re-encodes them and the server walks
-  the GIF's frames to enforce its own bounds.
+  draft: decode → canvas re-encode to WebP (where a browser lacks that encoder,
+  JPEG from a JPEG and PNG from anything else) bounded by the server's own
+  attachment caps — never upscaled, at most 4096 px per side, halved until
+  within `POST_ATTACHMENT_MAX_BYTES`. A picked still may weigh up to 25 MiB
+  (`pickedImageMaxBytes`), and a picked JPEG may have a second picture after its
+  end, as iPhones save HDR photos (`acceptPostImage`'s `picked`); stored bytes may
+  not.
+  GIFs are the exception: a canvas would flatten them to one frame, so
+  `gif-metadata.ts` copies them without their metadata blocks. Only profile GIFs
+  and those with a side over 4096 px go through the codec worker (issue #201):
+  one frame at a time, so a long GIF is never all in memory, and halved until it
+  fits. The server walks the GIF's frames to enforce its own bounds.
   Unlike profile media there is deliberately no `.orig` twin: posts are
   feed-wide content any signed-in viewer can fetch, so the only stored object
-  is the re-encoded one — and a canvas encode emits pixels only, which is
+  is the prepared one — and a canvas encode emits pixels only, which is
   what strips EXIF/GPS metadata by construction. Profile originals keep their
   metadata on purpose; post attachments cannot have any. The server still
   validates whatever arrives (`packages/api/src/post-image.ts`); the client

@@ -23,10 +23,10 @@ import {
   containsNullCharacter,
   isBioWithinLimit,
   isLocalePreference,
-  isNameWithinLimit,
   isThemePreference,
   LOCALE_PREFERENCE_INVALID_MESSAGE,
   NAME_TOO_LONG_MESSAGE,
+  nameRuleViolation,
   NULL_CHARACTER_MESSAGE,
   THEME_PREFERENCE_INVALID_MESSAGE,
   truncateName,
@@ -159,9 +159,8 @@ export function validateProfileFieldsHook(user: ProfileFieldWrite): Promise<void
 
   if (!isBlank(user.name)) {
     const name = stringFieldValue(user.name);
-    if (name === null || !isNameWithinLimit(name)) {
-      throw new APIError("BAD_REQUEST", { message: NAME_TOO_LONG_MESSAGE });
-    }
+    const violation = name === null ? NAME_TOO_LONG_MESSAGE : nameRuleViolation(name);
+    if (violation !== null) throw new APIError("BAD_REQUEST", { message: violation });
   }
 
   assertNoClientImageWrite(user.image);

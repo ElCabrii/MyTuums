@@ -70,6 +70,10 @@ test("leaving a group returns to the inbox instead of a thread load error", asyn
 
   await page.getByRole("button", { name: "Members (2)" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Leave group" }).click();
+  await page
+    .getByRole("group", { name: /^Leave this group\?/ })
+    .getByRole("button", { name: "Leave group" })
+    .click();
   await expect(page).toHaveURL(/\/messages$/);
   await expect(page.getByText("Couldn't load your messages")).toHaveCount(0);
 

@@ -540,7 +540,9 @@ const MessageRow = memo(function MessageRow({
           }`}
         >
           {showSenders && !mine && (
-            <p className="mb-1 text-xs font-semibold">{senderNameOf(item)}</p>
+            <p dir="auto" className="mb-1 text-xs font-semibold">
+              {senderNameOf(item)}
+            </p>
           )}
           {item.pending && item.pendingMedia ? (
             <PendingMediaChip pendingMedia={item.pendingMedia} />
@@ -552,7 +554,10 @@ const MessageRow = memo(function MessageRow({
               {item.attachments && item.attachments.length > 0 && !item.pending && (
                 <div className="pt-1" />
               )}
-              <LinkedText text={item.body ?? ""} />
+              {/* On the text alone: on the bubble, `dir` would move the time as well. */}
+              <div dir="auto">
+                <LinkedText text={item.body ?? ""} />
+              </div>
             </>
           )}
           <span

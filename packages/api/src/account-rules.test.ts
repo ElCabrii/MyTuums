@@ -17,7 +17,6 @@ import {
   NAME_CHARACTERS_MESSAGE,
   NAME_MAX_LENGTH,
   NAME_TOO_LONG_MESSAGE,
-  isNameWithinLimit,
   nameRuleViolation,
   normalizeUsername,
   truncateName,
@@ -256,9 +255,8 @@ describe("bio limit", () => {
 
 describe("display name limit", () => {
   it("is inclusive at the bound", () => {
-    expect(isNameWithinLimit("")).toBe(true);
-    expect(isNameWithinLimit("x".repeat(NAME_MAX_LENGTH))).toBe(true);
-    expect(isNameWithinLimit("x".repeat(NAME_MAX_LENGTH + 1))).toBe(false);
+    expect(nameRuleViolation("")).toBeNull();
+    expect(nameRuleViolation("x".repeat(NAME_MAX_LENGTH))).toBeNull();
     expect(nameRuleViolation("x".repeat(NAME_MAX_LENGTH + 1))).toBe(NAME_TOO_LONG_MESSAGE);
   });
 
@@ -333,11 +331,6 @@ describe("display name characters", () => {
       }
     },
   );
-
-  it("holds for the check both sides run before they store a name", () => {
-    expect(isNameWithinLimit("\u202EecilA")).toBe(false);
-    expect(isNameWithinLimit("\u3164")).toBe(false);
-  });
 
   it("never shortens a name to one it would refuse", () => {
     expect(truncateName(`${"\u200B".repeat(NAME_MAX_LENGTH)}Alice`)).toBe("");

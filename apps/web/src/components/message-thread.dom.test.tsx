@@ -243,6 +243,30 @@ it("names a deactivated group sender 'Deleted account', never by name", async ()
   expect(screen.queryByText(m.user_unknown())).not.toBeInTheDocument();
 });
 
+it("lets a sender's name and their message choose their own direction, but not the time", async () => {
+  const { queryClient, render } = makePane(<MessageThreadPane conversationId="g-1" />);
+  const response = {
+    conversationId: "g-1",
+    lastReadAt: null,
+    hidden: false,
+    user: null,
+    group: { name: "Friends", members: [] },
+    items: [pageMessage({ senderName: "ليلى الفارسي", body: "مرحبا @alice" })],
+    nextCursor: null,
+  };
+  queryClient.setQueryData(messageThreadQueryOptions("g-1").queryKey, {
+    pages: [response],
+    pageParams: [undefined],
+  });
+  api.thread.mockResolvedValue(response);
+
+  const screen = await render();
+
+  expect(await screen.findByText("ليلى الفارسي")).toHaveAttribute("dir", "auto");
+  expect(screen.getByText(/^مرحبا/)).toHaveAttribute("dir", "auto");
+  expect(screen.getByText(m.post_just_now()).closest('[dir="auto"]')).toBeNull();
+});
+
 it("the thread header menu offers hide and reports the other user", async () => {
   const user = userEvent.setup();
   const { queryClient, render } = makePane(<MessageThreadPane conversationId="c-1" />);

@@ -1,4 +1,5 @@
 import { createRoute, z } from "@hono/zod-openapi";
+import { isReadableName } from "@my-tuums/auth/rules";
 import {
   CURSOR_ID_MAX_LENGTH,
   CURSOR_MAX_ENCODED_LENGTH,
@@ -146,7 +147,8 @@ const groupName = z
   .trim()
   .min(1)
   .max(GROUP_NAME_MAX_LENGTH)
-  .refine((value) => value.length <= GROUP_NAME_MAX_LENGTH); // UTF-16 units, as the composer counts
+  .refine((value) => value.length <= GROUP_NAME_MAX_LENGTH) // UTF-16 units, as the composer counts
+  .refine(isReadableName);
 
 /** One send: text, up to four images, a voice note or a video id; never two kinds. */
 const sendForm = z.preprocess(

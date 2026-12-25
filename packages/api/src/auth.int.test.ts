@@ -1368,6 +1368,19 @@ describe("profile field rules", () => {
     ).resolves.toBeDefined();
   });
 
+  it("refuses a display name with hidden characters, and drops them at sign-up", async () => {
+    const { headers } = await signUp();
+    await expect(auth.api.updateUser({ body: { name: "\u202EecilA" }, headers })).rejects.toThrow(
+      "Your display name contains hidden characters.",
+    );
+
+    const { email, body } = signUpBody({});
+    body.name = "\u202EAlice";
+    await auth.api.signUpEmail({ body });
+    const [row] = await db.select({ name: user.name }).from(user).where(eq(user.email, email));
+    expect(row?.name).toBe("Alice");
+  });
+
   it("shortens an over-long name at sign-up instead of refusing the account", async () => {
     const { email, body } = signUpBody({});
     body.name = "x".repeat(NAME_MAX_LENGTH + 25);

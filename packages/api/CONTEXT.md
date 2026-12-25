@@ -375,8 +375,9 @@ error-code enum for it.
   returns `null` for provider URLs so cleanup never touches them.
 - **Posts and replies share one attachment policy.** Up to four ordered
   PNG/JPEG/WebP/GIF files, 5 MiB each, 12 MiB per batch, 4096 px per side, 50 MP.
-  The side limit holds for stored files; the composer takes a longer picture
-  (`acceptPostImage`'s `anySide`) and shrinks it before upload.
+  These limits hold for stored files. The composer takes a still up to 25 MiB with
+  any side, and a JPEG with a second picture after its end, as iPhones save HDR
+  photos (`acceptPostImage`'s `picked`), and shrinks it before upload.
   The server validates the actual bytes and persists only server-minted
   `/media/posts/` paths; GIF is walked frame by frame, and an animated PNG or WebP is
   refused, because neither format bounds its frames. Messages reuse the image

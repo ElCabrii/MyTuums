@@ -371,11 +371,6 @@ export function nameRuleViolation(name: string): string | null {
   return isReadableName(name) ? null : NAME_CHARACTERS_MESSAGE;
 }
 
-/** Whether a display name may be stored: it fits, and {@link isReadableName} accepts it. */
-export function isNameWithinLimit(name: string): boolean {
-  return nameRuleViolation(name) === null;
-}
-
 /**
  * A name made storable, for the create path only (OAuth and One Tap sign-ups
  * must not fail on a provider's name): forbidden characters dropped, then cut to

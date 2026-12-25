@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   LEGAL_CONSENT_REQUIRED_MESSAGE,
+  NAME_CHARACTERS_MESSAGE,
   UNVERIFIED_PROVIDER_EMAIL_CODE,
 } from "@my-tuums/auth/rules";
 import { localizeAuthError, localizeOAuthError } from "@/lib/auth-error-message";
@@ -20,6 +21,7 @@ describe("localizeAuthError", () => {
     ],
     ["Username is already taken. Please try another.", m.validation_username_taken],
     ["Display Name is required.", m.validation_display_name_required],
+    [NAME_CHARACTERS_MESSAGE, m.validation_display_name_characters],
     ["Please enter a valid email address.", m.validation_email_invalid],
     ["Password must be at least 8 characters long.", m.validation_password_length],
     ["Passwords do not match.", m.validation_password_mismatch],

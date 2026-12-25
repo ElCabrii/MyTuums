@@ -197,7 +197,7 @@ test.describe("post image attachments", () => {
     // the picked bytes. The fixture is a real JPEG whose EXIF names a camera
     // and carries GPS coordinates; none of it may survive into the stored
     // object, and the stored object must not even be a JPEG — the composer
-    // re-encodes to WebP (PNG on browsers without that encoder).
+    // re-encodes to WebP wherever the browser can, as Chromium does.
     await page.goto("/");
     const content = `Metadata strip ${Date.now().toString()}`;
 

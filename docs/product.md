@@ -466,7 +466,7 @@ defense against that is blocking, which refuses sends in both directions.
 
 A message carries text up to 2,000 characters — rendered with the same safe
 linkification as posts — plus at most one media GROUP: up to four images
-(the post images' formats and byte caps, re-encoded by the composer), one
+(the post images' formats and limits, prepared the same way), one
 voice note (up to five recorded minutes; the composer records it through the
 browser's own recorder and the server sniffs the actual container), or one
 video (the same Stream upload the post composer drives, with the same local
@@ -778,14 +778,15 @@ whether the library shows. The stats-site choice has no control yet and stays of
 Images use the environment's private R2 bucket. Local development uses its
 isolated persistent bucket; preview and production each bind their own bucket.
 
-- Accepted types are WebP, PNG, JPEG and GIF (animated GIFs are re-encoded
-  frame by frame in the browser), decided by sniffing the bytes — never by the
-  declared content type — with per-slot size limits and a 50-megapixel ceiling.
-  GIF is the only animated format: animated PNG and WebP files are refused,
-  because nothing limits how many frames they unpack to.
+- Accepted types are WebP, PNG, JPEG and GIF, decided by sniffing the bytes —
+  never by the declared content type — with per-slot size limits and a
+  50-megapixel ceiling. GIF is the only animated format: animated PNG and WebP
+  files are refused, because nothing limits how many frames they unpack to.
 - Avatars and banners are stored as a pair: the browser uploads a
-  display-sized WebP variant plus the untouched original, sharing one
-  identifier. The original keeps whatever metadata it arrived with, so a
+  display-sized variant plus the untouched original, sharing one identifier.
+  The variant is a WebP, or in a browser that cannot write WebP, such as Safari,
+  a JPEG from a JPEG and a PNG from anything else. An animated GIF is cropped and
+  re-encoded frame by frame. The original keeps whatever metadata it arrived with, so a
   picture can be refitted or re-cropped later without lost pixels; only its
   owner can read it.
 - The banner crop editor centers a fixed outline around the actual 3:1 region
@@ -793,12 +794,19 @@ isolated persistent bucket; preview and production each bind their own bucket.
   Dragging moves the image beneath that frame and scrolling zooms it; zoom-out
   stops when the selected region reaches the source's full width or height, so
   the stored banner never contains letterbox bars.
-- A post or reply can carry up to four images. Each is re-encoded in the
-  browser before upload and no original is kept: the stored image is bounded
-  in dimensions and bytes, and carries no camera/GPS (EXIF) metadata (issue
+- A post or reply can carry up to four images. A photo of up to 25 MB can be
+  picked, HDR photos from iPhones included: the browser re-encodes it to at most
+  5 MB and 4096 px per side, in the same formats as a profile picture's variant.
+  A GIF of up to 5 MB is posted with its frames, timing and loop count unchanged;
+  only one with a side over 4096 px is re-encoded. No original is kept, and the
+  stored image carries no camera/GPS (EXIF) metadata, comment or XMP block (issue
   #207). Clicking an attachment opens it in an in-app full-size viewer — the
   same accessible dialog profile pictures use — rather than navigating to its
   storage URL.
+- While images are being prepared, the post and message composers say which one
+  they are at ("Preparing image 2 of 3…") and offer Cancel. Cancelling, closing a
+  quote, signing out or leaving a conversation stops the work. Leaving the page
+  does not stop it for a post or reply: the draft is kept, and its images join it.
 - Replacing or removing a profile image is atomic at the database boundary:
   the new objects are written first, the profile's references swap in one database
   transaction, and only then is the superseded pair cleaned up. Failed cleanup is
