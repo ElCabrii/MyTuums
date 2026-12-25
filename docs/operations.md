@@ -20,7 +20,7 @@ The checked-in Wrangler files are the source of truth (`wrangler.preview.jsonc`,
 | Stream namespace     | `mytuums-preview`                                                                                                                                                                                                                       | `mytuums-production`                                  |
 | Access (application) | `32aef62f-57e1-4940-9def-c11c2a58e878`; policies `00c33257-20eb-4937-9869-62e52c7c695b` (Allow, by email) and `6a29dc94-ac4e-4872-932f-b6608ac9a933` (Service Auth); audience `ACCESS_AUDIENCE` in `apps/server/wrangler.preview.jsonc` | none: `ACCESS_MODE=public` for the two fixed hosts    |
 
-Preview also admits one Access service token, `mytuums-preview-agents`
+Preview also admits an Access service token, `mytuums-preview-agents`
 (`e4bb2371-4335-4b6c-9d12-ac137fe65ff3`, expires 2027-12-21), through the
 Service Auth policy, so tests and agents can reach preview without a browser
 login. Its client id and secret live only in the operator's untracked root
@@ -31,6 +31,12 @@ Access JWT exactly as it does a person's. Revoke the token in Zero Trust if the
 file leaks. The same file holds a throwaway preview account
 (`PREVIEW_TEST_EMAIL`, `PREVIEW_TEST_USER`, `PREVIEW_TEST_PASSWORD`) for
 signed-in checks; it exists on preview only.
+
+CI has its own service token, `mytuums-preview-ci`, admitted by the Service Auth
+policy `Preview CI (service token)` on the `MyTuums Preview` application. Its pair
+is stored only as the repository's GitHub Actions secrets `CF_ACCESS_CLIENT_ID` and
+`CF_ACCESS_CLIENT_SECRET`, which only the preview deploy step of `ci-fast.yml`
+reads. Either token can be revoked without the other.
 
 The operator's `.env` is not copied between machines. Its values live in the
 Bitwarden Secrets Manager project `MyTuums` (`11a0b9b8-9cb2-438d-b8f9-b527012af7d5`,
@@ -155,9 +161,11 @@ deploy again. Production also deploys branding and then requires `/health` to
 report ok, and to name the release just deployed, within a minute. Preview's
 `/health` sits behind the same Access policy as the application. With
 `CF_ACCESS_CLIENT_ID` and `CF_ACCESS_CLIENT_SECRET` in the environment the
-command checks it the same way; without them it prints `NOT VERIFIED` (a warning
-on the run in CI, whose `ci-fast.yml` does not pass them yet), so check it
-through Access before reopening writes. Both hosted jobs Workers keep their
+command checks it the same way; `ci-fast.yml` passes them, so a preview deploy in CI
+fails if `/health` does not name the new release, or if the token has expired or
+been revoked. The Workers are already replaced by then. Without both variables, as
+in a manual deploy that does not set them, the command prints `NOT VERIFIED`: check
+`/health` through Access before reopening writes. Both hosted jobs Workers keep their
 minute Cron schedule so durable video, notification and game-sync recovery
 continues after deployment.
 
@@ -244,20 +252,20 @@ pscale branch resize mytuums <branch> --parameters pgbouncer.query_timeout=30 \
 Both branches (`preview`, `main`) have it since 2026-12-05. The client keeps its
 own query timer (10 s app, 30 s jobs).
 
-Switch Postgres's JIT compiler off on both branches too. It is on by default and
+Postgres's JIT compiler must be off on both branches too. When on, it
 compiles every query whose estimated cost passes 100,000, which takes most of the time
-of a short one ([measured](postgres-design.md#patterns)). Look at the live value first;
-the change needs no restart:
+of a short one ([measured](postgres-design.md#patterns)). `pgconf.jit` is already `off`
+on both (`preview`, `main`), read on the PlanetScale dashboard on 2026-12-25. For a new
+branch, look at the live value first; the change needs no restart:
 
 ```bash
 pscale branch parameters list mytuums <branch> --namespace pgconf --internal=false
 pscale branch resize mytuums <branch> --parameters pgconf.jit=off --wait
 ```
 
-As of 2026-12-24 the value has been neither read nor changed on either branch. The CLI
-refuses a parameter that the list does not show; `show jit;` then reads the value, and
-`alter database <name> set jit = off`, run as the database's owner, sets it for new
-connections.
+The CLI refuses a parameter that the list does not show; `show jit;` then reads the
+value, and `alter database <name> set jit = off`, run as the database's owner, sets it
+for new connections.
 
 Releases apply incremental committed migrations only; see
 [Migrations](#migrations).

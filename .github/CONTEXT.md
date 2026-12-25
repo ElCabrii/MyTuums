@@ -144,7 +144,9 @@ gates and the operator fallback are in
   refuses a commit that is no longer the branch's tip on GitHub, so re-running an
   older run fails at its deploy job.
   The deploy jobs use the repository's `CLOUDFLARE_API_TOKEN` secret and public
-  `VITE_GOOGLE_CLIENT_ID` variable. Runtime Worker secrets stay in Cloudflare.
+  `VITE_GOOGLE_CLIENT_ID` variable. The preview deploy also gets the Access service
+  token `CF_ACCESS_CLIENT_ID` / `CF_ACCESS_CLIENT_SECRET`, to read `/health`.
+  Runtime Worker secrets stay in Cloudflare.
 
 ## Verification
 
