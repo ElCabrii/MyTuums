@@ -3,8 +3,6 @@ import { pingDb, type PgDatabase } from "@my-tuums/db";
 import { createRequestScope, type WaitUntil } from "@my-tuums/db/request-database";
 import {
   type ApiServices,
-  canViewGameCoverMedia,
-  canViewLinkCardMedia,
   canViewMessageMedia,
   canViewPostMedia,
   canViewProfileMedia,
@@ -14,6 +12,7 @@ import {
   type JobWorkflow,
   type StreamService,
 } from "@my-tuums/api/cloudflare-app";
+import { isPublicMediaKey } from "@my-tuums/api/image";
 import { isWritesBlocked } from "@my-tuums/api/maintenance";
 import {
   createDatabaseQueryTracer,
@@ -65,6 +64,8 @@ export async function createWorkerApplicationPg(
     streamOrigins: readonly string[];
     /** From MAINTENANCE_MODE; defaults to normal operation for dev and test entrypoints. */
     maintenanceMode?: string;
+    /** The deployed build; absent in dev and test entrypoints. */
+    release?: string;
     clientMinimums?: { ios?: string; android?: string; desktop?: string };
   },
 ) {
@@ -94,6 +95,7 @@ export async function createWorkerApplicationPg(
     emailSender: options.emailSender,
     messageNotifier: options.messageNotifier,
     linkTransport: options.linkTransport,
+    gaming: options.gaming,
     writesBlocked: isWritesBlocked(options.maintenanceMode),
   };
 
@@ -119,8 +121,7 @@ export async function createWorkerApplicationPg(
     async authorize(key, viewerId) {
       if (key.startsWith("posts/")) return canViewPostMedia(db, key, viewerId);
       if (key.startsWith("messages/")) return canViewMessageMedia(db, key, viewerId);
-      if (key.startsWith("link-cards/")) return canViewLinkCardMedia();
-      if (key.startsWith("games/")) return canViewGameCoverMedia();
+      if (isPublicMediaKey(key)) return true;
       return canViewProfileMedia(db, key, viewerId);
     },
     observe({ event }) {
@@ -189,6 +190,7 @@ export async function createWorkerApplicationPg(
     ),
     responseHeaders: await workerResponseHeaders(options),
     writesBlocked: isWritesBlocked(options.maintenanceMode),
+    release: options.release,
     clientMinimums: options.clientMinimums,
     observe: (failure, cause) => reportBackendFailure(failure, cause),
   });

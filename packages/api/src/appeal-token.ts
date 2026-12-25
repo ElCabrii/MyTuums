@@ -47,21 +47,26 @@ export const APPEAL_TOKEN_MAX_LENGTH = 4 * 1024;
 const APPEAL_TOKEN_SIGNATURE_LENGTH = 43;
 const BASE64URL_RE = /^[A-Za-z0-9_-]+$/;
 
-/** Capabilities have one textual representation, including unused padding bits. */
-function encode(bytes: Uint8Array): string {
+/**
+ * Unpadded base64url. The one encoder, kept here because this module loads
+ * nothing but zod: `native-auth.ts` would bring Better Auth into whatever
+ * imports it.
+ */
+export function base64Url(bytes: Uint8Array): string {
   return btoa(String.fromCharCode(...bytes))
     .replaceAll("+", "-")
     .replaceAll("/", "_")
-    .replace(/=+$/, "");
+    .replaceAll("=", "");
 }
 
+/** Capabilities have one textual representation, including unused padding bits. */
 function decode(value: string): Uint8Array<ArrayBuffer> | null {
   if (!BASE64URL_RE.test(value)) return null;
   try {
     const bytes = Uint8Array.from(atob(value.replaceAll("-", "+").replaceAll("_", "/")), (char) =>
       char.charCodeAt(0),
     );
-    return encode(bytes) === value ? bytes : null;
+    return base64Url(bytes) === value ? bytes : null;
   } catch {
     return null;
   }
@@ -92,11 +97,11 @@ export function createAppealTokenSigner(secret: string) {
   async function sign(payload: AppealTokenPayload): Promise<string> {
     const json = JSON.stringify(payloadSchema.parse(payload));
     if (json.length > APPEAL_TOKEN_MAX_LENGTH) throw new Error("Appeal token is too large.");
-    const body = encode(encoder.encode(json));
+    const body = base64Url(encoder.encode(json));
     if (body.length + 1 + APPEAL_TOKEN_SIGNATURE_LENGTH > APPEAL_TOKEN_MAX_LENGTH)
       throw new Error("Appeal token is too large.");
     const signature = await crypto.subtle.sign("HMAC", await signingKey(), encoder.encode(body));
-    return `${body}.${encode(new Uint8Array(signature))}`;
+    return `${body}.${base64Url(new Uint8Array(signature))}`;
   }
 
   async function verify(raw: string, now: number = Date.now()): Promise<AppealTokenPayload | null> {

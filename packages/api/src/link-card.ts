@@ -9,8 +9,9 @@ import {
   LINK_CARD_SITE_NAME_MAX_LENGTH,
   type AllowedImageType,
 } from "./constants.js";
-import { mediaPathFor } from "./image.js";
+import { IMAGE_EXTENSION, mediaPathFor } from "./image.js";
 import {
+  decodeHtml,
   guardedLinkFetch,
   parseOpenGraphMetadata,
   truncateCardField,
@@ -22,9 +23,9 @@ import { beginMediaUpload, cleanupMediaIntents } from "./media-intents.js";
 import { withTransactionRetry } from "./transactions.js";
 
 /**
- * The Postgres cache half of `../link-card.ts`. The wire rules — the SSRF
- * guard, the size/time caps, the Open Graph parser — stay in the shared
- * modules; this module only decides when they run.
+ * The cache of link cards. The wire rules — the SSRF guard, the size/time
+ * caps, the Open Graph parser — live in `./link-card-http.ts`; this module
+ * only decides when they run.
  *
  * One upsert decides a fetch: the insert takes the upload intent only while it
  * is live, and the conflict update refuses a purged row. A purge therefore
@@ -40,7 +41,7 @@ export interface LinkCardDeps {
 
 const timestamp = sql`date_trunc('milliseconds', clock_timestamp())`;
 
-/** The Postgres cache read of `../link-card.ts`: fresh or stale, a purged URL is null. */
+/** The cached card of a URL, fresh or stale; a purged URL is null. */
 export async function readCachedLinkCard(
   db: Pick<PgDatabase, "select">,
   rawUrl: string,
@@ -49,14 +50,7 @@ export async function readCachedLinkCard(
   if (url === null) return null;
 
   const [row] = await db.select().from(linkCard).where(eq(linkCard.url, url)).limit(1);
-  if (!row || row.purgedAt || !row.title || !row.domain) return null;
-  return {
-    url: row.url,
-    domain: row.domain,
-    title: row.title,
-    description: row.description,
-    imageUrl: row.imageMediaPath,
-  };
+  return row ? cardView(row) : null;
 }
 
 function isHtmlContentType(contentType: string): boolean {
@@ -126,7 +120,7 @@ async function fetchCardMetadata(
   });
   if (!result.ok) return result.reason === "unavailable" ? "unavailable" : null;
 
-  const html = new TextDecoder().decode(result.bytes);
+  const html = decodeHtml(result.bytes, result.charset);
   return { metadata: parseOpenGraphMetadata(html, result.finalUrl), finalUrl: result.finalUrl };
 }
 
@@ -138,18 +132,23 @@ function cardView(row: typeof linkCard.$inferSelect): LinkCardView | null {
     title: row.title,
     description: row.description,
     imageUrl: row.imageMediaPath,
+    fetchedAt: row.fetchedAt,
   };
 }
 
 /**
- * Resolves the card for one URL through the cache. Only a signed-in member
- * fetches (`fetchOnMiss` false serves the cache only); an anonymous reader
- * gets what is stored, stale or not, and never dials out.
+ * Resolves the card for one URL through the cache, fetching the page when no
+ * fresh card is stored. Only a signed-in member gets here; an anonymous reader
+ * is served by `readCachedLinkCard`, which never dials out.
+ *
+ * `chargeFetch` pays for that one fetch; a fresh card never calls it. Out of
+ * budget, the caller gets the stale card or none, and no row is written, so the
+ * next viewer can still fetch the page.
  */
 export async function resolveLinkCard(
   deps: LinkCardDeps,
   rawUrl: string,
-  options: { timeoutMs?: number; fetchOnMiss?: boolean } = {},
+  options: { timeoutMs?: number; chargeFetch?: () => Promise<boolean> } = {},
 ): Promise<LinkCardView | null> {
   const url = normalizeCardUrl(rawUrl);
   if (url === null) return null;
@@ -161,7 +160,9 @@ export async function resolveLinkCard(
   if (cached && Date.now() - cached.fetchedAt.getTime() < LINK_CARD_REFRESH_MS) {
     return cardView(cached);
   }
-  if (options.fetchOnMiss === false) return cached ? cardView(cached) : null;
+  if (options.chargeFetch && !(await options.chargeFetch())) {
+    return cached ? cardView(cached) : null;
+  }
 
   const fetched = await fetchCardMetadata(url, linkTransport, options.timeoutMs);
   if (fetched === "unavailable") return retryLinkCardSoon(db, url, cached);
@@ -299,30 +300,13 @@ export interface LinkCardView {
   title: string;
   description: string | null;
   imageUrl: string | null;
+  /** When its page was last asked for. Past `LINK_CARD_REFRESH_MS`, resolving the card asks again. */
+  fetchedAt: Date;
 }
-
-const IMAGE_EXTENSION = {
-  "image/png": "png",
-  "image/jpeg": "jpg",
-  "image/webp": "webp",
-  "image/gif": "gif",
-} satisfies Record<AllowedImageType, string>;
 
 /** A fresh, unguessable key under which one card's lead image is stored. */
 export function linkCardImageObjectKey(id: string, type: AllowedImageType): string {
   return `link-cards/${id}.${IMAGE_EXTENSION[type]}`;
-}
-
-/**
- * `/media/link-cards/*` authorization: any viewer, signed in or not.
- *
- * The image is public web content this app mirrored into its private bucket
- * precisely so it is never hot-linked from the target; there is no per-viewer
- * decision to make. Anonymous callers reach it through the public post
- * permalink (0.4.0), which renders the same cards a signed-in feed does.
- */
-export function canViewLinkCardMedia(): Promise<boolean> {
-  return Promise.resolve(true);
 }
 
 /**

@@ -41,10 +41,19 @@ are in [docs/operations.md](../../docs/operations.md#resource-identities).
   overdue work even if its Workflow is absent or terminated. Minute duties run
   independently (including `clean-native-codes`, which deletes expired native
   sign-in codes): a failing duty is logged by step name only, the remaining duties
-  still run, and the instance then ends errored.
-- Cron commits a stable maintenance intent before dispatch. 04:00 UTC
-  also commits the daily pruning intent, an hour after the media inventory. Pruning deletes at most 5,000 notifications (and
-  250 of each moderation record, below) per step, at most 100 steps per instance, and records a continuation intent if more work remains.
+  still run, and the instance then ends errored. A replayed instance gets the saved
+  result of each finished step without running it again, so anything a step finds out
+  (a duty that failed, a purge that skipped accounts) is read from its return value,
+  never from a variable its callback changed.
+- Cron commits a stable maintenance intent before dispatch. The daily jobs are due at
+  00:00 (game sync), 03:00 (media inventory) and 04:00 UTC (pruning). Each full hour
+  commits an intent for every one already due that day, under the id of its due time,
+  unless that Workflow instance exists: a missed minute costs an hour and not a day,
+  and a run that finished or that an operator terminated is not started again. The
+  Workflow is asked because monitoring deletes the intent of a finished run.
+- Pruning deletes at most 5,000 notifications (and 250 of each moderation record and
+  1,000 link cards, below) per step, at most 100 steps per instance, and records a
+  continuation intent if more work remains.
 - Dispatch acknowledges only confirmed instance creation. Monitoring visits at
   most fifty due instances, retires confirmed completion and restarts errored
   instances under the same ID with backoff; an errored minute-recovery intent
@@ -55,7 +64,7 @@ are in [docs/operations.md](../../docs/operations.md#resource-identities).
   application logs. The database guards make replay safe.
 - Stream expiry and cleanup use bounded API passes. A provider deletion failure
   remains durable debt, including after account/post deletion. Minute maintenance
-  also expires image uploads and cleans media intents and obsolete catalog rows.
+  also expires image uploads, cleans media intents and clears an expired catalog lease.
   Daily 03:00 UTC inventory lists R2 objects before reading one Postgres reference snapshot.
   It refuses to delete (`MediaReconcileRefusedError`, never forced) when at least 20
   unreferenced objects are more than half of those listed: the step fails without
@@ -63,11 +72,15 @@ are in [docs/operations.md](../../docs/operations.md#resource-identities).
   backoff capped at one hour (only `recover-*` ids are retired), so it retries and logs
   the refusal until the database is right or an operator runs `reconcile:media --force`.
   The guard stops a wipe, not a partial loss.
-- Daily 00:00 UTC game sync stages the catalog in the database and publishes atomically.
-  Its scheduled timestamp prevents replay from replacing an identical or newer
-  snapshot. The thirty-minute database lease fences stale attempts; each Workflow
-  step returns only status and counts. Cold cover-download performance still
-  requires remote measurement.
+- Daily 00:00 UTC game sync builds and validates the whole catalog in memory, uploads
+  changed covers, then writes every row in one transaction, so a failed run leaves the
+  previous catalog as it was; nothing is staged in the database. A thirty-minute lease
+  on one row, fenced by a UUID per run, stops a stale attempt from publishing, and the
+  scheduled timestamp stops a replay from replacing an identical or newer snapshot.
+  When IGDB gives a slug to another game, that game gets it and the row that still held
+  it becomes `<slug>-<igdb id>`; two games IGDB returns under one slug fail the run
+  before any write. Each Workflow step returns only status and counts. Cold
+  cover-download performance still requires remote measurement.
 - After catalog publication (including an already-current replay), game sync
   translates missing or changed English summaries into French through Workers AI
   `@cf/meta/m2m100-1.2b`. Steps process 25 descriptions, at most 250 steps per run;
@@ -84,12 +97,33 @@ are in [docs/operations.md](../../docs/operations.md#resource-identities).
   commits the once-only reminder email for accounts within three days of their
   purge; `purge-deleted-accounts` hard-deletes at most ten accounts whose
   `deletion_scheduled_for` has passed, re-checking the deadline in each delete,
-  and returns only counts. An account whose delete fails is skipped and counted
-  (`failed`), logged as `account_purge_failed`, fails that maintenance run, and
-  is tried again every minute until it succeeds, without holding back the
-  accounts behind it. Their cascades record the media and Stream cleanup
+  and returns only counts. The ten are drawn at random from every due account, not
+  oldest first: ten accounts that keep failing would otherwise fill every batch and
+  nobody after them would be purged. An account whose delete fails is skipped and
+  counted (`failed`), logged as `account_purge_failed`, fails that maintenance run,
+  and stays due for a later draw. The purges' cascades record the media and Stream cleanup
   that `clean-media` and `clean-stream` then perform, which is why the purge runs
   before them. Replays find nothing to do.
+- `deliver-gaming-intents` follows the purge, so the unlinks it queues go out in the same run.
+  It deletes expired gaming sign-ins, gives up the ones whose answer never came
+  (two minutes past Gaming's deadline, which queues their undo), then sends at most 25 due
+  `gaming_sync_intent` rows over `GAMING_API`, five at a time, ten seconds each. A
+  two-minute lease keeps runs apart. A failure waits 1, 2, 4 … 60 minutes and never
+  expires. Without the binding nothing is claimed. Each run logs `gaming_intents_delivered`,
+  counts only. The binding stays out of the Wrangler configurations until
+  `mytuums-gaming-{preview,production}-api` exists: a missing target fails the deploy.
+  It then goes into `services` in exactly this shape (only `core-jobs` may call `reconcileLinks`):
+
+  ```jsonc
+  // wrangler.<env>.jsonc, with <env> = preview or production
+  {
+    "binding": "GAMING_API",
+    "service": "mytuums-gaming-<env>-api",
+    "entrypoint": "GamingInternalService",
+    "props": { "caller": "core-jobs", "environment": "<env>" },
+  }
+  ```
+
 - The daily pruning instance also runs `pruneModerationRecords` in each batch:
   resolved reports and moderation actions older than 12 months after their
   decision, 250 of each per step, never an open case or a ban in force
@@ -100,6 +134,13 @@ are in [docs/operations.md](../../docs/operations.md#resource-identities).
   (`on` or `off`; anything else ends the run errored before it deletes anything) skips
   these three and nothing else: see
   [Stopping the permanent erasures](../../docs/operations.md#stopping-the-permanent-erasures).
+- Once a batch finds nothing more of all that, it runs `deleteStaleLinkCards`: link cards
+  last fetched more than 90 days ago, 1,000 per step. It comes last because a failure ends
+  the run, and a cache must never keep what people deleted in the database. No trigger covers
+  a deleted card, so the same statement queues its stored image as a `link:` cleanup intent
+  for `clean-media`. The next signed-in view of the link fetches the card again. A card a
+  moderator purged is never deleted: that row is what stops the URL from unfurling again.
+  `CONTENT_ERASURE` does not affect this.
 - The `deliver-browser-push` duty sends at most 25 leased browser-push deliveries
   per minute (`deliverPushNotifications`). It runs only when the optional
   `WEB_PUSH_PRIVATE_JWK` secret is set; without it the duty is skipped and the
@@ -117,6 +158,16 @@ account ID is a non-secret variable; the Stream token, IGDB client credentials a
 shared app/jobs `APPEAL_TOKEN_SECRET` are required secrets, and
 `WEB_PUSH_PRIVATE_JWK` is optional. The jobs Worker has no authentication session
 secret. Its Email binding restricts the sender to `noreply@mytuums.com`.
+
+Cloudflare ignores `placement` for this Worker. It only places the `fetch()` handler
+of a default entrypoint, never `scheduled()`, an RPC method or a named entrypoint, and
+this Worker has no `fetch()`
+([limits](https://developers.cloudflare.com/workers/configuration/placement/#review-limitations)).
+A job can therefore run far from the database, so keep its round trips few. To run Cron
+work near the database, `scheduled()` would have to call a placed `fetch()` handler over a
+service binding. Keep `GAMING_API` on RPC: placement empties `ctx.props` on a remote
+`fetch()`, and `props.caller` is how Gaming knows who calls.
+
 Local tests use no production data, account credentials or remote provider.
 
 - `pnpm --filter @my-tuums/jobs types` regenerates `worker-configuration.d.ts`
@@ -137,8 +188,8 @@ The manual `pnpm games:sync [--remote --environment=preview|production]`
 administration command writes the same
 Postgres game-sync intent shape as Cron. It takes its timestamp from the database and relies on
 scheduled recovery for dispatch. It never invokes IGDB outside this Worker and
-its success means queued, not completed. Stable Workflow IDs and staged catalog
-fencing are unchanged. Local administrative requests need recovery connected to
+its success means queued, not completed. Stable Workflow IDs and the catalog lease
+apply to it as they do to Cron. Local administrative requests need recovery connected to
 the same local Postgres persistence. A remote request must select preview or
 production explicitly; each has its own scheduled recovery.
 

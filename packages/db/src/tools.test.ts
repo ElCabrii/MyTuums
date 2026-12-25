@@ -1,4 +1,7 @@
 import assert from "node:assert/strict";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { after, before, beforeEach, test } from "node:test";
 import pg from "pg";
 import { fileURLToPath } from "node:url";
@@ -203,6 +206,57 @@ void test("migrations apply every file once, twice, and two runs at once", async
   }
 });
 
+// Wave 11A: Drizzle skips both without an error. 0013 had already been rewritten under its own date.
+void test("a migration dated too early, or changed after it ran, is refused before any runs", async () => {
+  const live = await createPgTestDatabase();
+  const migrationsFolder = mkdtempSync(join(tmpdir(), "mytuums-migrations-"));
+  mkdirSync(join(migrationsFolder, "meta"));
+  /** Commits these migrations, each a day of 2100 and the table it creates, and runs them. */
+  const migrate = (...migrations: [day: number, table: string][]) => {
+    for (const [, table] of migrations) {
+      writeFileSync(join(migrationsFolder, `${table}.sql`), `create table ${table} ()`);
+    }
+    const entries = migrations.map(([day, tag]) => ({ when: Date.UTC(2100, 0, day), tag }));
+    writeFileSync(join(migrationsFolder, "meta/_journal.json"), JSON.stringify({ entries }));
+    return runPgMigrate({
+      target: localTarget(live.name),
+      environment: "test",
+      confirm: confirmHost("127.0.0.1"),
+      migrationsFolder,
+      log: () => {},
+    });
+  };
+  const tables = async () => {
+    const { rows } = await live.pool.query<{ relname: string }>(
+      "select relname from pg_class where relname like 'step\\_%' order by 1",
+    );
+    return rows.map((row) => row.relname);
+  };
+  try {
+    await migrate([1, "step_1"], [3, "step_3"]);
+    assert.deepEqual(await tables(), ["step_1", "step_3"]);
+
+    // A merge brings one that is older than what is live, and one that is newer.
+    await assert.rejects(
+      migrate([1, "step_1"], [2, "step_2"], [3, "step_3"], [4, "step_4"]),
+      /skip step_2: .*If another environment already ran it, keep it and repair this database/,
+    );
+    await assert.rejects(
+      migrate([1, "step_1"], [3, "step_3_rewritten"], [4, "step_4"]),
+      /another version of step_3_rewritten, .*repair this database/,
+    );
+    assert.deepEqual(await tables(), ["step_1", "step_3"]);
+
+    // An older release after a newer one knows less than the database, which is fine.
+    await migrate([1, "step_1"]);
+    await migrate([1, "step_1"], [3, "step_3"], [4, "step_4"]);
+    assert.deepEqual(await tables(), ["step_1", "step_3", "step_4"]);
+  } finally {
+    rmSync(migrationsFolder, { recursive: true });
+    await live.drop();
+  }
+});
+
 void test("promote succeeds, refuses a missing account and a second bootstrap", async () => {
   await insertUser("u1", "first");
   await assert.rejects(promoteUserPg(db, "missing", "admin"), /No user/);
@@ -270,9 +324,9 @@ void test("founder grants once, refuses missing/already/spent, and two at once n
 // Preview and production share a host; only the branch id in the login differs.
 const environments = readPgEnvironments();
 const hostedTarget = (environment: "preview" | "production", branch: string) => ({
-  url: `postgres://postgres.${branch}:do-not-print@${environments[environment].host}/mytuums?sslmode=require`,
+  url: `postgres://postgres.${branch}:do-not-print@${environments[environment].host}/postgres?sslmode=require`,
   host: environments[environment].host,
-  database: "mytuums",
+  database: "postgres",
   direct: true,
 });
 const forbiddenPrompt = (question: string): Promise<string> => {

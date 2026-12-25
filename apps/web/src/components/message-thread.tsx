@@ -1,8 +1,15 @@
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import {
+  memo,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import { queryClientAtom } from "jotai-tanstack-query";
-import { getLocale } from "@/paraglide/runtime.js";
 import { toast } from "sonner";
 import {
   ArrowLeft,
@@ -17,8 +24,8 @@ import {
   X,
 } from "lucide-react";
 import {
+  composerFocusAtom,
   conversationWithFamily,
-  deleteMessageAtom,
   hideConversationAtom,
   markThreadReadAtom,
   messageDraftAtomFamily,
@@ -37,9 +44,8 @@ import {
 } from "@/atoms/video-upload";
 import { RestApiError } from "@/api/rest-client";
 import { viewerIdAtom } from "@/atoms/session";
-import { reportDialogAtom } from "@/atoms/dialog-targets";
+import { deleteMessageDialogAtom, reportDialogAtom } from "@/atoms/dialog-targets";
 import type { ComposerAttachment } from "@/atoms/composer";
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { cn } from "cn";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -59,7 +65,9 @@ import {
 } from "@/components/message-attachments";
 import { LoadErrorAlert } from "@/components/load-error-alert";
 import { LinkedText } from "@/components/linked-text";
-import { formatRelativeTime } from "@/lib/format";
+import { RelativeTime } from "@/components/relative-time";
+import { UserAvatar } from "@/components/user-avatar";
+import { isComposing } from "@/lib/ime";
 import { lostToError } from "@/lib/load-error";
 import { handleOf } from "@/lib/user";
 import { stageImages } from "@/lib/media";
@@ -70,18 +78,12 @@ import {
   type VoiceRecorderHandle,
   type RecordedVoice,
 } from "@/lib/voice-recorder";
-import { preflightVideo, type VideoPreflightRejection } from "@/lib/video-preflight";
+import { preflightVideo, videoRejectionMessage } from "@/lib/video-preflight";
 import {
   MESSAGE_BODY_MAX_LENGTH,
-  MESSAGE_IMAGE_MAX_BYTES,
   MESSAGE_IMAGE_MAX_COUNT,
   MESSAGE_IMAGE_MAX_TOTAL_BYTES,
   MESSAGE_VOICE_MAX_DURATION_MS,
-  VIDEO_MAX_BYTES,
-  VIDEO_MAX_DURATION_SECONDS,
-  VIDEO_MAX_FPS,
-  VIDEO_MAX_LONG_EDGE,
-  VIDEO_MAX_SHORT_EDGE,
 } from "@my-tuums/api/constants";
 import { MessageHoldActions } from "@/components/message-hold-actions";
 import { GroupDetailsButton } from "@/components/message-group-dialog";
@@ -149,7 +151,7 @@ export function MessageThreadPane({ conversationId }: { conversationId: string }
   // burn the reader's unread state.
   //
   // The sender does NOT gate this: the cursor advances through the newest
-  // displayed message even when it is the viewer's own — `message.send`
+  // displayed message even when it is the viewer's own — sending a message
   // never moves `lastReadAt`, so a reply sitting above an unacknowledged
   // incoming message must still clear it. The server accepts advancing
   // through an owned message.
@@ -216,6 +218,7 @@ export function MessageThreadPane({ conversationId }: { conversationId: string }
           <Button variant="ghost" size="sm" onClick={() => void navigate({ to: "/messages" })}>
             {m.messages_title()}
           </Button>
+          <PhoneHeading name={displayName} />
           <h2 className="min-w-0 truncate font-semibold">{displayName}</h2>
           <GroupDetailsButton conversationId={conversationId} group={header.group} />
         </header>
@@ -261,9 +264,43 @@ export function MessageThreadPane({ conversationId }: { conversationId: string }
         viewerId={viewerId ?? ""}
         showSenders={Boolean(header?.group)}
       />
+      <IncomingMessageStatus newestFirst={messages} viewerId={viewerId ?? ""} />
       <Composer key={conversationId} conversationId={conversationId} recipientId={other?.id} />
     </div>
   );
+}
+
+/** Says that a message has arrived, to someone who cannot see it appear. */
+function IncomingMessageStatus({
+  newestFirst,
+  viewerId,
+}: {
+  newestFirst: ThreadItem[];
+  viewerId: string;
+}) {
+  // What the thread opened with is not news, nor is what "Load older" brings.
+  const [openedAt] = useState(
+    () => newestFirst.find((item) => !item.pending)?.createdAt ?? new Date(0),
+  );
+  const incoming = newestFirst.find((item) => item.senderId !== viewerId);
+
+  return (
+    <p role="status" className="sr-only">
+      {incoming && incoming.createdAt > openedAt && (
+        // A new element per message: the same words again are then announced again.
+        <span key={incoming.id}>{m.messages_new_from({ name: senderNameOf(incoming) })}</span>
+      )}
+    </p>
+  );
+}
+
+function senderNameOf(item: ThreadItem): string {
+  return item.senderDeleted ? m.messages_sender_deleted() : item.senderName || m.user_unknown();
+}
+
+/** On phones the list, and its page heading, is hidden while a thread is open. */
+function PhoneHeading({ name }: { name: string }) {
+  return <h1 className="sr-only md:hidden">{name}</h1>;
 }
 
 function ThreadHeader({
@@ -301,21 +338,24 @@ function ThreadHeader({
       >
         <ArrowLeft className="h-5 w-5" aria-hidden="true" />
       </Link>
-      <Avatar className="h-9 w-9 shrink-0">
-        {image && <AvatarImage src={image} alt="" />}
-        <AvatarFallback>{displayName.slice(0, 1).toUpperCase()}</AvatarFallback>
-      </Avatar>
+      <UserAvatar
+        user={{ name: displayName, image }}
+        alt=""
+        className="h-9 w-9 shrink-0"
+        fallbackClassName="bg-primary text-primary-foreground text-xs font-bold"
+      />
+      <PhoneHeading name={displayName} />
       <div className="min-w-0 flex-1">
         {handle ? (
           <Link
             to="/@{$username}"
             params={{ username: handle }}
-            className="hover:text-primary truncate text-sm font-semibold no-underline"
+            className="hover:text-primary dark:hover:text-link block truncate text-sm font-semibold no-underline"
           >
             {displayName}
           </Link>
         ) : (
-          <span className="truncate text-sm font-semibold">{displayName}</span>
+          <span className="block truncate text-sm font-semibold">{displayName}</span>
         )}
       </div>
       {/* The thread's overflow actions live behind one kebab, the same
@@ -388,113 +428,168 @@ function MessageScroll({
 }) {
   const scroller = useRef<HTMLDivElement>(null);
   const pinned = useRef(true);
-  const previousCount = useRef(0);
-  const locale = getLocale();
+  const scrollTop = useRef(0);
+  const oldest = useRef<{ row: HTMLElement; top: number } | null>(null);
+  // The last message shown as it was sent. A photo stays pending for a while,
+  // and its sender may well be reading older messages by then.
+  const lastSent = useRef<string | null>(null);
 
-  useEffect(() => {
+  // Before paint, so the reader never sees the list at the wrong place.
+  useLayoutEffect(() => {
     const element = scroller.current;
     if (!element) return;
-    // Stay pinned to the newest message while the reader is at (or near) the
-    // bottom; never yank them down while they read history above it.
-    if (pinned.current) element.scrollTop = element.scrollHeight;
-    previousCount.current = items.length;
+    const newest = items.at(-1);
+    const justSent = newest?.pending && newest.id !== lastSent.current;
+    if (justSent) lastSent.current = newest.id;
+    if (pinned.current || justSent) {
+      // At (or near) the newest message, or just sent one: stay with it.
+      element.scrollTop = element.scrollHeight;
+    } else if (oldest.current?.row.isConnected) {
+      // Older messages went in above: keep the one being read where it was.
+      const added = oldest.current.row.offsetTop - oldest.current.top;
+      if (added > 0) element.scrollTop = scrollTop.current + added;
+    }
+    const row = element.querySelector<HTMLElement>("[data-slot='message-row']");
+    oldest.current = row && { row, top: row.offsetTop };
   }, [items]);
+
+  // A video that loads or a composer that grows moves the newest message away too.
+  useEffect(() => {
+    const element = scroller.current;
+    if (!element?.firstElementChild || !("ResizeObserver" in globalThis)) return;
+    const observer = new ResizeObserver(() => {
+      if (pinned.current) element.scrollTop = element.scrollHeight;
+    });
+    observer.observe(element);
+    observer.observe(element.firstElementChild);
+    return () => observer.disconnect();
+  }, []);
 
   return (
     <div
       ref={scroller}
       onScroll={(event) => {
         const element = event.currentTarget;
+        scrollTop.current = element.scrollTop;
         pinned.current = element.scrollHeight - element.scrollTop - element.clientHeight < 80;
       }}
-      className="min-h-0 flex-1 space-y-1 overflow-y-auto overscroll-y-contain px-4 py-4"
+      // `relative` holds each bubble's visually hidden button: without it they
+      // are placed against the page and make it scroll far past the thread.
+      className="relative min-h-0 flex-1 overflow-y-auto overscroll-y-contain px-4 py-4"
     >
-      {hasNextPage && (
-        <div className="flex justify-center pb-2">
-          <Button variant="ghost" size="sm" disabled={isFetching} onClick={onLoadMore}>
-            {isFetching ? m.messages_loading() : m.messages_load_older()}
-          </Button>
-        </div>
-      )}
-      {items.map((item) => {
-        const mine = item.senderId === viewerId;
-        return (
-          <div key={item.id} className={`group flex ${mine ? "justify-end" : "justify-start"}`}>
-            {item.deletedAt !== null ? (
-              <p className="text-muted-foreground my-1 self-center text-xs italic">
-                {m.messages_tombstone()}
-              </p>
-            ) : (
-              <MessageHoldActions
-                enabled={!item.pending}
-                actions={(close) =>
-                  mine ? (
-                    <DeleteOwnAction messageId={item.id} expanded onAction={close} />
-                  ) : (
-                    <ReportMessageAction
-                      messageId={item.id}
-                      body={item.body}
-                      attachments={item.attachments}
-                      expanded
-                      onAction={close}
-                    />
-                  )
-                }
-                className={`max-w-[80%] rounded-2xl px-3.5 py-2 text-sm leading-relaxed ${
-                  mine
-                    ? "bg-primary text-primary-foreground rounded-br-sm"
-                    : "bg-muted text-foreground rounded-bl-sm"
-                }`}
-              >
-                {showSenders && !mine && (
-                  <p className="mb-1 text-xs font-semibold">
-                    {item.senderDeleted
-                      ? m.messages_sender_deleted()
-                      : item.senderName || m.user_unknown()}
-                  </p>
-                )}
-                {item.pending && item.pendingMedia ? (
-                  <PendingMediaChip pendingMedia={item.pendingMedia} />
-                ) : (
-                  <MessageAttachments attachments={item.attachments ?? []} mine={mine} />
-                )}
-                {(item.body ?? "").length > 0 && (
-                  <>
-                    {item.attachments && item.attachments.length > 0 && !item.pending && (
-                      <div className="pt-1" />
-                    )}
-                    <LinkedText text={item.body ?? ""} />
-                  </>
-                )}
-                <span
-                  className={`mt-0.5 block text-right text-[10px] ${
-                    mine ? "text-primary-foreground/70" : "text-muted-foreground"
-                  }`}
-                >
-                  {formatRelativeTime(item.createdAt, locale, m.post_just_now())}
-                </span>
-              </MessageHoldActions>
-            )}
-            {/* A permanently reserved action column: the icon fades in beside
-                the bubble on hover or keyboard focus, and the message never
-                moves — an element appearing in the flex flow would shove the
-                bubble sideways the moment it renders. */}
-            <div className="text-muted-foreground pointer-events-none ml-1 hidden w-7 shrink-0 items-center justify-center self-center opacity-0 transition-opacity group-focus-within:pointer-events-auto group-focus-within:opacity-100 group-hover:pointer-events-auto group-hover:opacity-100 motion-reduce:transition-none md:flex">
-              {mine && item.deletedAt === null && <DeleteOwnAction messageId={item.id} />}
-              {!mine && item.deletedAt === null && (
-                <ReportMessageAction
-                  messageId={item.id}
-                  body={item.body}
-                  attachments={item.attachments}
-                />
-              )}
-            </div>
+      <div className="space-y-1">
+        {hasNextPage && (
+          <div className="flex justify-center pb-2">
+            <Button variant="ghost" size="sm" disabled={isFetching} onClick={onLoadMore}>
+              {isFetching ? m.messages_loading() : m.messages_load_older()}
+            </Button>
           </div>
-        );
-      })}
+        )}
+        {items.map((item) => (
+          <MessageRow key={item.id} item={item} viewerId={viewerId} showSenders={showSenders} />
+        ))}
+      </div>
     </div>
   );
 }
+
+/** Memoised: without it one new message re-renders every bubble in the thread. */
+const MessageRow = memo(function MessageRow({
+  item,
+  viewerId,
+  showSenders,
+}: {
+  item: ThreadItem;
+  viewerId: string;
+  showSenders: boolean;
+}) {
+  const mine = item.senderId === viewerId;
+  return (
+    <div
+      data-slot="message-row"
+      // Where `DeleteMessageDialog` leaves focus. A deleted row holds nothing that takes it.
+      id={`message-${item.id}`}
+      tabIndex={item.deletedAt === null ? undefined : -1}
+      className={`group flex outline-offset-2 ${mine ? "justify-end" : "justify-start"}`}
+    >
+      {item.deletedAt !== null ? (
+        <p className="text-muted-foreground my-1 self-center text-xs italic">
+          {m.messages_tombstone()}
+        </p>
+      ) : (
+        <MessageHoldActions
+          enabled={!item.pending}
+          actions={(close) =>
+            mine ? (
+              <DeleteOwnAction messageId={item.id} expanded onAction={close} />
+            ) : (
+              <ReportMessageAction
+                messageId={item.id}
+                body={item.body}
+                attachments={item.attachments}
+                expanded
+                onAction={close}
+              />
+            )
+          }
+          // Links are underlined; the link colour cannot be read on either bubble.
+          className={`max-w-[80%] rounded-2xl px-3.5 py-2 text-sm leading-relaxed break-words whitespace-pre-line [&_a]:text-current ${
+            mine
+              ? "bg-primary text-primary-foreground rounded-br-sm"
+              : "bg-muted text-foreground rounded-bl-sm"
+          }`}
+        >
+          {showSenders && !mine && (
+            <p dir="auto" className="mb-1 text-xs font-semibold">
+              {senderNameOf(item)}
+            </p>
+          )}
+          {item.pending && item.pendingMedia ? (
+            <PendingMediaChip pendingMedia={item.pendingMedia} />
+          ) : (
+            <MessageAttachments attachments={item.attachments ?? []} mine={mine} />
+          )}
+          {(item.body ?? "").length > 0 && (
+            <>
+              {item.attachments && item.attachments.length > 0 && !item.pending && (
+                <div className="pt-1" />
+              )}
+              {/* On the text alone: on the bubble, `dir` would move the time as well. */}
+              <div dir="auto">
+                <LinkedText text={item.body ?? ""} />
+              </div>
+            </>
+          )}
+          <span
+            className={`mt-0.5 block text-right text-[10px] ${
+              mine ? "text-primary-foreground/90" : "text-muted-foreground"
+            }`}
+          >
+            <RelativeTime date={item.createdAt} />
+          </span>
+        </MessageHoldActions>
+      )}
+      {/* A permanently reserved action column: the icon fades in beside
+          the bubble on hover or keyboard focus, and the message never
+          moves — an element appearing in the flex flow would shove the
+          bubble sideways the moment it renders. A touch screen of any width
+          cannot hover: it has the held menu of `MessageHoldActions` instead. */}
+      <div className="text-muted-foreground pointer-events-none ml-1 hidden w-7 shrink-0 items-center justify-center self-center opacity-0 transition-opacity group-focus-within:pointer-events-auto group-focus-within:opacity-100 group-hover:pointer-events-auto group-hover:opacity-100 motion-reduce:transition-none md:pointer-fine:flex">
+        {/* A message still being sent has no server id to delete by. */}
+        {mine && !item.pending && item.deletedAt === null && (
+          <DeleteOwnAction messageId={item.id} />
+        )}
+        {!mine && item.deletedAt === null && (
+          <ReportMessageAction
+            messageId={item.id}
+            body={item.body}
+            attachments={item.attachments}
+          />
+        )}
+      </div>
+    </div>
+  );
+});
 
 function DeleteOwnAction({
   messageId,
@@ -505,24 +600,15 @@ function DeleteOwnAction({
   expanded?: boolean;
   onAction?: () => void;
 }) {
-  const remove = useAtomValue(deleteMessageAtom);
+  const setDeleting = useSetAtom(deleteMessageDialogAtom);
   return (
     <button
       type="button"
       aria-label={m.messages_delete()}
       title={m.messages_delete()}
-      disabled={remove.isPending}
       onClick={() => {
         onAction?.();
-        remove.mutate(
-          { messageId },
-          {
-            onError: () => {
-              toast.error(m.messages_action_error());
-              remove.reset();
-            },
-          },
-        );
+        setDeleting(messageId);
       }}
       className={
         expanded
@@ -591,6 +677,17 @@ function Composer({
 }) {
   const draftKey = messageDraftKey({ recipientId, conversationId });
   const [draft, setDraft] = useAtom(messageDraftAtomFamily(draftKey));
+  const textRef = useRef<HTMLTextAreaElement>(null);
+  const [focusIn, setFocusIn] = useAtom(composerFocusAtom);
+  // Before the browser handles the next key: with the old text box gone and
+  // this one not focused, that key would be lost and a phone's keyboard close.
+  useLayoutEffect(() => {
+    const text = textRef.current;
+    if (!text || focusIn !== conversationId) return;
+    text.focus();
+    text.setSelectionRange(text.value.length, text.value.length);
+    setFocusIn(null);
+  }, [conversationId, focusIn, setFocusIn]);
   const send = useAtomValue(sendMessageAtom);
   const navigate = useNavigate();
   const queryClient = useAtomValue(queryClientAtom);
@@ -599,8 +696,10 @@ function Composer({
   // post composer runs, so EXIF stripping and byte caps behave identically.
   const [images, setImages] = useState<ComposerAttachment[]>([]);
   const [mediaError, setMediaError] = useState<string | null>(null);
-  const [validating, setValidating] = useState(false);
-  const imageSelectionRef = useRef(0);
+  const stagingRef = useRef<AbortController>(null);
+  const [staging, setStaging] = useState<{ position: number; total: number } | null>(null);
+  const [videoIsValidating, setVideoIsValidating] = useState(false);
+  const validating = videoIsValidating || staging !== null;
 
   // Video: the post composer's upload atoms, scoped to THIS recipient so two
   // drafts never share state. The draft survives remounts of the pane.
@@ -617,31 +716,11 @@ function Composer({
   const recorderRef = useRef<VoiceRecorderHandle | null>(null);
   useEffect(
     () => () => {
-      imageSelectionRef.current += 1;
+      stagingRef.current?.abort();
       recorderRef.current?.cancel();
     },
     [],
   );
-
-  const videoRejectionMessage = (reason: VideoPreflightRejection): string => {
-    switch (reason) {
-      case "size":
-        return m.video_reject_size({ maxMb: String(VIDEO_MAX_BYTES / 1_000_000) });
-      case "type":
-        return m.video_reject_type();
-      case "duration":
-        return m.video_reject_duration({ maxMinutes: String(VIDEO_MAX_DURATION_SECONDS / 60) });
-      case "dimensions":
-        return m.video_reject_dimensions({
-          longEdge: String(VIDEO_MAX_LONG_EDGE),
-          shortEdge: String(VIDEO_MAX_SHORT_EDGE),
-        });
-      case "frameRate":
-        return m.video_reject_frame_rate({ maxFps: String(VIDEO_MAX_FPS) });
-      case "unreadable":
-        return m.video_reject_unreadable();
-    }
-  };
 
   const startRecording = async () => {
     if (recorderRef.current || recording) return;
@@ -706,12 +785,12 @@ function Composer({
         return;
       }
       setMediaError(null);
-      setValidating(true);
+      setVideoIsValidating(true);
       let verdict: VideoSelectionVerdict;
       try {
         verdict = await selectVideo(video, preflightVideo);
       } finally {
-        setValidating(false);
+        setVideoIsValidating(false);
       }
       setMediaError(verdict.accepted ? null : videoRejectionMessage(verdict.reason));
       return;
@@ -720,19 +799,28 @@ function Composer({
       setMediaError(m.post_media_hint());
       return;
     }
-    const selectionId = imageSelectionRef.current + 1;
-    imageSelectionRef.current = selectionId;
+    const controller = new AbortController();
+    stagingRef.current = controller;
     setMediaError(null);
-    setValidating(true);
-    const { next, error } = await stageImages(files, images, {
-      maxBytes: MESSAGE_IMAGE_MAX_BYTES,
-      maxCount: MESSAGE_IMAGE_MAX_COUNT,
-      maxTotalBytes: MESSAGE_IMAGE_MAX_TOTAL_BYTES,
-    });
-    if (selectionId !== imageSelectionRef.current) return;
+    const { next, error } = await stageImages(
+      files,
+      images,
+      { maxCount: MESSAGE_IMAGE_MAX_COUNT, maxTotalBytes: MESSAGE_IMAGE_MAX_TOTAL_BYTES },
+      {
+        signal: controller.signal,
+        onProgress: (position) => setStaging({ position, total: files.length }),
+      },
+    );
+    // Cancelled, and another selection may be under way.
+    if (controller.signal.aborted) return;
     if (error) setMediaError(error === "limit" ? m.post_image_limit() : m.post_image_invalid());
     setImages(next);
-    setValidating(false);
+    setStaging(null);
+  };
+
+  const cancelStaging = () => {
+    stagingRef.current?.abort();
+    setStaging(null);
   };
 
   const hasMedia = images.length > 0 || voiceDraft !== null || videoReady;
@@ -775,6 +863,7 @@ function Composer({
             if (seedUser) {
               seedFirstMessageThread(queryClient, message.conversationId, seedUser, message);
             }
+            if (document.activeElement === textRef.current) setFocusIn(message.conversationId);
             void navigate({
               to: "/messages/$conversationId",
               params: { conversationId: message.conversationId },
@@ -851,6 +940,33 @@ function Composer({
           </Button>
         </div>
       )}
+      {/* Always there: a screen reader can miss a status that arrives with its text. */}
+      <div className={staging ? "mb-2 flex items-center gap-2" : "sr-only"}>
+        <p
+          role="status"
+          className="text-muted-foreground flex min-w-0 flex-1 items-center gap-2 text-xs"
+        >
+          {staging && (
+            <>
+              <Loader2
+                className="size-3.5 shrink-0 animate-spin motion-reduce:animate-none"
+                aria-hidden="true"
+              />
+              {staging.total === 1
+                ? m.post_image_preparing()
+                : m.post_images_preparing({
+                    position: String(staging.position),
+                    total: String(staging.total),
+                  })}
+            </>
+          )}
+        </p>
+        {staging && (
+          <Button type="button" variant="ghost" size="sm" onClick={cancelStaging}>
+            {m.common_cancel()}
+          </Button>
+        )}
+      </div>
       {mediaError && (
         <div
           role="alert"
@@ -859,7 +975,7 @@ function Composer({
           <span>{mediaError}</span>
         </div>
       )}
-      <div className="border-border focus-within:border-primary/50 flex items-end gap-2 rounded-2xl border p-2">
+      <div className="border-input focus-within:border-primary/50 dark:bg-input/30 flex items-end gap-2 rounded-2xl border p-2">
         <div className="flex items-center gap-1">
           <ComposerMediaDialog
             disabled={
@@ -893,9 +1009,10 @@ function Composer({
           )}
         </div>
         <textarea
+          ref={textRef}
+          dir="auto"
           value={draft}
           rows={1}
-          disabled={send.isPending}
           maxLength={MESSAGE_BODY_MAX_LENGTH}
           aria-invalid={excess > 0}
           onChange={(event) => setDraft(event.target.value)}
@@ -903,13 +1020,13 @@ function Composer({
             if (event.key !== "Enter" || event.shiftKey) return;
             // A composition session owns Enter (confirming the candidate);
             // sending under it would fire half-typed text.
-            if (event.nativeEvent.isComposing) return;
+            if (isComposing(event)) return;
             event.preventDefault();
             submit();
           }}
           placeholder={m.messages_composer_placeholder()}
           aria-label={m.messages_composer_placeholder()}
-          className="field-sizing-content max-h-32 min-h-9 min-w-0 flex-1 resize-none overflow-y-auto overscroll-y-contain bg-transparent px-2 py-2 text-base leading-5 outline-none md:text-sm"
+          className="placeholder:text-muted-foreground field-sizing-content max-h-32 min-h-9 min-w-0 flex-1 resize-none overflow-y-auto overscroll-y-contain bg-transparent px-2 py-2 text-base leading-5 outline-none md:text-sm"
         />
         {excess > 0 && (
           <span
@@ -924,6 +1041,8 @@ function Composer({
           className="rounded-full"
           aria-label={m.messages_send()}
           disabled={!canSubmit}
+          // Keeps the focus, and so the phone keyboard, in the text field.
+          onMouseDown={(event) => event.preventDefault()}
           onClick={submit}
         >
           {send.isPending ? (

@@ -56,10 +56,32 @@ test("desktop header search stays centered despite unequal navigation and accoun
   }
 });
 
-test("issue 352: Games sorts and privacy table stay inside a 320px document in both locales", async ({
+test("issue 352: Games sorts, privacy table and settings stay inside a 320px document in both locales", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 320, height: 740 });
+  // The widest control in settings only shows once a Steam account is linked.
+  const displayName = "Gordon Freeman";
+  await page.route("**/api/v1/me/gaming-accounts", (route) =>
+    route.fulfill({
+      json: {
+        items: [
+          {
+            linkId: "link-1",
+            provider: "steam",
+            displayName,
+            visibility: "followers",
+            showRanks: false,
+            showLibrary: true,
+            showMatches: false,
+            publicStatsProfile: false,
+            createdAt: "2026-12-24T00:00:00.000Z",
+          },
+        ],
+        nextCursor: null,
+      },
+    }),
+  );
   for (const locale of ["en", "fr"]) {
     await page
       .context()
@@ -85,6 +107,14 @@ test("issue 352: Games sorts and privacy table stay inside a 320px document in b
     await page.goto("/privacy");
     await expect(page.getByRole("table")).toBeVisible();
     await expectNoPageOverflow(page);
+    await page.goto("/settings/account");
+    await expect(page.getByText(displayName, { exact: true })).toBeVisible();
+    for (const tab of await page.getByRole("tab").all()) {
+      await tab.click();
+      await expect(tab).toHaveAttribute("aria-selected", "true");
+      await expect(page.getByRole("tabpanel").getByText(/^(Loading|Chargement)/)).toHaveCount(0);
+      await expectNoPageOverflow(page);
+    }
   }
 });
 
@@ -131,6 +161,26 @@ test("issue 352: long-author quotes scroll within short viewports and keep submi
   await expect(dialog).toBeHidden();
 });
 
+test("a long dialog scrolls under its title and close button, which stay in view", async ({
+  page,
+  db,
+}) => {
+  const author = await db.createUser(uniqueUser("dialoglayout"));
+  const [post] = await db.seedPosts(author.id, 1, {
+    content: () => Array.from({ length: 30 }, (_, i) => `Line ${i + 1}`).join("\n"),
+  });
+  if (!post) throw new Error("Missing share fixture");
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.goto(`/post/${post.id}`);
+  await page.getByRole("button", { name: "Share this post" }).click();
+  const dialog = page.getByRole("dialog", { name: "Share this post?" });
+  const last = dialog.getByRole("button", { name: "Copy link" });
+  await last.scrollIntoViewIfNeeded();
+  await expectInsideViewport(last, page);
+  await expectInsideViewport(dialog.getByRole("heading"), page);
+  await expectInsideViewport(dialog.getByRole("button", { name: "Close" }), page);
+});
+
 test("mobile navigation reaches all four destinations and exposes moderation only to authorized viewers", async ({
   page,
   bobPage,
@@ -156,6 +206,7 @@ test("mobile navigation reaches all four destinations and exposes moderation onl
   );
   await bobPage.setViewportSize({ width: 320, height: 740 });
   await bobPage.goto("/");
+  await expect(bobPage.getByRole("banner")).toBeVisible();
   await expect(
     bobPage.getByRole("banner").getByRole("link", { name: "Moderation", exact: true }),
   ).toHaveCount(0);

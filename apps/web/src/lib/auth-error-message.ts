@@ -1,4 +1,7 @@
-import { UNVERIFIED_PROVIDER_EMAIL_CODE } from "@my-tuums/auth/rules";
+import {
+  LEGAL_CONSENT_REQUIRED_MESSAGE,
+  UNVERIFIED_PROVIDER_EMAIL_CODE,
+} from "@my-tuums/auth/rules";
 import { m } from "@/paraglide/messages.js";
 
 /**
@@ -21,6 +24,8 @@ const validationMessages = {
   "Username is already taken. Please try another.": () => m.validation_username_taken(),
   "Display Name is required.": () => m.validation_display_name_required(),
   "Your display name must be 50 characters or fewer.": () => m.validation_display_name_length(),
+  "Your display name contains hidden characters. Please type it instead of pasting it.": () =>
+    m.validation_display_name_characters(),
   "Please enter a valid email address.": () => m.validation_email_invalid(),
   "Password must be at least 8 characters long.": () => m.validation_password_length(),
   "Passwords do not match.": () => m.validation_password_mismatch(),
@@ -35,6 +40,9 @@ const validationMessages = {
   "You must be at least 15 years old to create an account.": () => m.validation_dob_age(),
   "You must accept the Terms of Service and Privacy Policy to create an account.": () =>
     m.validation_terms_required(),
+  // The consent dialog sends the version its page was built with. The server
+  // refuses it only once newer documents are out, which that page cannot show.
+  [LEGAL_CONSENT_REQUIRED_MESSAGE]: () => m.legal_consent_outdated(),
   // Shared byte-for-byte with `BIO_TOO_LONG_MESSAGE` in
   // `@my-tuums/auth/rules`. The database hook in packages/auth/src/profile.ts
   // enforces it; the client check is a courtesy anyone can skip.
@@ -44,6 +52,7 @@ const validationMessages = {
   "Profile images are set by uploading a file.": () => m.validation_image_managed(),
   // Better Auth's rate limiter, which answers without a code.
   "Too many requests. Please try again later.": () => m.api_error_too_fast(),
+  "Internal Server Error": () => m.common_something_went_wrong(),
   // The admin plugin's default `bannedUserMessage`, thrown verbatim by the
   // `session.create.before` hook on the password/username/passkey paths
   // (packages/auth/src/index.ts's `admin()` registration takes no override).

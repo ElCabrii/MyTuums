@@ -71,9 +71,12 @@ maintenance. They are not a third hosted environment.
 
 The hosted `wrangler.<target>.jsonc` configs are the Postgres ones: the Workers
 read the database from the `DATABASE_URL` secret (`apps/server/worker/index.ts`,
-jobs `apps/jobs/src/index.ts` are the entries), and placement uses
-`placement.region = "aws:eu-central-1"` so the Worker runs near the PlanetScale
-database ([placement docs](https://developers.cloudflare.com/workers/configuration/placement)).
+jobs `apps/jobs/src/index.ts` are the entries). Both Workers set
+`placement.region = "aws:eu-central-1"`, but it only moves the app Worker: its
+`fetch()` handler runs near the PlanetScale database. Cloudflare never places Cron
+handlers or Workflows and ignores a Worker without `fetch()`, so the jobs Worker may
+run far from the database
+([limits](https://developers.cloudflare.com/workers/configuration/placement/#review-limitations)).
 
 The Worker entrypoints validate each hosted origin, database, media bucket,
 Stream namespace and Access mode as one tuple. Never mix resource bindings
@@ -136,15 +139,24 @@ pnpm --filter @my-tuums/db deploy:preview --target=preview
 pnpm --filter @my-tuums/db deploy:preview --target=production
 ```
 
-Both targets deploy on Postgres; the command refuses a `--database` flag.
+Both targets deploy on Postgres; the command refuses a `--database` flag. It
+deploys only the commit the branch is at on GitHub, so re-running an old workflow
+run cannot replace a newer release; `--allow-rollback` deploys an older one on
+purpose, and CI never passes it. The checkout must be clean and at that commit,
+and is read again before every step.
 
 The command derives the target origin and analytics build flag, builds the
 repository, deploys and verifies the link fetcher, applies the committed
 Postgres migrations, then deploys jobs and the application. The link fetcher has no
 database binding, so it is replaced and proven ready before any schema change.
-Production also deploys branding and then requires `/health` to report ok within
-a minute. Preview's `/health` sits behind the same Access policy as the
-application, so a plain request only reaches the Access login page; check it
+A migration that waits 10 seconds for a table another query is using gives up and
+rolls back, because every later query on that table waits behind it: run the
+deploy again. Production also deploys branding and then requires `/health` to
+report ok, and to name the release just deployed, within a minute. Preview's
+`/health` sits behind the same Access policy as the application. With
+`CF_ACCESS_CLIENT_ID` and `CF_ACCESS_CLIENT_SECRET` in the environment the
+command checks it the same way; without them it prints `NOT VERIFIED` (a warning
+on the run in CI, whose `ci-fast.yml` does not pass them yet), so check it
 through Access before reopening writes. Both hosted jobs Workers keep their
 minute Cron schedule so durable video, notification and game-sync recovery
 continues after deployment.
@@ -156,9 +168,10 @@ host, PlanetScale branch id (the part after the dot in a login's user name,
 for example `postgres.<branch id>`) and app role are recorded in
 `packages/db/pg-environments.json`; a host or branch that does not match, a
 pooled address or a database/bucket marker naming another environment refuses
-before anything is deployed. The deploy also lists both Workers' secret names
-with `wrangler secret list` and refuses unless each carries `DATABASE_URL`,
-naming the Worker. Before either of those, a deploy without `--maintenance`
+before anything is deployed. So does a migration that Drizzle would skip on that
+database (see [Migrations](#migrations)). The deploy also lists both Workers'
+secret names with `wrangler secret list` and refuses unless each carries
+`DATABASE_URL`, naming the Worker. Before any of those, a deploy without `--maintenance`
 reads both Workers' live `MAINTENANCE_MODE` and stops if writes are frozen (see
 [Write maintenance mode](#write-maintenance-mode)). `--dry-run` prints the checks
 without running them:
@@ -177,7 +190,8 @@ managed login looks like `pscale_api_<id>` (preview is
 `pscale_api_ebowcjhh0opt`; production is `mytuums_production_app`) — so read it
 back and record it as `appRole` in `packages/db/pg-environments.json`; never
 assume a name such as `mytuums_preview_app`. `pnpm db:grant` grants exactly
-what the app needs. No password is handled by the repository.
+what the app needs, including an explicit `CONNECT`, and stops if the login
+could not connect without `PUBLIC`'s. No password is handled by the repository.
 
 GitHub Actions runs that same command after the target's required checks
 pass for the exact pushed commit, or for a pull request with the same files
@@ -194,7 +208,10 @@ Hyperdrive is not used: measured from the placed preview Worker, the direct
 pooled connection answered each query in about 3 ms where the Hyperdrive binding
 took 18-20 ms (full numbers in [postgres-design](postgres-design.md#connections)).
 Because pg-cloudflare's socket has no `cork`, `packages/db/src/socket-cork.ts`
-adds it, joining each query's protocol messages into one write.
+adds it, joining each query's protocol messages into one write. It also makes a
+socket that is given up report its end at once: pg-cloudflare's does so only once
+TCP and TLS are up, so a connection the server never answered used to outlive its
+timeout.
 
 The app and jobs Workers read one secret, `DATABASE_URL`: the app login's
 PgBouncer URL, never the migration login. Set it on both Workers, piping the
@@ -226,6 +243,21 @@ pscale branch resize mytuums <branch> --parameters pgbouncer.query_timeout=30 \
 
 Both branches (`preview`, `main`) have it since 2026-12-05. The client keeps its
 own query timer (10 s app, 30 s jobs).
+
+Switch Postgres's JIT compiler off on both branches too. It is on by default and
+compiles every query whose estimated cost passes 100,000, which takes most of the time
+of a short one ([measured](postgres-design.md#patterns)). Look at the live value first;
+the change needs no restart:
+
+```bash
+pscale branch parameters list mytuums <branch> --namespace pgconf --internal=false
+pscale branch resize mytuums <branch> --parameters pgconf.jit=off --wait
+```
+
+As of 2026-12-24 the value has been neither read nor changed on either branch. The CLI
+refuses a parameter that the list does not show; `show jit;` then reads the value, and
+`alter database <name> set jit = off`, run as the database's owner, sets it for new
+connections.
 
 Releases apply incremental committed migrations only; see
 [Migrations](#migrations).
@@ -314,8 +346,16 @@ pnpm db:test:setup
 ```
 
 Drizzle silently skips a migration dated (`when` in `packages/db/drizzle-pg/meta/_journal.json`) before the
-last applied one. When two branches each add a migration, the second to merge
-regenerates its own; `packages/db/scripts/migration-journal.test.ts` fails otherwise.
+last applied one, and one that was changed after it ran. `pnpm db:migrate` and the
+deploy refuse both and name the migration. When two branches each add a migration,
+the second to merge regenerates its own;
+`packages/db/scripts/migration-journal.test.ts` fails otherwise.
+
+Keep a refused migration that another environment already ran, and repair the
+database that refuses it. As the migration login, in one transaction, run the SQL
+that it missed and correct the migration's row in `drizzle.__drizzle_migrations`:
+`hash` is the file's `sha256sum`, `created_at` its `when`. A local development
+database only needs `pnpm dev:db:reset`.
 
 Migrations use Drizzle's committed ledger and run before deployment, never at
 Worker startup. Locally, point `DATABASE_URL` at the loopback development
@@ -337,7 +377,8 @@ Every destructive Postgres tool now also takes
 `--environment=preview|production` (or `development|test` for a loopback
 database). It checks both the host and the branch id after the dot in the login
 against `packages/db/pg-environments.json`, so preview and production — which
-share a host — cannot be confused. The typed confirmation is
+share a host — cannot be confused. The database must be `postgres`: the preview
+branch also holds MyTuums-Gaming's `mytuums_gaming`. The typed confirmation is
 `<environment> <branch id>` (for example `preview 5cvdpl88im3b`), never a
 password. This covers `db:migrate`, `db:grant`,
 `db:promote`, `db:grant:founder`, `prune:notifications` and the
@@ -347,7 +388,8 @@ Every database change must also work with the previous application version:
 add tables, columns, indexes and triggers first and remove them in a later
 release, so a mixed rollout during the deploy keeps both versions working. If a
 deploy fails after migrations were applied, fix the cause and rerun the
-deployment; never undo a schema change by hand.
+deployment; never undo a schema change by hand. One that stops after a Worker
+was replaced names, in its error, those that are already live.
 
 ## Backups and exports
 
@@ -438,20 +480,24 @@ None of these alerts exists until someone creates it in the dashboard. In the
 [Query Builder](https://developers.cloudflare.com/workers/observability/query-builder/),
 filter on the event's own fields:
 
-| Question                      | Filter                                                             | Alert when                                                                     |
-| ----------------------------- | ------------------------------------------------------------------ | ------------------------------------------------------------------------------ |
-| Is Postgres reachable?        | `event = health_check_failed`                                      | any; only a probe of `/health` logs it, so point an uptime check there         |
-| Did the app start?            | `event = application_initialization_failed`                        | any; every request answers 503 while it lasts                                  |
-| Is it the right environment?  | `event = environment_identity_refused`                             | any                                                                            |
-| Is the minute Cron alive?     | `event = jobs_cron_heartbeat`                                      | fewer than 5 in 10 minutes; `mode` is `maintenance_skipped` during a freeze    |
-| Did the Cron fail?            | `event = jobs_cron_failed`                                         | more than 2 in 10 minutes                                                      |
-| Did a daily job fail?         | `event = daily_job_failed`, grouped by `job`                       | any (`game-sync` starts at 00:00, `inventory` at 03:00, `prune` at 04:00, UTC) |
-| Did a daily job run?          | `event = daily_job_completed`, grouped by `job`                    | a job has none in 26 hours                                                     |
-| Are queries failing?          | `event = db_query_failed` and `level = error`, grouped by `dbCode` | more than 10 in 5 minutes                                                      |
-| Did a release break browsers? | `event = client_error_reported`, grouped by `release`              | more than 50 in 10 minutes, or well above the previous release                 |
-| Is the link fetcher down?     | `event = link_fetch_failed` and `level = error`                    | more than 10 in 10 minutes; a dead external link is a `warn` with `status` 502 |
+| Question                      | Filter                                                              | Alert when                                                                     |
+| ----------------------------- | ------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| Is Postgres reachable?        | `event = health_check_failed`                                       | any; only a probe of `/health` logs it, so point an uptime check there         |
+| Did the app start?            | `event = application_initialization_failed`                         | any; every request answers 503 while it lasts                                  |
+| Is it the right environment?  | `event = environment_identity_refused`                              | any                                                                            |
+| Is the minute Cron alive?     | `event = jobs_cron_heartbeat`                                       | fewer than 5 in 10 minutes; `mode` is `maintenance_skipped` during a freeze    |
+| Did the Cron fail?            | `event = jobs_cron_failed`                                          | more than 2 in 10 minutes                                                      |
+| Did a daily job fail?         | `event = daily_job_failed`, grouped by `job`                        | any (`game-sync` starts at 00:00, `inventory` at 03:00, `prune` at 04:00, UTC) |
+| Did a daily job run?          | `event = daily_job_completed`, grouped by `job`                     | a job has none in 26 hours                                                     |
+| Are queries failing?          | `event = db_query_failed` and `level = error`, grouped by `dbCode`  | more than 10 in 5 minutes                                                      |
+| Did a release break browsers? | `event = client_error_reported`, grouped by `release`               | more than 50 in 10 minutes, or well above the previous release                 |
+| Is Gaming answering?          | `event = gaming_call_failed`, grouped by `method` and `outcome`     | more than 20 in 10 minutes; `unbound` means there is no `GAMING_API` binding   |
+| Are unlinks stuck?            | `event = gaming_intents_delivered`, maximum of `oldestPendingHours` | 24 or more: someone's deleted gaming data is still in Gaming                   |
+| Is the link fetcher down?     | `event = link_fetch_failed` and `level = error`                     | more than 10 in 10 minutes; a dead external link is a `warn` with `status` 502 |
 
-The thresholds are starting points; adjust them once a normal week is known.
+The thresholds are starting points; adjust them once a normal week is known. A daily
+job whose minute Cron missed (an outage, a freeze) starts at the next full hour of the
+same UTC day.
 
 - **Counts:** create a [monitor](https://developers.cloudflare.com/notifications/monitors/)
   on the `logs.workersLogs` dataset. It needs one numeric column named `value`.
@@ -542,24 +588,34 @@ eligible pushes to `release/**` deploy preview. Other branches do not deploy.
 
 ## Maintenance
 
-All operator commands default to the persistent local resource pair. Hosted
-work always names the environment and includes `--remote`:
+The commands that use the media bucket or queue a sync default to the persistent
+local resource pair; for hosted work they need the environment and `--remote`:
 
 ```bash
-pnpm db:promote <username> <moderator|staff|admin>
-pnpm db:grant:founder <username>
 pnpm games:seed
 pnpm games:sync
 pnpm games:add 55220
 pnpm --filter @my-tuums/api reconcile:media
-pnpm --filter @my-tuums/api prune:notifications --retention-days=90
 
 pnpm games:sync --remote --environment=preview
 pnpm games:sync --remote --environment=production
 pnpm games:add 55220 --remote --environment=production
 pnpm --filter @my-tuums/api reconcile:media --remote --environment=preview
-pnpm --filter @my-tuums/api prune:notifications --retention-days=90 --apply --remote --environment=production
 ```
+
+The commands that only write to the database always need `--environment`, locally
+too, and refuse `--remote`:
+
+```bash
+pnpm db:promote <username> <moderator|staff|admin> --environment=development
+pnpm db:grant:founder <username> --environment=development
+pnpm --filter @my-tuums/api prune:notifications --retention-days=90 --environment=local
+
+pnpm db:grant:founder <username> --environment=production
+pnpm --filter @my-tuums/api prune:notifications --retention-days=90 --environment=production --apply
+```
+
+Every command that writes asks for its target to be typed back first.
 
 `games:sync` records an intent; the selected jobs Worker's scheduled recovery
 dispatches it. `games:add <igdb-id>` publishes one game immediately through the
@@ -619,7 +675,8 @@ blind, and For you went from 32 ms to 1,244 ms on 12,000 posts.
 Every day at 04:00 UTC the pruning Workflow permanently erases what people deleted,
 empty groups and old logins (docs/product.md, "Content people deleted"). The jobs
 Worker's `CONTENT_ERASURE` variable, `on` or `off`, controls that part alone: with
-`off`, old notifications and moderation records are still pruned. Any other value,
+`off`, old notifications, moderation records and link previews not fetched for 90
+days are still pruned. Any other value,
 or none, erases nothing and ends the whole run errored, every retry included.
 
 - **At once:** in the Cloudflare dashboard, open the `mytuums-production-jobs`
@@ -629,8 +686,9 @@ or none, erases nothing and ends the whole run errored, every retry included.
 - **For good:** set it to `off` in `apps/jobs/wrangler.production.jsonc`, commit and
   deploy as usual.
 
-A run reads the value when it starts, so do this before 04:00 UTC. A run already in
-progress may finish with the value it started with; a small backlog takes seconds.
+A run reads the value when it starts, so do this before 04:00 UTC, or, if Cron missed
+that minute, before the next full hour. A run already in progress may finish with the
+value it started with; a small backlog takes seconds.
 To stop a long one, switch `CONTENT_ERASURE` off first, then terminate the instance
 (`prune-<start time in milliseconds>-<n>`). If it is ever started again, it reads
 the new value. Pausing or terminating without the switch stops only that run, not
@@ -649,8 +707,14 @@ To resume, set it back to `on` the same way. The next run catches up.
 `writes-blocked` on both the app and jobs Workers before copying a database:
 pages, public reads, `/live`, `/health` and media reads keep working, while
 API mutations, auth POSTs, uploads, media writes and push subscriptions answer
-503, and the jobs Cron writes nothing. Workflows that are already running are
-not cancelled; wait for them to finish.
+503, and the jobs Cron writes nothing. So do the auth GETs that write: OAuth
+callbacks, email verification and the two that start a passkey, which each store
+a challenge. Reads leave expired sessions and verifications in place, so the
+database stays still. Workflows that are already running are
+not cancelled; wait for them to finish. The daily jobs a freeze made Cron miss start
+at the first full hour after it, on the same UTC day, the media inventory and the
+permanent erasures included: after a restore, check the database against the bucket
+before you lift the freeze.
 
 It is a Worker variable passed on every deploy, not a secret, so a secret cannot
 silently keep the site read-only afterwards. The deploy command has no default
@@ -671,7 +735,8 @@ for `--maintenance`:
   cannot be read for any other reason, pass `--maintenance=off`.
 
 So a merge that lands during a freeze makes the CI deploy fail rather than reopen
-writes. Re-run it after the copy: when the freeze is lifted it passes unchanged.
+writes. Re-run it after the copy: when the freeze is lifted it passes unchanged,
+as long as the branch has not moved on since.
 To deploy on purpose during a freeze, run the command by hand with
 `--maintenance=writes-blocked` (deploy and keep the freeze) or
 `--maintenance=off` (lift it). The mode is read at the start and once more just

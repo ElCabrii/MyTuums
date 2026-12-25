@@ -18,6 +18,8 @@ export const configuration = z
     // Absent or "off" is normal operation; "writes-blocked" is set for the
     // database copy. Deployed per release with `wrangler deploy --var`.
     MAINTENANCE_MODE: z.enum(["off", "writes-blocked"]).default("off"),
+    /** What `/health` names, so a deploy can wait for it. Set by the deploy command only. */
+    RELEASE: z.string().optional(),
     MIN_CLIENT_IOS: z.string().regex(clientVersionPattern).or(z.literal("")).optional(),
     MIN_CLIENT_ANDROID: z.string().regex(clientVersionPattern).or(z.literal("")).optional(),
     MIN_CLIENT_DESKTOP: z.string().regex(clientVersionPattern).or(z.literal("")).optional(),

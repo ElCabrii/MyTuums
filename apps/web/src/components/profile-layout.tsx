@@ -155,16 +155,16 @@ export function ProfileLayout() {
   const hasViewableAvatar = Boolean(profile.image && failedAvatarUrl !== profile.image);
 
   // The `suspended` flag is the server's contract for a banned profile (see
-  // `user.byUsername`): the profile resolves instead of 404ing, and the page
-  // renders a stub rather than the full profile — no bio, no counts, no
-  // Follow affordance. The account cannot sign in while the ban holds, so
-  // the stub never needs to explain itself to its own owner. For the staff
-  // who imposed the sentence, the same stub is the one place to lift it:
-  // the gate mirrors `moderation.unbanUser`'s own gate (`staffProcedure`,
-  // packages/api/src/procedures.ts) — the tier that can impose a ban is the
-  // tier that can undo it, so the button never renders for a role the
-  // server would 403. On success the mutation's cache sweep refetches
-  // `user.byUsername`, and the stub swaps back to the full profile.
+  // `GET /api/v1/users/{username}`): the profile resolves instead of 404ing,
+  // and the page renders a stub rather than the full profile — no bio, no
+  // counts, no Follow affordance. The account cannot sign in while the ban
+  // holds, so the stub never needs to explain itself to its own owner. For
+  // the staff who imposed the sentence, the same stub is the one place to
+  // lift it: the gate mirrors the unban route's own (staff,
+  // packages/api/src/rest/moderation/routes.ts) — the tier that can impose a
+  // ban is the tier that can undo it, so the button never renders for a role
+  // the server would 403. On success the mutation's cache sweep refetches the
+  // profile query, and the stub swaps back to the full profile.
   if (profile.suspended) {
     return (
       <ProfileMessage icon={ShieldAlert} title={`@${handle}`}>
@@ -246,6 +246,7 @@ export function ProfileLayout() {
                 user={profile}
                 alt={m.profile_avatar_alt({ name: displayName })}
                 className="border-background ring-primary/20 bg-background h-28 w-28 border-4 shadow-xl ring-2 sm:h-36 sm:w-36"
+                sizes="144px"
                 fallbackClassName="text-2xl sm:text-3xl font-bold bg-primary text-primary-foreground"
                 onImageLoadingStatusChange={(status) => {
                   if (status === "error") setFailedAvatarUrl(profile.image);
@@ -257,6 +258,7 @@ export function ProfileLayout() {
               user={{ name: profile.name, image: null }}
               alt={displayName}
               className="border-background ring-primary/20 bg-background h-28 w-28 border-4 shadow-xl ring-2 sm:h-36 sm:w-36"
+              sizes="144px"
               fallbackClassName="text-2xl sm:text-3xl font-bold bg-primary text-primary-foreground"
             />
           )}
@@ -329,7 +331,10 @@ export function ProfileLayout() {
         <div className="mb-6 space-y-3">
           <div>
             <div className="flex flex-wrap items-end gap-2">
-              <h1 className="min-w-0 text-2xl font-bold tracking-tight [overflow-wrap:anywhere] sm:text-3xl">
+              <h1
+                dir="auto"
+                className="min-w-0 text-2xl font-bold tracking-tight [overflow-wrap:anywhere] sm:text-3xl"
+              >
                 {displayName}
               </h1>
               {/* Earned badges (issue #308) — the API's display set, already
@@ -344,7 +349,10 @@ export function ProfileLayout() {
               emits React text children and profile links rather than HTML, so
               linkification does not create an escaping boundary. */}
           {profile.bio && (
-            <p className="max-w-2xl text-sm leading-relaxed [overflow-wrap:anywhere] whitespace-pre-line">
+            <p
+              dir="auto"
+              className="max-w-2xl text-sm leading-relaxed [overflow-wrap:anywhere] whitespace-pre-line"
+            >
               <LinkedText text={profile.bio} />
             </p>
           )}
@@ -356,7 +364,9 @@ export function ProfileLayout() {
                   <span className="text-foreground font-bold">
                     {formatCount(profile.followingCount, getLocale())}
                   </span>{" "}
-                  <span className="text-muted-foreground">{m.follow_following()}</span>
+                  <span className="text-muted-foreground">
+                    {profile.followingCount === 1 ? m.follow_following_one() : m.follow_following()}
+                  </span>
                 </span>
                 <span>
                   <span className="text-foreground font-bold">

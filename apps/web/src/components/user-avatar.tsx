@@ -18,6 +18,8 @@ interface UserAvatarProps {
   user: AvatarUser | null | undefined;
   /** Sizing and any per-site decoration. */
   className?: string;
+  /** The widest this one is drawn, for picking a file. Only needed above 48 px. */
+  sizes?: string;
   /** Applied to the initials, which need their own type scale at large sizes. */
   fallbackClassName?: string;
   /**
@@ -60,15 +62,14 @@ function avatarSrcSet(image: string | null | undefined): string | undefined {
 export function UserAvatar({
   user,
   className,
+  sizes = "48px",
   fallbackClassName,
   alt,
   onImageLoadingStatusChange,
 }: UserAvatarProps) {
   const displayName = user?.name ?? null;
   // `sizes` is the srcset's other half: without it a browser assumes 100vw
-  // and over-downloads for what is usually a 40 px disc. The profile header
-  // is the largest avatar this app draws (~128 px), so every call site is
-  // covered by the 96/256 pair within it.
+  // and over-downloads for what is usually a 40 px disc.
   const src = user?.image || undefined;
 
   return (
@@ -76,7 +77,7 @@ export function UserAvatar({
       <AvatarImage
         src={src}
         srcSet={avatarSrcSet(user?.image)}
-        sizes="128px"
+        sizes={sizes}
         alt={alt ?? displayName ?? ""}
         onLoadingStatusChange={onImageLoadingStatusChange}
       />

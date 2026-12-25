@@ -355,7 +355,7 @@ it("does not let failed provider requests hold a place, and keeps their cleanup"
   await expect(uploads.begin(owner.id, 10)).rejects.toMatchObject({ reason: "limit" });
 });
 
-it("tells the caller the limit through the video.begin procedure", async () => {
+it("tells the caller the limit when an upload begins", async () => {
   const owner = await createTestUser();
   const { uploads } = provider();
   for (let count = 0; count < 3; count++) await uploads.begin(owner.id, 10);

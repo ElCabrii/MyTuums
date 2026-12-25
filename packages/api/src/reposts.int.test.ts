@@ -12,6 +12,7 @@ import {
   createTestUser,
   freshSessionFor,
   seedPosts,
+  setUserBan,
   setUserRole,
   truncateAll,
   type TestUser,
@@ -37,8 +38,8 @@ async function createModerator(): Promise<TestUser> {
 /**
  * A repost at a chosen instant — the same timestamp control `seedPosts` gives
  * posts, because the feed assertions need a repost's event to sit at a known
- * position relative to authored posts. Procedure-level behaviour (idempotency,
- * counts) always goes through `post.repost`/`post.unrepost` like production.
+ * position relative to authored posts. The behaviour of a repost (idempotency,
+ * counts) always goes through `api.post.repost`/`unrepost`, like production.
  */
 async function seedRepost(postId: string, userId: string, createdAt: Date): Promise<void> {
   await db.insert(postRepost).values({ postId, userId, createdAt });
@@ -345,6 +346,23 @@ describe("reposts in feeds", () => {
     expect(event?.repostCount).toBe(0);
     expect(event?.viewerHasLiked).toBe(false);
     expect(event?.viewerHasReposted).toBe(false);
+  });
+
+  it.each(["block", "ban"] as const)("a %s hides the reposter's event", async (reason) => {
+    const author = await createTestUser();
+    const reposter = await createTestUser();
+    const viewer = await createTestUser();
+    const [original] = await seedPosts(author.id, 1);
+    await seedRepost(original.id, reposter.id, new Date());
+    const events = async () =>
+      (await api.post.list(contextFor(viewer))).items
+        .filter((item) => item.id === original.id)
+        .map((item) => item.repostedBy?.id ?? null);
+    expect(await events()).toEqual([reposter.id, null]);
+
+    if (reason === "ban") await setUserBan(reposter.id, { reason: "spam", expiresAt: null });
+    else await api.moderation.block(contextFor(reposter), { userId: viewer.id });
+    expect(await events()).toEqual([null]);
   });
 
   it("an authorId feed without includeReposts stays the author's own activity — the compatibility default every existing client relies on", async () => {

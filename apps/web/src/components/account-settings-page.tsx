@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
 import { ArrowLeft, LockKeyhole, ShieldCheck, SlidersHorizontal, UserRound } from "lucide-react";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
@@ -23,6 +23,7 @@ import { TwoFactorSection } from "@/components/settings/two-factor-section";
 import { PasskeySection } from "@/components/settings/passkey-section";
 import { SessionsSection } from "@/components/settings/sessions-section";
 import { LinkedAccountsSection } from "@/components/settings/linked-accounts-section";
+import { GamingAccountsSection } from "@/components/settings/gaming-accounts-section";
 import { BlockedUsersSection } from "@/components/settings/blocked-users-section";
 import { DeleteAccountSection } from "@/components/settings/delete-account-section";
 import { SignOutSection } from "@/components/settings/sign-out-section";
@@ -39,6 +40,10 @@ export function AccountSettingsPage() {
   const { tab = "account", error: oauthError } = routeApi.useSearch();
   const navigate = useNavigate();
   const signInAgain = useSignInAgain();
+
+  // A tab loads on its first visit, then stays: a half-typed form survives a switch.
+  const [opened, setOpened] = useState<SettingsTab[]>([tab]);
+  if (!opened.includes(tab)) setOpened([...opened, tab]);
 
   const resetPasskeyForms = useSetAtom(resetPasskeyFormsAtom);
   const closePanel = useSetAtom(openTwoFactorPanelAtom);
@@ -126,7 +131,7 @@ export function AccountSettingsPage() {
             }
           />
         )}
-        <TabsContent value="account" keepMounted className="space-y-5">
+        <TabsContent value="account" keepMounted={opened.includes("account")} className="space-y-5">
           <h2 className="font-semibold">{m.settings_account_intro()}</h2>
           <div className="bg-muted/40 rounded-2xl border p-4">
             <p className="text-muted-foreground text-xs">{m.auth_field_email()}</p>
@@ -134,24 +139,33 @@ export function AccountSettingsPage() {
           </div>
           <HandleSection />
           <LinkedAccountsSection />
+          <GamingAccountsSection />
           <SignOutSection />
           <DeleteAccountSection />
         </TabsContent>
-        <TabsContent value="security" keepMounted className="space-y-5">
+        <TabsContent
+          value="security"
+          keepMounted={opened.includes("security")}
+          className="space-y-5"
+        >
           <h2 className="font-semibold">{m.settings_security_intro()}</h2>
           <PasswordSection />
           <TwoFactorSection />
           <PasskeySection />
           <SessionsSection />
         </TabsContent>
-        <TabsContent value="privacy" keepMounted className="space-y-5">
+        <TabsContent value="privacy" keepMounted={opened.includes("privacy")} className="space-y-5">
           <h2 className="font-semibold">{m.settings_privacy_intro()}</h2>
           <PrivacySection />
           <FollowRequestsSection />
           <BlockedUsersSection />
           <AnalyticsSection />
         </TabsContent>
-        <TabsContent value="preferences" keepMounted className="space-y-5">
+        <TabsContent
+          value="preferences"
+          keepMounted={opened.includes("preferences")}
+          className="space-y-5"
+        >
           <h2 className="font-semibold">{m.settings_preferences_intro()}</h2>
           <PreferencesSection />
         </TabsContent>

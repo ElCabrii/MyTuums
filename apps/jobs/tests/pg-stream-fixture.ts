@@ -95,3 +95,15 @@ export default class StreamFixture extends WorkerEntrypoint<Env> {
     return { translated_text: "Explorez un monde fantastique." };
   }
 }
+
+/** MyTuums-Gaming behind a real RPC binding: it records each call it answers. */
+export class GamingFixture extends WorkerEntrypoint<Env> {
+  async unlinkAccount(call: { requestId: string; deadline: string }, input: { linkId: string }) {
+    await withRequestDatabase(this.env.DATABASE_URL, (request) =>
+      request.db.execute(
+        sql`insert into test_unlink (link_id, deadline) values (${input.linkId}, ${call.deadline})`,
+      ),
+    );
+    return { ok: true, data: { removed: true } };
+  }
+}

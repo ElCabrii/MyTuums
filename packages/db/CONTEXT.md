@@ -63,9 +63,27 @@ stay text.
   `post_account_tombstone` makes any other null author a refusal. The trigger
   runs before the unchanged `ON DELETE CASCADE` foreign keys and covers every
   deletion path, not only the purge.
+- **`gaming_sync_intent` is written only by triggers** (migration
+  `0017_gaming_triggers`), one row per link with the latest state
+  MyTuums-Gaming must reach. A worker may lease, reschedule and delete a row, and
+  deletes it only while `revision` and `desired_state` are the ones it sent.
+  - A new `user_gaming_account` sends revision 1. Changing `public_stats_profile`
+    or `show_library` always raises `revision`; the other columns send nothing.
+  - `user.banned` and `user.deletion_requested_at` pause: any change to either
+    raises `revision` on each of the account's links. `ban_expires` passing changes
+    no row, so an expired suspension resumes at the next sign-in, when Better Auth
+    clears `banned`.
+  - `unlinked` is final. It comes from deleting a link (cascades included) or a
+    `verifying` `gaming_link_attempt` with no published link, and publishing that
+    link ID afterwards is refused (`gaming_link_ended`, SQLSTATE 23514).
+  - Publishing is one transaction: lock the user, then the attempt, insert the link,
+    then delete the attempt. A ban and a deletion also take the user first and reach
+    the attempt through its session, so the other order deadlocks. End a `verifying`
+    attempt by deleting it: moving it to `abandoned` first skips the undo.
 - **Connections are explicit.** No database is constructed at module import;
-  callers supply the environment's `DATABASE_URL` and get one pool per request
-  or Workflow step. Test databases are guarded `_test` Postgres databases.
+  callers supply the environment's `DATABASE_URL` and get one client per request
+  or Workflow step, not a pool (`withRequestDatabase`). Test databases are guarded
+  `_test` Postgres databases.
 - **Atomic changes are explicit transactions.** Keep every guard in the same
   transaction as its write, and keep provider I/O (storage, video, AI, email)
   outside it.
@@ -77,7 +95,7 @@ stay text.
   deployment command applies them once, before the Workers are replaced
   ([operations](../../docs/operations.md#migrations)). The deployed baseline is never regenerated or reset.
 - **Custom SQL survives table rebuilds.** Drizzle Kit cannot express some of
-  what the app needs (expression indexes, triggers). Hand-written migrations own
+  what the app needs (functions, triggers). Hand-written migrations own
   those; the next migration that rebuilds a table must carry them forward.
 - **Composite primary keys are the idempotency mechanism.** Uniqueness for
   likes, reposts, follows, reports, blocks and stamped badges lives in the PK, so
@@ -104,6 +122,8 @@ stay text.
   recorded by database triggers inside the transition that creates it (cancel,
   supersede, post or account cascade) and has no owner foreign key; intents
   hold IDs and retry timestamps, never text. Provider I/O happens outside the transaction.
+  No trigger covers a deleted link card, so the 90-day sweep
+  (`deleteStaleLinkCards` in `packages/api`) writes those intents itself.
 - **Video state.** Rows require a creator identity and keep a private upload
   capability, provider UID, deadline and verified Stream metadata; publication's
   first transaction statement latches author/target/deadline eligibility, and a
@@ -112,9 +132,10 @@ stay text.
   `feedRankSnapshot` holds ordered IDs with repost attribution, never post text;
   expiry is enforced by the reader, and rows are reaped opportunistically.
 - **Test execution has no remote path.** `src/testing/index.ts` applies committed
-  migrations to a loopback `_test` database only. The maintenance CLIs default to
-  local state; hosted data needs `--remote --environment=preview|production` and a
-  `DATABASE_URL` matching `pg-environments.json`.
+  migrations to a loopback `_test` database only. No maintenance CLI touches hosted
+  data without `--environment=preview|production` and a `DATABASE_URL` matching
+  `pg-environments.json`; the ones that open the bucket or queue a sync also need
+  `--remote`.
 
 ## Migrations
 
@@ -122,13 +143,24 @@ stay text.
 Drizzle-generated baseline, `0001_triggers.sql` the hand-written triggers,
 `0002_unaccent.sql` and `0003_search_fold.sql` the search fold (replaced by the
 hand-written `0013_search_fold_plpgsql.sql`), and later files
-Drizzle-generated except where noted as hand-written.
+Drizzle-generated except where noted as hand-written. `0018_post_hashtags_gin.sql`
+is both: the generated index needs the hand-written function above it.
+
+`scripts/migrate.ts` runs them under a 10-second `lock_timeout`: every later query
+on a table waits behind a blocked schema change, so a migration stuck behind a long
+query gives up, rolls back and says so. Run it again later.
+
+A migration that ran anywhere is final. Drizzle compares only dates, so it would skip,
+without an error, a migration older than the newest one a database ran and one that was
+changed after it ran. `assertMigrationHistory` refuses both, in `scripts/migrate.ts` and
+early in a deploy ([what to do then](../../docs/operations.md#migrations)).
 
 ## Postgres layout
 
-The schema and migrations live in `src/schema/` and `drizzle-pg/`. 39 tables (the design's 43 minus `rate_limit`,
+The schema and migrations live in `src/schema/` and `drizzle-pg/`. 44 tables (the design's 43 minus `rate_limit`,
 `post_media_upload` and the three `game_catalog_*` tables, plus
-`game_catalog_lease`), auth tables hand-copied from the `auth` CLI's pg-adapter
+`game_catalog_lease`, `environment_identity`, `native_authorization_code` and the
+three gaming tables), auth tables hand-copied from the `auth` CLI's pg-adapter
 output with `timestamptz(3)`, and text IDs throughout.
 
 | Path                           | What it is                                                                                                                                |
@@ -143,8 +175,8 @@ output with `timestamptz(3)`, and text IDs throughout.
 - **Five D1 triggers are gone on purpose.** `user_delete_post_tree` is replaced by
   `post.parent_id ... ON DELETE CASCADE`; `game_favorite_move_count`,
   `link_card_media_deleted`, `game_cover_deleted` and `stream_video_deleted` were
-  checked against the code before dropping (only test truncation and the video
-  cleanup job delete those rows, and neither needs a cleanup intent).
+  checked against the code before dropping. New code that deletes such a row must
+  queue its files itself, as the link-card sweep does.
 - **The 13 kept triggers behave as they did on D1, with one exception:** since `0014`,
   `message_content_immutable` lets a deleted message's text be emptied. Functions pin
   `search_path = ''` and name `public.` explicitly.
@@ -153,13 +185,18 @@ output with `timestamptz(3)`, and text IDs throughout.
 - **Test databases are guarded.** `src/testing/index.ts` refuses any name not ending in
   `_test` and any host other than localhost, and copies every per-file database from
   one template migrated once per migration-set hash. Column defaults use `now()`.
+  Worktrees share one local server, so names carry a mark made from the checkout's
+  path and `pnpm db:test:setup` drops only its own checkout's leftovers.
 - **Local server.** `pnpm dev` starts `compose.dev.yml` (image pinned by digest,
   `127.0.0.1:55434`, named volume `mytuums-dev-data`, database
   `mytuums_development`) and migrates it through `src/development.ts`; the
   same module refuses non-loopback hosts and `_test` names. `pnpm dev:db:down`
   stops it and `pnpm dev:db:reset` drops and recreates the database after a
   typed confirmation. The test suite uses `compose.postgres.yml` separately
-  (`127.0.0.1:55432`, tmpfs data; CI sets `PG_TEST_PORT=0` for a free port). `pnpm verify` does not need either server; the
+  (Postgres on `127.0.0.1:55432`, tmpfs data, and PgBouncer in transaction mode on
+  `127.0.0.1:55433`; CI sets `PG_TEST_PORT=0` for free ports). The API suites set
+  `PG_TEST_POOLED`, so they reach Postgres the way production does: session state fails
+  in a test. Creating, migrating and dropping stay direct. `pnpm verify:ci` does not need either server; the
   Postgres suites run as `pnpm db:test:setup` then
   `pnpm test:integration` (root, which also runs the server and jobs database suites).
 - **`resolvePeersFromWorkspaceRoot: true`** in `pnpm-workspace.yaml` keeps one
@@ -170,8 +207,8 @@ output with `timestamptz(3)`, and text IDs throughout.
 
 - `scripts/admin.ts` backs `pnpm db:promote <username> <role>` (bootstrap-only:
   refuses once an admin exists, atomically) and `pnpm db:grant:founder <username>`
-  (refuses a re-grant; capped at three holders). Both accept
-  `--remote --environment=preview|production`.
+  (refuses a re-grant; capped at three holders). Both always need
+  `--environment=development|test|preview|production` and refuse `--remote`.
 - `scripts/maintenance-environment.ts` (`resolveMaintenanceEnvironment`,
   `openMaintenanceMedia`) binds local resources by
   default. Preview and production require `--remote` plus the environment,
@@ -184,7 +221,7 @@ output with `timestamptz(3)`, and text IDs throughout.
   tested in `scripts/preview-deploy-checks.test.ts`. Its first step,
   `resolveMaintenance` (`scripts/deploy.ts`, tested in `src/deploy.test.ts`),
   keeps a write freeze: no `--maintenance` flag means read the live mode, never
-  default to `off`.
+  default to `off`. Its last waits until `/health` names the release it gave the app.
 - `scripts/reuse-proof.ts` answers CI's push runs: were these exact files already
   tested on a pull request? The proof is `requireTestedTree` in
   `scripts/preview-deploy-checks.ts`, which the deploy also runs for itself
@@ -200,7 +237,7 @@ output with `timestamptz(3)`, and text IDs throughout.
 | Subpath                                                     | Exports                                                    | Consumers                                                   |
 | ----------------------------------------------------------- | ---------------------------------------------------------- | ----------------------------------------------------------- |
 | `.`                                                         | `createPgPool`, `createPgDatabase`, `PgDatabase`, `pingDb` | `packages/api`, `packages/auth`, `apps/server`, `apps/jobs` |
-| `./schema`                                                  | tables and relations                                       | `packages/api`, `e2e`                                       |
+| `./schema`                                                  | tables, and the relations Better Auth's joins read         | `packages/api`, `e2e`                                       |
 | `./migrate`                                                 | `runPgMigrations`                                          | `scripts/migrate.ts`                                        |
 | `./grants`                                                  | `applyAppGrants`                                           | `scripts/grant.ts`                                          |
 | `./environment-identity`                                    | the environment marker read/write                          | deploy/grant CLIs, `apps/server`                            |
@@ -215,7 +252,10 @@ output with `timestamptz(3)`, and text IDs throughout.
 its verb. `createRequestScope` also takes `onBackgroundError`, which receives what a
 background task rejected with (by default its class and SQLSTATE are logged as
 `background_task_failed`). `withRequestDatabase` has no background tasks: its caller
-awaits everything and gets every error.
+awaits everything and gets every error. A transaction's `BEGIN` waits for the next
+statement and leaves in one write with it, so it costs no round trip. A query started
+before the transaction is never part of it. One started while it is open is: a request
+has a single connection.
 
 This package must not import `packages/api` or `packages/auth` — the dependency
 direction is one way. It may import the dependency-free `packages/observability`.

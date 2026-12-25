@@ -10,7 +10,22 @@ import { searchPostsAtom, searchUsersAtom } from "@/atoms/search";
 import { toggleLikeAtomFamily } from "@/atoms/like";
 import { toggleFollowAtomFamily } from "@/atoms/follow";
 import { createReplyAtomFamily, replyDraftAtomFamily } from "@/atoms/reply-composer";
-import { caseAtom } from "@/atoms/moderation";
+import {
+  appealCheckFamily,
+  appealPreviewFamily,
+  caseAtom,
+  encodeAppealKey,
+} from "@/atoms/moderation";
+import {
+  blockDialogAtom,
+  deletePostDialogAtom,
+  deleteMessageDialogAtom,
+  editPostDialogAtom,
+  quoteDialogAtom,
+  reportDialogAtom,
+} from "@/atoms/dialog-targets";
+import { shareDialogAtom } from "@/atoms/share-dialog";
+import { store as appStore } from "@/lib/store";
 import {
   createTestQueryClient,
   makeModerationCaseDetail,
@@ -89,6 +104,15 @@ describe("clearViewerState", () => {
       family: "moderation case",
       read: (): object => caseAtom({ targetType: "post", targetId: "post-1" }),
     },
+    // The previous viewer's removed post, and whether they could appeal it.
+    {
+      family: "appeal preview",
+      read: (): object => appealPreviewFamily(encodeAppealKey({ postId: "post-1" })),
+    },
+    {
+      family: "appeal check",
+      read: (): object => appealCheckFamily(encodeAppealKey({ postId: "post-1" })),
+    },
   ];
 
   it.each(familyReaders)("hands the $family family a fresh atom afterwards", async ({ read }) => {
@@ -98,6 +122,30 @@ describe("clearViewerState", () => {
 
     await vi.waitFor(() => {
       expect(read()).not.toBe(before);
+    });
+  });
+
+  it("closes every dialog of the root layout, which would stand over /login", async () => {
+    appStore.set(reportDialogAtom, { targetType: "user", targetId: "user-1" });
+    appStore.set(blockDialogAtom, { userId: "user-1", handle: "alex" });
+    appStore.set(deletePostDialogAtom, "post-1");
+    appStore.set(deleteMessageDialogAtom, "message-1");
+    appStore.set(editPostDialogAtom, { postId: "post-1", content: "Draft", attachmentCount: 0 });
+    appStore.set(shareDialogAtom, makePost());
+    appStore.set(quoteDialogAtom, makePost());
+
+    clearViewerState(createTestQueryClient());
+
+    await vi.waitFor(() => {
+      expect([
+        appStore.get(reportDialogAtom),
+        appStore.get(blockDialogAtom),
+        appStore.get(deletePostDialogAtom),
+        appStore.get(deleteMessageDialogAtom),
+        appStore.get(editPostDialogAtom),
+        appStore.get(shareDialogAtom),
+        appStore.get(quoteDialogAtom),
+      ]).toEqual([null, null, null, null, null, null, null]);
     });
   });
 

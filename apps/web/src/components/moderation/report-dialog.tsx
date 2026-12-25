@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import { POST_REPORT_REASONS, USER_REPORT_REASONS } from "@my-tuums/api/constants";
 import { reportAtom, reportReasonAtom, resetReportFormEffect } from "@/atoms/moderation";
@@ -33,23 +34,35 @@ import { m } from "@/paraglide/messages.js";
 export function ReportDialog() {
   const target = useAtomValue(reportDialogAtom);
   const setTarget = useSetAtom(reportDialogAtom);
+  // Closing drops the answer with the body, an error included: wait for it. Offline
+  // (`isPaused`) the request itself waits, and an answer may never come.
+  const [isPending, setIsPending] = useState(false);
 
   return (
     <Dialog
       open={target !== null}
       onOpenChange={(next) => {
-        if (!next) setTarget(null);
+        if (!next && !isPending) setTarget(null);
       }}
     >
-      {target && <ReportDialogBody target={target} />}
+      {target && <ReportDialogBody target={target} onPendingChange={setIsPending} />}
     </Dialog>
   );
 }
 
 /** The data-backed half of the report dialog — mounted only while a target is set. */
-function ReportDialogBody({ target }: { target: ReportDialogTarget }) {
+function ReportDialogBody({
+  target,
+  onPendingChange,
+}: {
+  target: ReportDialogTarget;
+  onPendingChange: (isPending: boolean) => void;
+}) {
   useAtomValue(resetReportFormEffect);
   const report = useAtomValue(reportAtom);
+  useEffect(() => {
+    onPendingChange(report.isPending && !report.isPaused);
+  }, [report.isPending, report.isPaused, onPendingChange]);
   const [reason, setReason] = useAtom(reportReasonAtom);
   // The stable reason codes come from the shared constants — the same set the
   // server validates against, so the picker can never offer an invalid one.
@@ -96,9 +109,13 @@ function ReportDialogBody({ target }: { target: ReportDialogTarget }) {
           </SelectContent>
         </Select>
 
-        {report.isSuccess ? (
-          <p className="text-muted-foreground text-sm">{m.moderation_report_done()}</p>
-        ) : (
+        {/* In place before the text arrives, or a screen reader stays silent. */}
+        <div role="status">
+          {report.isSuccess && (
+            <p className="text-muted-foreground text-sm">{m.moderation_report_done()}</p>
+          )}
+        </div>
+        {!report.isSuccess && (
           <>
             {report.isError && (
               <p role="alert" className="text-destructive text-xs">
@@ -167,12 +184,15 @@ function MessageReportPreview({
   attachments: MessageAttachment[];
 }) {
   return (
-    <div className="border-border/60 bg-muted/30 space-y-2 rounded-lg border p-3 text-left">
+    <div className="border-border/60 bg-muted/30 space-y-2 rounded-lg border p-3 text-start">
       <p className="text-muted-foreground text-xs font-medium">
         {m.moderation_report_preview_title()}
       </p>
       {body ? (
-        <p className="text-foreground/90 text-sm leading-relaxed break-words whitespace-pre-line">
+        <p
+          dir="auto"
+          className="text-foreground/90 text-sm leading-relaxed break-words whitespace-pre-line"
+        >
           {body}
         </p>
       ) : attachments.length === 0 ? (
@@ -185,12 +205,15 @@ function MessageReportPreview({
 
 function ReportPreview({ post }: { post: Post }) {
   return (
-    <div className="border-border/60 bg-muted/30 space-y-2 rounded-lg border p-3 text-left">
+    <div className="border-border/60 bg-muted/30 space-y-2 rounded-lg border p-3 text-start">
       <p className="text-muted-foreground text-xs font-medium">
         {m.moderation_report_preview_title()}
       </p>
       {post.content ? (
-        <p className="text-foreground/90 text-sm leading-relaxed break-words whitespace-pre-line">
+        <p
+          dir="auto"
+          className="text-foreground/90 text-sm leading-relaxed break-words whitespace-pre-line"
+        >
           {post.content}
         </p>
       ) : post.attachments.length > 0 ? (

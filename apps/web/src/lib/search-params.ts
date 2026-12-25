@@ -1,5 +1,5 @@
 import { stringifySearchWith } from "@tanstack/react-router";
-import { z } from "zod";
+import * as z from "zod/mini";
 
 /**
  * The router's search-param codec: every query value in this app is text.

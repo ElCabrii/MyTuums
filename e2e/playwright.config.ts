@@ -62,9 +62,9 @@ export default defineConfig({
     // form in every spec is most of the suite's speed.
     { name: "setup", testMatch: /.*\.setup\.ts/ },
 
-    // Transport-level contract: health, CORS, 404s, the REST error envelope,
-    // rate limiting. Hits the server directly — no browser, no auth state, so
-    // it does not wait on `setup`.
+    // Transport-level contract: health, CORS, 404s, the REST error envelope.
+    // Hits the server directly — no browser, no auth state, so it does not
+    // wait on `setup`.
     {
       name: "api",
       testMatch: /tests\/api\/.*\.spec\.ts/,

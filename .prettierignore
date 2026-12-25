@@ -32,6 +32,11 @@ clients/
 # generator-owned and uses its own tab-based style
 tools/oxlint/anti-slop/
 
+# Vendored from MyTuums-Gaming; reformatting would change the contract hash
+packages/gaming-contract/src/
+packages/gaming-contract/scripts/
+packages/gaming-contract/contract-hash.json
+
 # Lockfiles and package-manager artifacts
 pnpm-lock.yaml
 
@@ -42,5 +47,6 @@ e2e/blob-report/
 playwright/.cache/
 .pi-lens/
 
-# Upstream discovery skill; update from vercel-labs/agent-browser
-.agents/skills/agent-browser/
+# Vendored skills, kept as published; SOURCES.md beside them is ours.
+# Update agent-browser from vercel-labs/agent-browser
+.agents/skills/*/

@@ -1,5 +1,6 @@
+import { crc32 } from "node:zlib";
 import { describe, expect, it } from "vitest";
-import { IMAGE_LIMITS, LARGE_BODY_MAX_BYTES } from "./constants.js";
+import { IMAGE_LIMITS, LARGE_BODY_MAX_BYTES, POST_ATTACHMENT_MAX_BYTES } from "./constants.js";
 import {
   acceptImage,
   imageObjectKey,
@@ -208,19 +209,52 @@ const POST_WEBP_LOSSLESS = new Uint8Array(
   Buffer.from("UklGRhwAAABXRUJQVlA4TA8AAAAvAUAAAAcQ9Y/+ByKi/wEA", "base64"),
 );
 
-function webpWithSingleChunk(type: "VP8 " | "VP8L", payload: readonly number[]): Uint8Array {
-  const paddedLength = payload.length + (payload.length & 1);
-  const bytes = new Uint8Array(20 + paddedLength);
-  bytes.set([0x52, 0x49, 0x46, 0x46], 0); // RIFF
-  new DataView(bytes.buffer).setUint32(4, bytes.length - 8, true);
-  bytes.set([0x57, 0x45, 0x42, 0x50], 8); // WEBP
-  bytes.set(
-    [...type].map((character) => character.charCodeAt(0)),
-    12,
+function webpWithChunks(
+  ...chunks: readonly (readonly [type: string, payload: readonly number[]])[]
+): Uint8Array {
+  const body = Buffer.concat(
+    chunks.map(([type, payload]) => {
+      const chunk = Buffer.alloc(8 + payload.length + (payload.length & 1));
+      chunk.write(type, 0, "latin1");
+      chunk.writeUInt32LE(payload.length, 4);
+      chunk.set(payload, 8);
+      return chunk;
+    }),
   );
-  new DataView(bytes.buffer).setUint32(16, payload.length, true);
-  bytes.set(payload, 20);
-  return bytes;
+  const header = Buffer.from("RIFF....WEBP", "latin1");
+  header.writeUInt32LE(4 + body.length, 4);
+  return new Uint8Array(Buffer.concat([header, body]));
+}
+
+/** Adds a chunk with a valid CRC to the PNG fixture, straight after its IHDR. */
+function postPngWithChunk(type: string, payload: readonly number[]): Uint8Array {
+  const chunk = Buffer.alloc(12 + payload.length);
+  chunk.writeUInt32BE(payload.length, 0);
+  chunk.write(type, 4, "latin1");
+  chunk.set(payload, 8);
+  chunk.writeUInt32BE(crc32(chunk.subarray(4, -4)), 8 + payload.length);
+  return new Uint8Array(Buffer.concat([POST_PNG.subarray(0, 33), chunk, POST_PNG.subarray(33)]));
+}
+
+/**
+ * A real JPEG that declares `side` × `side` pixels, behind `prefix` and a comment. Whoever takes a
+ * length after the first code of `prefix`, which has none, lands on the 16 × 16 frame header that
+ * the comment holds.
+ */
+function jpegBehind(prefix: readonly number[], side: number): Uint8Array {
+  const comment = Buffer.alloc(2 + 0xffff);
+  comment.set([0xff, 0xfe, 0xff, 0xff]);
+  const jpeg = Buffer.concat([
+    POST_JPEG.subarray(0, 2),
+    Buffer.from(prefix),
+    comment,
+    POST_JPEG.subarray(2),
+  ]);
+  const frame = jpeg.lastIndexOf(Buffer.of(0xff, 0xc0));
+  jpeg.writeUInt16BE(side, frame + 5);
+  jpeg.writeUInt16BE(side, frame + 7);
+  jpeg.set([0xff, 0xc0, 0x00, 0x11, 0x08, 0x00, 0x10, 0x00, 0x10], 4 + jpeg.readUInt16BE(4));
+  return new Uint8Array(jpeg);
 }
 
 /** Rewrites the dimensions of a real PNG fixture and keeps its IHDR CRC valid. */
@@ -437,6 +471,29 @@ describe("acceptImage", () => {
   });
 });
 
+// Wave 11A: such a file passed as 16 × 16, and Chromium decoded its real size. The two-byte codes
+// are there twice, so that what is misread as their length ends inside the comment.
+describe("a JPEG with a small fake size in a comment", () => {
+  it.each([
+    ["a fill byte", [0xff], "size"],
+    ["TEM", [0xff, 0x01, 0xff, 0x01], "size"],
+    ["a restart marker", [0xff, 0xd0, 0xff, 0xd0], "size"],
+    ["stuffed scan data", [0xff, 0x00, 0xff, 0x00], "content"],
+    ["a reserved marker", [0xff, 0x02, 0xff, 0x02], "content"],
+    ["a second start of image", [0xff, 0xd8, 0xff, 0xd8], "content"],
+  ] as const)("is refused by every upload check behind %s", (_name, prefix, reason) => {
+    const bomb = jpegBehind(prefix, 20_000);
+
+    for (const kind of ["avatar", "banner"] as const) {
+      for (const variant of ["original", "display"] as const) {
+        expect(acceptImage(bomb, "image/jpeg", kind, variant)).toEqual({ ok: false, reason });
+      }
+    }
+    // Posts, messages and link previews, where a check of the structure comes first.
+    expect(acceptPostImage(bomb, "image/jpeg").ok).toBe(false);
+  });
+});
+
 describe("LARGE_BODY_MAX_BYTES", () => {
   it("clears the largest slot TOTAL — an upload carries both objects in one request", () => {
     // The bug this pins: the ceiling used to clear only the bigger *cap*, so a
@@ -468,7 +525,7 @@ describe("object keys", () => {
   });
 
   it("pairs display and original on the caller-supplied id, differing only in the infix", () => {
-    // The PROCEDURE mints one uuid and passes it to both calls; the infix is
+    // The CALLER mints one uuid and passes it to both calls; the infix is
     // what tells the two apart. That pairing is what lets a future reaper
     // match them and a human read the bucket.
     const id = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee";
@@ -521,18 +578,21 @@ describe("post attachment acceptance", () => {
   });
 
   it("rejects WebP frame chunks that contain dimensions but no encoded pixels", () => {
-    const losslessHeaderOnly = webpWithSingleChunk("VP8L", [0x2f, 0x00, 0x00, 0x00, 0x00]);
-    const lossyHeaderOnly = webpWithSingleChunk("VP8 ", [
-      0xe0,
-      0x00,
-      0x00, // key frame whose first partition claims only the 7-byte frame header
-      0x9d,
-      0x01,
-      0x2a,
-      0x01,
-      0x00,
-      0x01,
-      0x00,
+    const losslessHeaderOnly = webpWithChunks(["VP8L", [0x2f, 0x00, 0x00, 0x00, 0x00]]);
+    const lossyHeaderOnly = webpWithChunks([
+      "VP8 ",
+      [
+        0xe0,
+        0x00,
+        0x00, // key frame whose first partition claims only the 7-byte frame header
+        0x9d,
+        0x01,
+        0x2a,
+        0x01,
+        0x00,
+        0x01,
+        0x00,
+      ],
     ]);
 
     expect(acceptPostImage(losslessHeaderOnly, "image/webp")).toEqual({
@@ -565,6 +625,24 @@ describe("post attachment acceptance", () => {
     expect(acceptPostImage(oversized, "image/png")).toEqual({ ok: false, reason: "size" });
   });
 
+  it("takes a heavy photo with a second picture after it from the picker, never for storage", () => {
+    const hdr = new Uint8Array([...POST_JPEG, ...POST_JPEG]);
+    expect(acceptPostImage(hdr, "image/jpeg")).toEqual({ ok: false, reason: "content" });
+    expect(acceptPostImage(hdr, "image/jpeg", { picked: true }).ok).toBe(true);
+    const cut = POST_JPEG.slice(0, -2);
+    expect(acceptPostImage(cut, "image/jpeg", { picked: true }).ok).toBe(false);
+
+    const heavy = new Uint8Array(POST_ATTACHMENT_MAX_BYTES + 1);
+    heavy.set(POST_JPEG);
+    expect(acceptPostImage(heavy, "image/jpeg")).toEqual({ ok: false, reason: "size" });
+    expect(acceptPostImage(heavy, "image/jpeg", { picked: true }).ok).toBe(true);
+    // Nothing shrinks a GIF, so the picker holds it to the stored limit.
+    expect(acceptPostImage(heavy, "image/gif", { picked: true })).toEqual({
+      ok: false,
+      reason: "size",
+    });
+  });
+
   it("accepts a well-formed GIF and reports the sniffed type and logical-screen size", () => {
     const gif = buildGif({ width: 2, height: 2 }, [{ width: 2, height: 2 }]);
     expect(acceptPostImage(gif, "image/gif")).toEqual({
@@ -581,6 +659,45 @@ describe("post attachment acceptance", () => {
       Array.from({ length: 501 }, () => ({ width: 2, height: 2 })),
     );
     expect(acceptPostImage(gif, "image/gif")).toEqual({ ok: false, reason: "size" });
+  });
+});
+
+/**
+ * A PNG or WebP header sizes one frame and says nothing of how many follow, so
+ * a small animated file once passed every pixel limit and decoded to gigabytes.
+ */
+describe("animated PNG and WebP", () => {
+  /** A 2x2 extended header; the flags byte is the only part that varies. */
+  const vp8x = (flags: number) => ["VP8X", [flags, 0, 0, 0, 1, 0, 0, 1, 0, 0]] as const;
+  const frame = ["VP8L", [...POST_WEBP_LOSSLESS.subarray(20, 35)]] as const;
+
+  it.each([
+    ["a PNG's acTL chunk", "image/png", postPngWithChunk("acTL", [0, 0, 0, 2, 0, 0, 0, 0])],
+    ["a WebP's animation flag", "image/webp", webpWithChunks(vp8x(0x02), frame)],
+    [
+      "a WebP's ANIM chunk",
+      "image/webp",
+      webpWithChunks(vp8x(0), ["ANIM", [0, 0, 0, 0, 0, 0]], frame),
+    ],
+  ] as const)("is refused by %s, except as the owner's original", (_marker, type, bytes) => {
+    const refused = { ok: false, reason: "content" };
+    expect(acceptPostImage(bytes, type)).toEqual(refused);
+    expect(acceptImage(bytes, type, "avatar", "display")).toEqual(refused);
+    expect(acceptImage(bytes, type, "banner", "display")).toEqual(refused);
+    expect(acceptImage(bytes, type, "avatar", "original")).toEqual({ ok: true, type });
+  });
+
+  it("leaves still files with extra chunks alone", () => {
+    const cases = [
+      ["image/png", postPngWithChunk("tEXt", [0x61, 0x00, 0x62])],
+      // What Chrome's canvas writes: an extended header for the colour profile.
+      ["image/webp", webpWithChunks(vp8x(0x20), ["ICCP", [0, 0, 0]], frame)],
+    ] as const;
+
+    for (const [type, bytes] of cases) {
+      expect(acceptPostImage(bytes, type)).toEqual({ ok: true, type, width: 2, height: 2 });
+      expect(acceptImage(bytes, type, "avatar", "display")).toEqual({ ok: true, type });
+    }
   });
 });
 
@@ -628,6 +745,9 @@ describe("isSafeObjectKey", () => {
     expectKeys([
       ["avatars/../../etc/passwd", false],
       ["../secrets/key.webp", false],
+      // Served without a session (`isPublicMediaKey`), so only this refuses a way out.
+      [`games/../posts/u/${UUID}/${UUID}.webp`, false],
+      [`link-cards/../posts/u/${UUID}/${UUID}.webp`, false],
       [`/avatars/u/${UUID}.webp`, false],
       [`backups/u/${UUID}.webp`, false],
       [`avatars/u/${UUID}.svg`, false],

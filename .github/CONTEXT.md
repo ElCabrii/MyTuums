@@ -77,10 +77,11 @@ gates and the operator fallback are in
   and Rust generation, compilation and smoke tests) only when the spec, native
   transform, generator/test scripts or smoke sources change. It cleans old and
   generated clients on the shared runner. The native clients decode an unknown
-  error `code` instead of failing: Swift through the generator's
-  `enumUnknownDefaultCase`, Kotlin and Rust through an open string that
-  `scripts/native-openapi.jq` substitutes for the enum, so a new API error code is
-  additive for installed apps. The canonical spec keeps the exact enum.
+  error `code`, and a new value in a success answer, instead of failing: Swift through
+  the generator's `enumUnknownDefaultCase`, Kotlin and Rust through an open string that
+  `scripts/native-openapi.jq` substitutes for the enum, so both are additive for
+  installed apps. A one-value enum stays closed, because it tells the variants of a
+  union apart. The canonical spec keeps the exact enums.
 - `API compatibility` compares the PR's spec with its base using oasdiff and
   reports breaking changes. Errors fail unless the PR has `api-breaking`;
   adding or removing a label reruns the compatibility workflow. Its own tests
@@ -112,9 +113,9 @@ gates and the operator fallback are in
   wait still covers one newer branch run of that commit; a second queued run is
   outside it and fails the deployment instead of proceeding.
   The runner has 4 CPUs and 15 GiB. Jobs are safe to run side by side except
-  `E2E tests`, whose app ports are fixed in `../e2e`: `db:test:setup` takes a free
-  host port when `PG_TEST_PORT=0`, under a per-run Compose project, and the image
-  check runs by image id.
+  `E2E tests`, whose app ports are fixed in `../e2e`: `db:test:setup` takes free
+  host ports for Postgres and PgBouncer when `PG_TEST_PORT=0`, under a per-run
+  Compose project, and the image check runs by image id.
   `actions/setup` points `TMPDIR` at the runner-owned temporary directory, avoiding the host
   `/tmp` quota that previously caused SQLite write failures during badge tests.
   Turbo explicitly passes `TMPDIR` through its strict environment filter; setting
@@ -123,7 +124,10 @@ gates and the operator fallback are in
   checks that its non-root user can read the generated bundle. It keeps its
   historical name because branch protection requires it.
 - The comment-triggered `opencode` workflow retains its own authorization and
-  provider configuration and is separate from CI. It starts only
+  provider configuration and is separate from CI. It downloads one pinned
+  OpenCode release, checks its SHA-256 and runs the upstream action's one command
+  itself, because that action, even pinned, installs the newest release of the day
+  beside the provider key. It starts only
   when an owner, member or collaborator comment begins with `/oc` or
   `/opencode` as a whole leading token (the bare command or the command followed
   by a space); a command appearing elsewhere in a comment does not start it.
@@ -136,7 +140,9 @@ gates and the operator fallback are in
   The branch workflow waits for `Native clients` as well as `Fast checks` and
   `Postgres suites` before preview deployment; the manual deploy command still
   checks the latter two on the exact commit, or their reuse proof when CI skipped
-  them. That command proves the reuse itself and trusts no job output.
+  them. That command proves the reuse itself and trusts no job output. It also
+  refuses a commit that is no longer the branch's tip on GitHub, so re-running an
+  older run fails at its deploy job.
   The deploy jobs use the repository's `CLOUDFLARE_API_TOKEN` secret and public
   `VITE_GOOGLE_CLIENT_ID` variable. Runtime Worker secrets stay in Cloudflare.
 

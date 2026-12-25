@@ -6,8 +6,8 @@ import { E2E } from "../../playwright.config";
 import { uniqueUser } from "../../support/users";
 
 /**
- * The profile editor and `/settings/account` — profile details, handle, password and
- * stored theme/language defaults.
+ * The profile editor and `/settings/account` — profile details, handle and
+ * password — plus the page Steam sends people back to.
  *
  * Every spec here signs up its own throwaway account rather than reusing
  * alice's storage state, because all of them mutate the account: renaming
@@ -66,9 +66,7 @@ async function signUpFresh(page: import("@playwright/test").Page, prefix: string
 
   // requireEmailVerification (packages/auth): sign-up creates the account and
   // sends the verification link but issues NO session, so the person lands on
-  // /verify-email rather than /welcome (issue #172). The post-signup two-factor
-  // offer is gone on the password path — a documented tradeoff; 2FA stays
-  // configurable from settings, which is what these specs exercise anyway.
+  // /verify-email (issue #172).
   await expect(page).toHaveURL(/\/verify-email$/);
 
   // Complete verification by visiting the link a real email would carry:
@@ -153,6 +151,10 @@ test.describe("images", () => {
     await expect(remove).toBeHidden();
 
     await page.goto(`/@${account.username}`);
+    // A picture joins the page only once its file has loaded, so the server has
+    // to say that none is coming.
+    const profile = await page.request.get(`/api/v1/users/${account.username}`);
+    expect(await profile.json()).toMatchObject({ image: null });
     await expect(page.getByRole("img", { name: account.name })).toHaveCount(0);
   });
 
@@ -226,7 +228,7 @@ test.describe("handle", () => {
     // The warning on that form is literal: the old address stops existing, and
     // nothing redirects from it.
     await page.goto(`/@${account.username}`);
-    await expect(page.getByText("This handle isn't taken")).toBeVisible();
+    await expect(page.getByText("There's nobody here.")).toBeVisible();
   });
 });
 
@@ -259,4 +261,28 @@ test.describe("password", () => {
   });
 });
 
-test.describe("preferences", () => {});
+test.describe("Steam account", () => {
+  // Steam's answer alone must link nothing: a link sent by someone else opens
+  // this page too, so the person first sees which account would get it.
+  test("asks before linking, then reports a refused sign-in", async ({ page }) => {
+    const account = await signUpFresh(page, "steam");
+    let completions = 0;
+    page.on("request", (request) => {
+      if (request.url().endsWith("/gaming-accounts/link-completions")) completions += 1;
+    });
+
+    const callback = "/settings/gaming/callback/steam";
+    await page.goto(`${callback}?state=forged&openid.mode=id_res&openid.sig=forged`);
+    await expect(
+      page.getByRole("heading", { name: `Link this Steam account to @${account.username}?` }),
+    ).toBeVisible();
+    await expect(page).toHaveURL(callback);
+    expect(completions).toBe(0);
+
+    await page.getByRole("button", { name: "Link account" }).click();
+    await expect(page.getByRole("heading", { name: "Steam account not linked" })).toBeVisible();
+    expect(completions).toBe(1);
+    await page.getByRole("link", { name: "Back to Settings" }).click();
+    await expect(page).toHaveURL("/settings/account");
+  });
+});

@@ -312,6 +312,8 @@ it("serves every event a plain in-memory reading of the rules serves, in order, 
   const inFollowing = (id: string) => id === viewer || personOf.get(id)?.followed === true;
   const visible = (id: string) => personOf.get(id)?.hidden === false;
   const ranked = posts.slice(0, 40).map((row) => row.id);
+  const followedIds = people.map((person) => person.id).filter(inFollowing);
+  const taggedIds = posts.filter((row) => row.content.includes("#doom")).map((row) => row.id);
 
   function expectedEvents(scope: RankScope, word: string) {
     const events = [];
@@ -322,6 +324,7 @@ it("serves every event a plain in-memory reading of the rules serves, in order, 
       if (scope === "discover" && row.authorId === viewer) continue;
       const candidates = reposts
         .filter((repost) => repost.postId === row.id && visible(repost.userId))
+        .filter((repost) => repost.userId !== row.authorId)
         .filter((repost) => scope !== "following" || inFollowing(repost.userId))
         .map((repost) => ({ at: repost.createdAt, reposterId: repost.userId }));
       const own = { at: row.createdAt, reposterId: "" };
@@ -359,30 +362,38 @@ it("serves every event a plain in-memory reading of the rules serves, in order, 
         expect(expected.length, label).toBeGreaterThan(5);
         expect(expected.length, label).toBeLessThan(100);
       }
-      const snapshot: LoadedRankSnapshot = {
-        id: "snapshot",
-        createdAt: cutoff,
-        scope,
-        q,
-        gameSlug: gameHashtagKey,
-        gameHashtagKey,
-        items: ranked.map((postId) => ({ postId, reposterId: null, eventAt: "" })),
-        hasInterests: false,
-        expiresAt: now,
+      const many = { followedIds: null, taggedIds: null };
+      const few = {
+        followedIds: scope === "following" ? followedIds : null,
+        taggedIds: gameHashtagKey ? taggedIds : null,
       };
-      for (const limit of [7, 50]) {
-        const served: Awaited<ReturnType<typeof rankContinuation>> = [];
-        for (;;) {
-          const page = await rankContinuation(db, {
-            viewerId: viewer,
-            snapshot,
-            after: served.at(-1),
-            limit,
-          });
-          served.push(...page);
-          if (page.length < limit) break;
+      for (const ids of few.followedIds || few.taggedIds ? [few, many] : [many]) {
+        const snapshot: LoadedRankSnapshot = {
+          id: "snapshot",
+          createdAt: cutoff,
+          scope,
+          q,
+          gameSlug: gameHashtagKey,
+          gameHashtagKey,
+          items: ranked.map((postId) => ({ postId, reposterId: null, eventAt: "" })),
+          hasInterests: false,
+          expiresAt: now,
+          ...ids,
+        };
+        for (const limit of [7, 50]) {
+          const served: Awaited<ReturnType<typeof rankContinuation>> = [];
+          for (;;) {
+            const page = await rankContinuation(db, {
+              viewerId: viewer,
+              snapshot,
+              after: served.at(-1),
+              limit,
+            });
+            served.push(...page);
+            if (page.length < limit) break;
+          }
+          expect(served, `${label} by ${limit}, ${ids === few ? "few" : "many"}`).toEqual(expected);
         }
-        expect(served, `${label} by ${limit}`).toEqual(expected);
       }
     }
   }

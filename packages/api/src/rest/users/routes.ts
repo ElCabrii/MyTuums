@@ -21,15 +21,7 @@ import {
   listFollowing,
   listFollowRequests,
 } from "../../users.js";
-import {
-  noNulInput,
-  rateLimit,
-  refuseBanned,
-  requireLegalConsent,
-  requireOnboarding,
-  requireSignedIn,
-  type RestEnv,
-} from "../middleware.js";
+import { member, memberGates, type RestEnv } from "../middleware.js";
 import {
   acceptFollowRequestRoute,
   cancelFollowRequestRoute,
@@ -47,44 +39,21 @@ import {
 import { wireFollowListUser, wireFollowRequestUser, wireMe, wireProfile } from "./wire.js";
 
 export function registerUserRoutes(app: OpenAPIHono<RestEnv>) {
-  const protectedRead = [
-    requireSignedIn(),
-    refuseBanned(),
-    requireLegalConsent(),
-    requireOnboarding(),
-    rateLimit(RATE_LIMITS.read),
-    noNulInput(),
-  ];
+  const protectedRead = memberGates(RATE_LIMITS.read);
 
   /** Avatar/banner uploads: the same gates, on the upload budget. */
-  const protectedUpload = [
-    requireSignedIn(),
-    refuseBanned(),
-    requireLegalConsent(),
-    requireOnboarding(),
-    rateLimit(RATE_LIMITS.upload),
-    noNulInput(),
-  ];
+  const protectedUpload = memberGates(RATE_LIMITS.upload);
 
   /** Follows, unfollows and the three request writes, on the follow budget. */
-  const protectedFollow = [
-    requireSignedIn(),
-    refuseBanned(),
-    requireLegalConsent(),
-    requireOnboarding(),
-    rateLimit(RATE_LIMITS.follow),
-    noNulInput(),
-  ];
+  const protectedFollow = memberGates(RATE_LIMITS.follow);
 
   app.openapi({ ...meRoute, middleware: protectedRead }, (c) => {
-    const user = c.get("user");
-    if (!user) throw new AppError("UNAUTHORIZED");
+    const user = member(c);
     return c.json(wireMe(user), 200);
   });
 
   app.openapi({ ...userProfileRoute, middleware: protectedRead }, async (c) => {
-    const user = c.get("user");
-    if (!user) throw new AppError("UNAUTHORIZED");
+    const user = member(c);
     const { username } = c.req.valid("param");
     const profile = await getProfileByUsername(c.get("services").db, {
       username,
@@ -94,8 +63,7 @@ export function registerUserRoutes(app: OpenAPIHono<RestEnv>) {
   });
 
   app.openapi({ ...uploadProfileImageRoute, middleware: protectedUpload }, async (c) => {
-    const user = c.get("user");
-    if (!user) throw new AppError("UNAUTHORIZED");
+    const user = member(c);
     const { kind } = c.req.valid("param");
     const { original, display } = c.req.valid("form");
     const storage = requireStorage(c.get("services"));
@@ -127,8 +95,7 @@ export function registerUserRoutes(app: OpenAPIHono<RestEnv>) {
   });
 
   app.openapi({ ...removeProfileImageRoute, middleware: protectedUpload }, async (c) => {
-    const user = c.get("user");
-    if (!user) throw new AppError("UNAUTHORIZED");
+    const user = member(c);
     const { kind } = c.req.valid("param");
     const result = await removeProfileMedia(
       c.get("services").db,
@@ -140,8 +107,7 @@ export function registerUserRoutes(app: OpenAPIHono<RestEnv>) {
   });
 
   app.openapi({ ...followUserRoute, middleware: protectedFollow }, async (c) => {
-    const user = c.get("user");
-    if (!user) throw new AppError("UNAUTHORIZED");
+    const user = member(c);
     const { userId } = c.req.valid("param");
     const result = await followUser(c.get("services").db, user.id, userId);
     return c.json(
@@ -156,8 +122,7 @@ export function registerUserRoutes(app: OpenAPIHono<RestEnv>) {
   });
 
   app.openapi({ ...unfollowUserRoute, middleware: protectedFollow }, async (c) => {
-    const user = c.get("user");
-    if (!user) throw new AppError("UNAUTHORIZED");
+    const user = member(c);
     const { userId } = c.req.valid("param");
     const result = await unfollowUser(c.get("services").db, user.id, userId);
     return c.json(
@@ -172,8 +137,7 @@ export function registerUserRoutes(app: OpenAPIHono<RestEnv>) {
   });
 
   app.openapi({ ...userFollowersRoute, middleware: protectedRead }, async (c) => {
-    const user = c.get("user");
-    if (!user) throw new AppError("UNAUTHORIZED");
+    const user = member(c);
     const { username } = c.req.valid("param");
     const { cursor, limit } = c.req.valid("query");
     const page = await listFollowers(c.get("services").db, {
@@ -186,8 +150,7 @@ export function registerUserRoutes(app: OpenAPIHono<RestEnv>) {
   });
 
   app.openapi({ ...userFollowingRoute, middleware: protectedRead }, async (c) => {
-    const user = c.get("user");
-    if (!user) throw new AppError("UNAUTHORIZED");
+    const user = member(c);
     const { username } = c.req.valid("param");
     const { cursor, limit } = c.req.valid("query");
     const page = await listFollowing(c.get("services").db, {
@@ -200,8 +163,7 @@ export function registerUserRoutes(app: OpenAPIHono<RestEnv>) {
   });
 
   app.openapi({ ...followRequestsRoute, middleware: protectedRead }, async (c) => {
-    const user = c.get("user");
-    if (!user) throw new AppError("UNAUTHORIZED");
+    const user = member(c);
     const { cursor, limit } = c.req.valid("query");
     const page = await listFollowRequests(c.get("services").db, {
       viewerId: user.id,
@@ -215,8 +177,7 @@ export function registerUserRoutes(app: OpenAPIHono<RestEnv>) {
   });
 
   app.openapi({ ...acceptFollowRequestRoute, middleware: protectedFollow }, async (c) => {
-    const user = c.get("user");
-    if (!user) throw new AppError("UNAUTHORIZED");
+    const user = member(c);
     const { requesterId } = c.req.valid("param");
     const result = await acceptRequestAndReport(c.get("services").db, {
       requesterId,
@@ -233,16 +194,14 @@ export function registerUserRoutes(app: OpenAPIHono<RestEnv>) {
   });
 
   app.openapi({ ...rejectFollowRequestRoute, middleware: protectedFollow }, async (c) => {
-    const user = c.get("user");
-    if (!user) throw new AppError("UNAUTHORIZED");
+    const user = member(c);
     const { requesterId } = c.req.valid("param");
     const result = await rejectFollowRequest(c.get("services").db, user.id, requesterId);
     return c.json({ userId: result.userId, rejected: result.rejected }, 200);
   });
 
   app.openapi({ ...cancelFollowRequestRoute, middleware: protectedFollow }, async (c) => {
-    const user = c.get("user");
-    if (!user) throw new AppError("UNAUTHORIZED");
+    const user = member(c);
     const { targetId } = c.req.valid("param");
     const result = await cancelFollowRequest(c.get("services").db, user.id, targetId);
     return c.json({ userId: result.userId, cancelled: result.cancelled }, 200);

@@ -25,6 +25,7 @@ import {
   expireStreamProcessing,
   expireStreamUploads,
   failStreamVideo,
+  hasInstance,
   jobIntentInsert,
   pruneExpiredNotifications,
   pruneModerationRecords,
@@ -32,8 +33,10 @@ import {
   isContentErasureOn,
   deleteAbandonedGroups,
   deleteExpiredSessions,
+  deleteStaleLinkCards,
   cleanupNativeAuthorizationCodes,
   purgeDeletedAccounts,
+  deliverGamingIntents,
   queueDeletionReminders,
   monitorDispatchedJobs,
   createR2Storage,
@@ -59,15 +62,16 @@ import {
   emitStructuredEvent,
   formatSafeStepFailure,
   reportBackendFailure,
+  reportGamingIntentsDelivered,
 } from "@my-tuums/observability";
 import { translateGameSummary } from "./translate-summary.js";
 
 /**
  * Every scheduled job runs here: moderation email cleanup and delivery, notification
  * retention, push delivery, media/Stream cleanup, the daily inventory,
- * games sync and translation. Link-card images have no separate cron; their
- * replaced objects are `link:` media intents and are cleaned by `clean-media`
- * and the daily inventory.
+ * games sync and translation. Link-card images have no separate cron: one that
+ * was replaced, or whose card the daily pruning deleted, is a `link:` media
+ * intent, cleaned by `clean-media` and the daily inventory.
  *
  * A `pg.Client` lives for one step and is closed before the step returns, so
  * a Workflow replay never reuses a stale session.
@@ -77,6 +81,8 @@ type PgJobsEnv = Omit<Env, "GAME_TRANSLATION_ENABLED" | "CONTENT_ERASURE"> & {
   GAME_TRANSLATION_ENABLED: string;
   WEB_PUSH_PRIVATE_JWK?: string;
   DATABASE_URL: string;
+  /** Not in the Wrangler configs until MyTuums-Gaming is deployed: a missing target fails the deploy. */
+  GAMING_API?: Parameters<typeof deliverGamingIntents>[1];
 };
 
 type JobParams = { entityId: string };
@@ -84,9 +90,7 @@ type JobParams = { entityId: string };
 /**
  * Longer than a visitor's ten seconds. The slowest measured job query is the
  * catalog sync's 100-row upsert batch at 12 ms for the real 5,000-game catalog,
- * so 30 s leaves large headroom. The app role's server-side `statement_timeout`
- * is also 30 s, so a stuck query is cut off even if the client timer does not
- * fire.
+ * so 30 s leaves large headroom.
  */
 const JOB_QUERY_TIMEOUT_MILLIS = 30_000;
 let identityCheck: (() => Promise<EnvironmentIdentityResult>) | undefined;
@@ -368,8 +372,6 @@ export class GameSyncWorkflow extends WorkflowEntrypoint<PgJobsEnv, JobParams> {
   }
 }
 
-type Duty = () => Promise<Rpc.Serializable<unknown>>;
-
 export class MaintenanceWorkflow extends WorkflowEntrypoint<PgJobsEnv, JobParams> {
   run(event: WorkflowEvent<JobParams>, step: WorkflowStep) {
     const { entityId } = event.payload;
@@ -415,7 +417,10 @@ export class MaintenanceWorkflow extends WorkflowEntrypoint<PgJobsEnv, JobParams
                   await deleteAbandonedGroups(db),
                   await deleteExpiredSessions(db),
                 );
-              const hasMore = results.some((result) => result.hasMore);
+              let hasMore = results.some((result) => result.hasMore);
+              // A cache, so it goes once nothing is left to erase: a failure here ends
+              // the run, and must never keep what people deleted in the database.
+              if (!hasMore) ({ hasMore } = await deleteStaleLinkCards(db));
               if (batch === 99 && hasMore) {
                 const next = `prune-${prune[1]}-${Number(prune[2]) + 1}`;
                 await jobIntentInsert(db, { id: next, kind: "maintenance", entityId: next });
@@ -427,18 +432,21 @@ export class MaintenanceWorkflow extends WorkflowEntrypoint<PgJobsEnv, JobParams
         if (!more) break;
       }
     } else {
+      // Filled only between steps, never inside one: a replayed instance gets each
+      // finished step's saved result back without running its callback again.
       const failedDuties: string[] = [];
-      const duty = async (
+      const duty = async <T extends Rpc.Serializable<T>>(
         name: string,
         label: string,
-        work: Duty,
+        work: () => Promise<T>,
         config: WorkflowStepConfig = {},
-      ) => {
+      ): Promise<T | undefined> => {
         try {
-          await step.do(name, config, () => safeStep(name, label, work));
+          return await step.do(name, config, () => safeStep(name, label, work));
         } catch {
           failedDuties.push(name);
           reportBackendFailure({ event: "maintenance_duty_failed", service: "jobs", duty: name });
+          return undefined;
         }
       };
       // Account deletion (docs/product.md): reminders queue before delivery so
@@ -453,7 +461,7 @@ export class MaintenanceWorkflow extends WorkflowEntrypoint<PgJobsEnv, JobParams
             queued: await queueDeletionReminders(db),
           })),
       );
-      await duty(
+      const purge = await duty(
         "purge-deleted-accounts",
         "Account purge is temporarily unavailable",
         async () => {
@@ -465,9 +473,22 @@ export class MaintenanceWorkflow extends WorkflowEntrypoint<PgJobsEnv, JobParams
               service: "jobs",
               failed: result.failed,
             });
-            failedDuties.push("purge-deleted-accounts");
           }
           return result;
+        },
+        { timeout: "2 minutes" },
+      );
+      if (purge && purge.failed > 0) failedDuties.push("purge-deleted-accounts");
+      // After the purge, so the unlinks of the accounts it deleted go out in this run.
+      await duty(
+        "deliver-gaming-intents",
+        "Gaming account sync is temporarily unavailable",
+        async () => {
+          const counts = await withDb(this.env, (db) =>
+            deliverGamingIntents(db, this.env.GAMING_API),
+          );
+          reportGamingIntentsDelivered(counts);
+          return { ...counts };
         },
         { timeout: "2 minutes" },
       );
@@ -565,6 +586,16 @@ export class MaintenanceWorkflow extends WorkflowEntrypoint<PgJobsEnv, JobParams
   }
 }
 
+/**
+ * The daily jobs and the UTC hour each is due. Every full hour asks for all that are due so far, so
+ * a tick lost to an outage or a freeze delays a job, erasures included, by an hour and not a day.
+ */
+const DAILY_JOBS = [
+  { hour: 0, kind: "game-sync", id: (due: number) => `games-${due}` },
+  { hour: 3, kind: "maintenance", id: (due: number) => `inventory-${due}` },
+  { hour: 4, kind: "maintenance", id: (due: number) => `prune-${due}-0` },
+] as const;
+
 export default {
   async scheduled(controller, env) {
     // Maintenance mode pauses the minute job; Workflows already running are
@@ -581,27 +612,21 @@ export default {
         const scheduledAt = new Date(controller.scheduledTime);
         const recoveryId = `recover-${controller.scheduledTime}`;
         await jobIntentInsert(db, { id: recoveryId, kind: "maintenance", entityId: recoveryId });
-        if (scheduledAt.getUTCHours() === 0 && scheduledAt.getUTCMinutes() === 0) {
-          const gameId = `games-${controller.scheduledTime}`;
-          await jobIntentInsert(db, { id: gameId, kind: "game-sync", entityId: gameId });
-        }
-        if (scheduledAt.getUTCHours() === 3 && scheduledAt.getUTCMinutes() === 0) {
-          const inventoryId = `inventory-${controller.scheduledTime}`;
-          await jobIntentInsert(db, {
-            id: inventoryId,
-            kind: "maintenance",
-            entityId: inventoryId,
-          });
-        }
-        if (scheduledAt.getUTCHours() === 4 && scheduledAt.getUTCMinutes() === 0) {
-          const pruneId = `prune-${controller.scheduledTime}-0`;
-          await jobIntentInsert(db, { id: pruneId, kind: "maintenance", entityId: pruneId });
-        }
         const workflows = {
           video: env.VIDEO_WORKFLOW,
           maintenance: env.MAINTENANCE_WORKFLOW,
           "game-sync": env.GAME_SYNC_WORKFLOW,
         };
+        if (scheduledAt.getUTCMinutes() === 0) {
+          for (const { hour, kind, id } of DAILY_JOBS) {
+            if (scheduledAt.getUTCHours() < hour) continue;
+            const jobId = id(new Date(scheduledAt).setUTCHours(hour, 0, 0, 0));
+            // A finished job's intent is deleted, so only its Workflow shows that it ran. When
+            // that is unreadable, ask: dispatch never starts a second instance of one id.
+            if (await hasInstance(workflows[kind], jobId).catch(() => false)) continue;
+            await jobIntentInsert(db, { id: jobId, kind, entityId: jobId });
+          }
+        }
         const monitoring = await monitorDispatchedJobs(db, workflows);
         const dispatch = await createJobDispatcher(db, workflows).recover();
         emitStructuredEvent({

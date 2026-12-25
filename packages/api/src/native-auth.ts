@@ -9,6 +9,7 @@ import {
 } from "@my-tuums/auth/native";
 import type { PgDatabase } from "@my-tuums/db";
 import { nativeAuthorizationCode, session, user } from "@my-tuums/db/schema";
+import { base64Url } from "./appeal-token.js";
 import type { EmailSender } from "./context.js";
 import { AppError } from "./errors.js";
 import { deactivated } from "./visibility.js";
@@ -21,14 +22,9 @@ import { deactivated } from "./visibility.js";
 
 const INVALID_CODE = "Invalid or expired authorization code.";
 
-function base64Url(bytes: Uint8Array): string {
-  return btoa(String.fromCharCode(...bytes))
-    .replaceAll("+", "-")
-    .replaceAll("/", "_")
-    .replaceAll("=", "");
-}
+export { base64Url };
 
-async function sha256(value: string): Promise<Uint8Array> {
+export async function sha256(value: string): Promise<Uint8Array> {
   return new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value)));
 }
 

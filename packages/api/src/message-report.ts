@@ -29,7 +29,7 @@ export function parseStoredMessageReportSnapshot(
  * `MESSAGE_REPORT_CONTEXT` messages before it in the thread's keyset order,
  * reversed to reading order (oldest first). Null when the message is gone.
  *
- * The caller authorizes the reporter first (`moderation.report`); this read is
+ * The caller authorizes the reporter first (`reportContent`); this read is
  * the evidence.
  */
 export async function buildMessageReportSnapshot(

@@ -71,8 +71,11 @@ test.describe("handle gate", () => {
     await page.goto("/discover");
     await expect(page).toHaveURL(/\/welcome$/);
 
-    // ...except the documents the gate itself asks the visitor to accept.
+    // ...except the documents the gate itself asks the visitor to accept. The
+    // header renders only once the session has loaded, and the gate has decided
+    // by then: before it, the address proves nothing.
     await page.goto("/terms");
+    await expect(page.getByRole("banner")).toBeVisible();
     await expect(page).toHaveURL(/\/terms$/);
   });
 
@@ -90,6 +93,7 @@ test.describe("handle gate", () => {
     await expect(page).toHaveURL(new RegExp(`/@${handle}$`));
 
     await page.goto("/");
+    await expect(page.getByRole("banner")).toBeVisible();
     await expect(page).toHaveURL(/\/$/);
   });
 });

@@ -221,7 +221,7 @@ describe("readCachedIsFollowing", () => {
     expect(readCachedIsFollowing(queryClient, "target-1")).toBe(true);
   });
 
-  // The search page renders live follow buttons off `search.users` rows
+  // The search page renders live follow buttons off user-search rows
   // (user-list.tsx), and a user who appears ONLY there has no profile or
   // follower-list cache entry yet. The direction must come from that row or
   // every click on a search-result button would be treated as "follow" —
@@ -333,7 +333,11 @@ describe("snapshot / restore round trip", () => {
     // Follow Y concurrently: optimistic patch, then the server confirms with
     // an authoritative count.
     patchFollowState(queryClient, { userId: "y-1", viewerId: "viewer-1", following: true });
-    reconcileFollow(queryClient, { userId: "y-1", followerCount: 42, viewerIsFollowing: true });
+    reconcileFollow(
+      queryClient,
+      { userId: "y-1", followerCount: 42, viewerIsFollowing: true },
+      "viewer-1",
+    );
 
     // X's request fails: the rollback must undo X's patch only.
     restoreFollowCaches(queryClient, snapshotX);
@@ -375,11 +379,11 @@ describe("reconcileFollow", () => {
 
     // The server's authoritative count differs from whatever the optimistic
     // patch guessed — e.g. a concurrent follow from another session.
-    reconcileFollow(queryClient, {
-      userId: "target-1",
-      followerCount: 42,
-      viewerIsFollowing: true,
-    });
+    reconcileFollow(
+      queryClient,
+      { userId: "target-1", followerCount: 42, viewerIsFollowing: true },
+      "viewer-1",
+    );
 
     const profile = queryClient.getQueryData<Profile>(profileKey("target"));
     expect(profile?.followerCount).toBe(42);
@@ -451,12 +455,11 @@ describe("reconcileFollow", () => {
       ]),
     );
 
-    reconcileFollow(queryClient, {
-      userId: "target-1",
-      followerCount: 5,
-      viewerIsFollowing: false,
-      requested: true,
-    });
+    reconcileFollow(
+      queryClient,
+      { userId: "target-1", followerCount: 5, viewerIsFollowing: false, requested: true },
+      "viewer-1",
+    );
 
     const suggestions =
       queryClient.getQueryData<InfiniteData<PostListPage>>(rankedKey)?.pages[0]?.ranking

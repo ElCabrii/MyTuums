@@ -21,7 +21,7 @@ import {
   readMessageImages,
   type MessageVoiceType,
 } from "./message-media.js";
-import { joinedGroup, notifyConversation } from "./message-shared.js";
+import { joinedGroup, notifyConversation, publishToMembers } from "./message-shared.js";
 import {
   acceptMessageRequest,
   declineMessageRequest,
@@ -192,7 +192,7 @@ export async function sendMessageWithMedia(
     }
   }
 
-  const sent = await sendMessage(db, {
+  const { audience, ...sent } = await sendMessage(db, {
     senderId,
     messageId,
     recipientId: input.recipientId ?? null,
@@ -235,7 +235,7 @@ export async function sendMessageWithMedia(
     });
   }
 
-  await notifyConversation(services, sent.conversationId, "message");
+  await publishToMembers(services, audience, sent.conversationId, "message");
   return sent;
 }
 

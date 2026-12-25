@@ -25,7 +25,7 @@ test.describe("the post action bar", () => {
     const card = postCardWithText(page, seeded.content);
     const controls = [
       card.getByRole("link", { name: /^Reply to this post/ }),
-      card.getByRole("button", { name: /^(Repost this post|Remove your repost)/ }),
+      card.getByRole("button", { name: /^Repost this post/ }),
       likeButtonFor(page, seeded.content),
       bookmarkButtonFor(page, seeded.content),
     ];

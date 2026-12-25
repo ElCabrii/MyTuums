@@ -41,7 +41,9 @@ See [../TESTING_STRATEGY.md](../TESTING_STRATEGY.md).
 
 - The backend binds only `127.0.0.1:3101`. Vite preview binds `localhost:5273` and
   proxies API/media requests as before. Browser navigation tests cover the
-  client gate; `tests/api` covers the Worker's own page and media gates.
+  client gate; `tests/api` covers the Worker's own page and media gates. Only
+  `csp.spec.ts` opens the built pages on the Worker itself, because Vite preview
+  does not send its Content-Security-Policy.
 - Postgres database `mytuums_e2e_test`, R2 name `mytuums-e2e_test` and the
   `.wrangler/e2e_pg_test` root are fixed and checked; the database name must end
   in `_test` and its host must be loopback. No remote resource selector is
@@ -64,6 +66,9 @@ See [../TESTING_STRATEGY.md](../TESTING_STRATEGY.md).
   the real application boundary. Certificate lookup and synthetic Stream upload creation are the only permitted
   outbound requests; both are fulfilled locally. This models an already-authenticated Access visitor;
   production-entrypoint tests separately prove missing/invalid assertions fail.
+- `GAMING_API` is a real service binding, answered over RPC by `fakeGaming`, the fake
+  the API suites use (`GamingFixture` in `../apps/server/worker/tests/e2e-stream.ts`).
+  It accepts any well-formed Steam answer; checking a real one is MyTuums-Gaming's job.
 - Better Auth's limiter is disabled only in this fixture, because one client IP
   drives the whole suite. The API limiter uses the real Durable Object. Native
   auth counter enforcement has its own runtime tests.
@@ -81,14 +86,21 @@ See [../TESTING_STRATEGY.md](../TESTING_STRATEGY.md).
   Each browser test starts with fresh API rate-limit budgets (`freshBudgets` in
   `support/fixtures.ts`); the real limiter still runs inside a test.
   Global setup resets once; each spec seeds unique content and owns its cleanup.
+  A retry starts from what the failed attempt left, so a spec that changes a
+  shared account puts it back at its start, and looks for its own content rather
+  than an empty list.
 - Use real HTTP signup when password acceptance matters. `setUserRole` is a
   fixture-only direct update; production role changes remain audited API calls.
 - Seed posts in batches of twenty. Raw times are `Date` objects
-  (`timestamptz(3)`), including notification backdating.
+  (`timestamptz(3)`).
+- "Not there" is also true of a page that has not loaded. Before checking that
+  something is absent, or that the address did not change, wait for what the page
+  shows once it has decided: the header, an empty state, or another item from
+  the same answer.
 - Locators use roles, labels and structure; no `data-testid` attributes.
 - For optimistic controls, a persistence check waits for the final write response
-  before reloading. Optimistic UI state alone does not mean the mutation queue
-  has finished; an immediate reload can cancel queued requests.
+  before reloading or leaving the page. Optimistic UI state alone does not mean
+  the mutation queue has finished; an immediate reload can cancel queued requests.
 - Storage state contains cookies only. Fresh-storage assertions need a new
   browser context. Unrelated journeys start with analytics refused and the
   current release notes already seen; relevant journeys explicitly opt out.

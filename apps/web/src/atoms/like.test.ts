@@ -93,12 +93,12 @@ describe("toggleLikeAtomFamily", () => {
   });
 
   // This is the reason the whole rollback design lives on a MUTATION-LEVEL
-  // `onError` fed by `onMutate` context, not a per-call `mutate(vars, { onError })`:
+  // callback, not a per-call `mutate(vars, { onError })`:
   // query-core only fires per-call callbacks when the mutation observer
   // `hasListeners()`, and `atomWithMutation` only subscribes in the RESULT
   // atom's `onMount`. `toggleLikeAtomFamily` is write-only and read with
   // `useSetAtom` in the app, and this test never mounts (`store.sub`) anything
-  // either — so a passing rollback here is only possible because `onError`
+  // either — so a passing rollback here is only possible because the callback
   // lives on `mutation.options`, which fires regardless of what's mounted.
   it("rolls back a rejected mutation", async () => {
     const { store, queryClient } = freshStoreWithPost(
@@ -155,6 +155,65 @@ describe("toggleLikeAtomFamily", () => {
     await vi.waitFor(() => expect(postRest.unlike).toHaveBeenCalled());
     expect(readCachedPost(queryClient, "post-1")?.viewerHasLiked).toBe(false);
     expect(readCachedPost(queryClient, "post-1")?.likeCount).toBe(2);
+  });
+
+  // Each refusal used to put back what was on screen when its own click was
+  // made, so two quick clicks that both failed ended on the first one's like,
+  // which the server never accepted. `null` is a refusal, a number the like
+  // count the server answers with.
+  it.each([
+    { answers: [null, null], viewerHasLiked: false, likeCount: 2 },
+    { answers: [7, null], viewerHasLiked: true, likeCount: 7 },
+    { answers: [null, 6, null], viewerHasLiked: false, likeCount: 6 },
+  ])(
+    "ends on the last confirmed state after quick clicks answered $answers",
+    async ({ answers, ...confirmed }) => {
+      const { store, queryClient } = freshStoreWithPost(
+        makePost({ id: "post-1", viewerHasLiked: false, likeCount: 2 }),
+      );
+      const unsent = [...answers];
+      const answer = (viewerHasLiked: boolean) => {
+        const likeCount = unsent.shift() ?? null;
+        return likeCount === null
+          ? Promise.reject(new Error("network down"))
+          : Promise.resolve({ postId: "post-1", likeCount, viewerHasLiked });
+      };
+      postRest.like.mockImplementation(() => answer(true));
+      postRest.unlike.mockImplementation(() => answer(false));
+
+      answers.forEach(() => store.set(toggleLikeAtomFamily("post-1")));
+
+      await vi.waitFor(() => expect(queryClient.isMutating()).toBe(0));
+      expect(readCachedPost(queryClient, "post-1")).toMatchObject(confirmed);
+    },
+  );
+
+  // Signing out empties the QueryClient but cannot cancel a request already on
+  // its way. By the time it is answered, the next person on this browser may
+  // have loaded the same post (the same hazard as issue #408).
+  it("keeps an answer that lands after sign-out out of the next viewer's cache", async () => {
+    const theirs = makePost({ id: "post-1", viewerHasLiked: false, likeCount: 2 });
+    const { store, queryClient } = freshStoreWithPost(theirs);
+    let resolveLike!: (value: {
+      postId: string;
+      likeCount: number;
+      viewerHasLiked: boolean;
+    }) => void;
+    postRest.like.mockReset().mockReturnValue(
+      new Promise((resolve) => {
+        resolveLike = resolve;
+      }),
+    );
+
+    store.set(toggleLikeAtomFamily("post-1"));
+    await vi.waitFor(() => expect(postRest.like).toHaveBeenCalled());
+    const [like] = queryClient.getMutationCache().getAll();
+    queryClient.clear();
+    queryClient.setQueryData([...postListQueryKeyPrefix, { limit: 20 }], feedPage([theirs]));
+    resolveLike({ postId: "post-1", likeCount: 3, viewerHasLiked: true });
+
+    await vi.waitFor(() => expect(like?.state.status).toBe("success"));
+    expect(readCachedPost(queryClient, "post-1")).toEqual(theirs);
   });
 
   it("scopes the mutation to the post only, with no viewer identity in it", () => {

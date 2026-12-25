@@ -1,7 +1,9 @@
+import { Suspense } from "react";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
-import QRCode from "react-qr-code";
 import { Check, Loader2, ShieldCheck } from "lucide-react";
+import { hasPasswordAtom } from "@/atoms/account";
 import { authPendingAtom } from "@/atoms/auth";
+import { linkedAccountsAtom } from "@/atoms/linked-accounts";
 import { viewerAtom } from "@/atoms/session";
 import {
   disableTwoFactorAtom,
@@ -18,14 +20,17 @@ import { Input } from "@/components/ui/input";
 import { Section } from "@/components/settings/section";
 import { TotpSecretFallback } from "@/components/settings/totp-secret-fallback";
 import { m } from "@/paraglide/messages.js";
+import { QRCode } from "@/components/lazy-qr-code";
 
 /**
- * The settings card for enrolling, verifying and disabling two-factor. Shares
- * its panel atoms with the `/welcome` one-time offer (see `TwoFactorOffer` in
- * routes/welcome.tsx) so the two enrolments cannot drift.
+ * The settings card for enrolling, verifying and disabling two-factor. Both
+ * directions ask for the account's password, so an account without one (a
+ * provider sign-up) is told how to set it instead.
  */
 export function TwoFactorSection() {
   const viewer = useAtomValue(viewerAtom);
+  const accounts = useAtomValue(linkedAccountsAtom);
+  const hasPassword = useAtomValue(hasPasswordAtom);
   const panel = useAtomValue(twoFactorPanelAtom);
   const openPanel = useSetAtom(openTwoFactorPanelAtom);
   const [password, setPassword] = useAtom(twoFactorPasswordAtom);
@@ -38,6 +43,10 @@ export function TwoFactorSection() {
   const verify = useSetAtom(verifyTwoFactorAtom);
 
   const enabled = Boolean(viewer?.twoFactorEnabled);
+  const needsPassword = hasPassword === false;
+  // The first load only, for the reason PasswordSection waits: a form shown for
+  // a beat and then taken away. After a failed load the switch stays usable.
+  const isChecking = hasPassword === undefined && accounts.errorUpdateCount === 0;
 
   const handleEnable = async () => {
     if (await startSetup()) openPanel("verify");
@@ -61,7 +70,13 @@ export function TwoFactorSection() {
       description={enabled ? m.twofa_section_on() : m.twofa_section_off()}
       icon={<ShieldCheck className="h-5 w-5" />}
     >
-      {panel === "idle" && (
+      {needsPassword && panel !== "verify" && (
+        <p className="text-sm leading-relaxed">
+          {m.twofa_needs_password({ link: m.auth_forgot_password_link() })}
+        </p>
+      )}
+
+      {panel === "idle" && !needsPassword && !isChecking && (
         <Button
           variant={enabled ? "outline" : "default"}
           size="sm"
@@ -73,7 +88,7 @@ export function TwoFactorSection() {
         </Button>
       )}
 
-      {(panel === "enable" || panel === "disable") && (
+      {(panel === "enable" || panel === "disable") && !needsPassword && (
         <form
           className="space-y-3"
           onSubmit={(e) => {
@@ -145,7 +160,9 @@ export function TwoFactorSection() {
                 modules lighter than the dark ones, and a dark-mode card
                 background behind a dark foreground is unreadable to them. */}
             <div className="w-fit rounded-2xl bg-white p-4">
-              <QRCode value={setup.totpURI} size={160} />
+              <Suspense fallback={<div className="size-40" />}>
+                <QRCode value={setup.totpURI} size={160} />
+              </Suspense>
             </div>
             <TotpSecretFallback totpURI={setup.totpURI} />
           </div>

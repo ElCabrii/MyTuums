@@ -3,7 +3,7 @@
  *
  * Inspects a chosen file's duration, dimensions and encoded frame rate before
  * the composer creates any server upload record or contacts the provider: no
- * draft state, no `video.begin`, no tus transport, until every available
+ * draft state, no `POST /api/v1/videos`, no tus transport, until every available
  * check passes. This is a cooperative early refusal with specific localized
  * copy — the server's byte cap and the provider's `maxDurationSeconds` remain
  * the enforcement boundary, so a modified client gains nothing.
@@ -17,10 +17,32 @@ import {
   VIDEO_MAX_LONG_EDGE,
   VIDEO_MAX_SHORT_EDGE,
 } from "@my-tuums/api/constants";
+import { m } from "@/paraglide/messages.js";
 
 /** Why a selected video was refused before any upload attempt. */
 export type VideoPreflightRejection =
   "type" | "size" | "duration" | "dimensions" | "frameRate" | "unreadable";
+
+/** Localized refusal copy for one preflight reason (issue #404). */
+export function videoRejectionMessage(reason: VideoPreflightRejection): string {
+  switch (reason) {
+    case "size":
+      return m.video_reject_size({ maxMb: String(VIDEO_MAX_BYTES / 1_000_000) });
+    case "type":
+      return m.video_reject_type();
+    case "duration":
+      return m.video_reject_duration({ maxMinutes: String(VIDEO_MAX_DURATION_SECONDS / 60) });
+    case "dimensions":
+      return m.video_reject_dimensions({
+        longEdge: String(VIDEO_MAX_LONG_EDGE),
+        shortEdge: String(VIDEO_MAX_SHORT_EDGE),
+      });
+    case "frameRate":
+      return m.video_reject_frame_rate({ maxFps: String(VIDEO_MAX_FPS) });
+    case "unreadable":
+      return m.video_reject_unreadable();
+  }
+}
 
 export type VideoPreflightVerdict = { ok: true } | { ok: false; reason: VideoPreflightRejection };
 

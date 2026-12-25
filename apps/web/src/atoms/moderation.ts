@@ -12,6 +12,7 @@ import type { MutationOptions, QueryClient } from "@tanstack/react-query";
 import {
   banUser,
   blockUser,
+  checkAppeal,
   openAppeal,
   removePost,
   report,
@@ -24,6 +25,7 @@ import {
   unblockUser,
 } from "@/api/generated/api";
 import type {
+  CheckAppealBody,
   OpenAppealBody,
   ReportBody,
   ResolveModerationCaseBody,
@@ -50,7 +52,7 @@ import {
   teamQueryOptions,
   teamSearchQueryOptions,
 } from "@/lib/query-definitions";
-import { debounceMs } from "@/atoms/search";
+import { debounceMs } from "@/lib/debounce";
 import { protectedProductReadyAtom } from "@/atoms/query-readiness";
 import { store } from "@/lib/store";
 import { isSignedInAtom } from "@/atoms/session";
@@ -65,7 +67,8 @@ function restMutation<TData, TVariables>(options: MutationOptions<TData, Error, 
 
 /**
  * A reference to a moderation case target — what the queue rows hold, what the
- * dialogs carry, and the payload of `moderation.case`.
+ * dialogs carry, and the path of
+ * `GET /api/v1/moderation/cases/{targetType}/{targetId}`.
  */
 export type { CaseRef } from "@/lib/query-definitions";
 
@@ -131,8 +134,8 @@ export const auditLogAtom = atomWithInfiniteQuery((get) => ({
 /**
  * One query atom per case. Keyed on the case ref (encoded) so the queue rows
  * that open the case dialog and the dialog's own refetch share a single
- * observer — an action invalidating `moderation.case` refreshes exactly the
- * open case.
+ * observer — an action invalidating `moderationCaseKeyPrefix` refreshes exactly
+ * the open case.
  */
 const caseFamily = atomFamily((key: string) =>
   atomWithQuery((get) => ({
@@ -171,7 +174,7 @@ let teamSearchTimer: ReturnType<typeof setTimeout> | undefined;
 export const setTeamSearchAtom = atom(null, (_get, set, q: string) => {
   set(teamSearchInputAtom, q);
   // Canonicalised here for the same reasons as `setSearchQueryAtom`: the
-  // procedure trims its own input, so equivalent queries should share one
+  // route trims its own input, so equivalent queries should share one
   // cache key and whitespace alone should stay disabled rather than becoming
   // a request the server must reject.
   const normalized = q.trim();
@@ -260,7 +263,7 @@ export const caseReviewNoteFamily = atomFamily(() => atom(""));
 /** The role picked in the set-role dialog — "" until one is chosen. */
 export const roleSelectAtom = atom("");
 
-/** The appeal page's draft text — reset on successful submission. */
+/** The appeal page's draft text — reset on successful submission and at sign-out. */
 export const appealReasonAtom = atom("");
 
 /**
@@ -494,6 +497,35 @@ export const setRoleAtom = atomWithMutation((get) => {
 export const encodeAppealKey = (identifier: { token?: string; postId?: string }): string =>
   identifier.token ? `token|${identifier.token}` : `postId|${identifier.postId ?? ""}`;
 
+function decodeAppealKey(key: string): CheckAppealBody {
+  const separator = key.indexOf("|");
+  const value = key.slice(separator + 1);
+  return key.slice(0, separator) === "token" ? { token: value } : { postId: value };
+}
+
+/**
+ * Whether this appeal would be accepted, asked before the form appears so that
+ * nobody writes one for a dead link. It needs no session, like the submit.
+ *
+ * Asked once per visit. A retry would keep the form hidden, and a second answer
+ * would take it away from someone typing in it. `networkMode: "always"` makes
+ * an offline check fail at once instead of waiting, and also turns off the
+ * refetch on reconnect.
+ */
+export const appealCheckFamily = atomFamily((key: string) =>
+  atomWithQuery(() => {
+    const identifier = decodeAppealKey(key);
+    return {
+      queryKey: ["appealCheck", key],
+      queryFn: ({ signal }) => checkAppeal(identifier, { signal }),
+      enabled: Boolean(identifier.token || identifier.postId),
+      retry: false,
+      networkMode: "always",
+      refetchOnWindowFocus: false,
+    };
+  }),
+);
+
 /**
  * The removed post behind one appeal identifier — what the appeal page renders
  * above its form.
@@ -506,13 +538,7 @@ export const encodeAppealKey = (identifier: { token?: string; postId?: string })
  */
 export const appealPreviewFamily = atomFamily((key: string) =>
   atomWithQuery((get) => {
-    const separator = key.indexOf("|");
-    const kind = key.slice(0, separator);
-    const value = key.slice(separator + 1);
-    const base = appealPreviewQueryOptions(
-      kind === "token" ? { token: value } : { postId: value },
-      get(isSignedInAtom),
-    );
+    const base = appealPreviewQueryOptions(decodeAppealKey(key), get(isSignedInAtom));
     return { ...base, enabled: get(protectedProductReadyAtom) && (base.enabled ?? true) };
   }),
 );
@@ -580,9 +606,9 @@ export const appealReviewFamily = atomFamily((appealId: string) =>
 
 /**
  * Removes every entry the moderation families have created, and closes the
- * dialogs and empties the drafts that belong to the signed-out staff member —
- * part of the sign-out sweep (see `atoms/session-teardown.ts`), run while
- * nothing is mounted against them.
+ * dialogs and empties the drafts that belong to whoever signed out — part of
+ * the sign-out sweep (see `atoms/session-teardown.ts`), run while nothing is
+ * mounted against them.
  */
 export function clearModerationFamilies(): void {
   store.set(caseDialogAtom, null);
@@ -593,8 +619,14 @@ export function clearModerationFamilies(): void {
   store.set(caseSuspendReasonAtom, "");
   store.set(caseSuspendDurationAtom, DEFAULT_SUSPENSION_SECONDS);
   store.set(caseBanReasonAtom, "");
+  store.set(reportReasonAtom, "");
+  store.set(appealReasonAtom, "");
   store.set(resetTeamSearchAtom);
   for (const key of caseFamily.getParams()) caseFamily.remove(key);
   for (const key of caseReviewNoteFamily.getParams()) caseReviewNoteFamily.remove(key);
   for (const key of appealReviewFamily.getParams()) appealReviewFamily.remove(key);
+  // These two are keyed on the appeal, not on who asked: a kept entry would show
+  // the last viewer's removed post to the next one.
+  for (const key of appealPreviewFamily.getParams()) appealPreviewFamily.remove(key);
+  for (const key of appealCheckFamily.getParams()) appealCheckFamily.remove(key);
 }

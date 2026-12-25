@@ -1,0 +1,7 @@
+{
+  "extends": "@my-tuums/tsconfig/node.json",
+  "compilerOptions": {
+    "noEmit": true
+  },
+  "include": ["src", "scripts", "test"]
+}

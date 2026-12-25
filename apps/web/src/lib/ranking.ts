@@ -3,15 +3,15 @@ import { RestApiError } from "@/api/rest-client";
 import type { PostListPage } from "@/lib/api-types";
 
 /**
- * The ranked-feed metadata `post.list` carries on every branch (issue #305).
- * Derived from the procedure's own page type — the single source of truth —
+ * The ranked-feed metadata every post-list page carries (issue #305).
+ * Derived from the API client's own page type — the single source of truth —
  * so the web tracks the contract without restating it.
  */
 export type RankingMetadata = NonNullable<PostListPage["ranking"]>;
 export type RankingSuggestion = RankingMetadata["suggestions"][number];
 
 /**
- * The ranking block of one `post.list` page, when the server filled it.
+ * The ranking block of one post-list page, when the server filled it.
  * Chronological branches carry `ranking: null`; ranked branches carry the
  * snapshot block.
  */

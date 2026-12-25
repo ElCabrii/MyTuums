@@ -23,6 +23,7 @@ import {
   clearPostFeedFamily,
   decode,
   encode,
+  homeFeedAtom,
   homeFeedScopeAtom,
   postFeedAtom,
   postFeedKey,
@@ -44,6 +45,7 @@ import {
 } from "@/test/factories";
 import {
   patchTestSessionUser,
+  pendingSession,
   setTestSession,
   setTestSignedOut,
   signedInSession,
@@ -577,6 +579,32 @@ describe("homeFeedScopeAtom", () => {
   });
 });
 
+// The home route holds this atom while the page's code is still downloading.
+describe("homeFeedAtom", () => {
+  it("asks for the feed once the session is known, and the page shares that request", async () => {
+    const { store } = freshStoreWithClient();
+    establishSession(store, pendingSession());
+    postRest.snapshot.mockResolvedValue(
+      makePostListPage({ items: [makePost({ content: "early" })], nextCursor: null }),
+    );
+    const stop = store.sub(homeFeedAtom, () => {});
+    await new Promise((resolve) => setTimeout(resolve, 25));
+    expect(postRest.snapshot).not.toHaveBeenCalled();
+
+    setTestSession(signedInSession());
+    await vi.waitFor(() => expect(postRest.snapshot).toHaveBeenCalledTimes(1));
+    const page = postFeedAtom({ feed: "global", ranked: true });
+    const leave = store.sub(page, () => {});
+    await vi.waitFor(() => {
+      expect(store.get(page).data?.pages[0]?.items[0]?.content).toBe("early");
+    });
+    expect(postRest.snapshot).toHaveBeenCalledTimes(1);
+
+    stop();
+    leave();
+  });
+});
+
 describe("clearPostFeedFamily", () => {
   it("empties the family — the same params produce a brand new atom afterwards", () => {
     const before = postFeedAtom({ feed: "global" });
@@ -653,8 +681,8 @@ describe("query readiness (issue #353)", () => {
     postRest.linkCard.mockResolvedValue({ card: null });
 
     const threadAtom = threadAtomFamily("post-1");
-    // The thread page's reply list rides the direct-reply mode of the same
-    // procedure (`thread-page.tsx`), which is what makes it public.
+    // The thread page's reply list (`thread-page.tsx`) reads
+    // `GET /api/v1/posts/{postId}/replies`, which is public.
     const repliesAtom = postFeedAtom({ feed: "global", parentId: "post-1" });
     const continuationAtom = replyContinuationAtom("post-1", "cursor-1");
     const cardAtom = linkCardAtom("https://example.com/article");

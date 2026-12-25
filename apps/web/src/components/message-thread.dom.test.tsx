@@ -11,6 +11,7 @@ import type { MessageItem } from "@/lib/api-types";
 import { messageThreadQueryOptions } from "@/lib/query-definitions";
 import { clearMessageDrafts } from "@/atoms/messages";
 import { reportDialogAtom } from "@/atoms/dialog-targets";
+import { GlobalDialogs } from "@/components/global-dialogs";
 import { MessageThreadPane, NewMessagePane } from "@/components/message-thread";
 import { renderWithProviders } from "@/test/render";
 import { createTestQueryClient } from "@/test/factories";
@@ -29,6 +30,7 @@ const api = {
   unreadCount: vi.fn<() => Promise<RestBody>>(),
   send: vi.fn<() => Promise<RestBody>>(),
   hide: vi.fn<(conversationId: string) => Promise<RestBody>>(),
+  remove: vi.fn<(messageId: string) => Promise<RestBody>>(),
 };
 
 /** Fixtures hold `Date`s; the wire carries the ISO text the hydrators revive. */
@@ -55,6 +57,8 @@ installTestRestFetch(async (url: string, options: RequestInit = {}) => {
   if (method === "GET" && path.endsWith("/conversation")) return api.conversationWith();
   if (method === "GET" && path === "/api/v1/messages/unread-count") return api.unreadCount();
   if (method === "POST" && path === "/api/v1/messages") return wire(await api.send());
+  const removed = /^\/api\/v1\/messages\/([^/]+)$/.exec(path);
+  if (method === "DELETE" && removed) return wire(await api.remove(removed[1]));
   throw new Error(`Unexpected request ${method} ${url}`);
 });
 
@@ -239,6 +243,31 @@ it("names a deactivated group sender 'Deleted account', never by name", async ()
   expect(screen.queryByText(m.user_unknown())).not.toBeInTheDocument();
 });
 
+it("lets a sender's name, their message and the reply choose their own direction, but not the time", async () => {
+  const { queryClient, render } = makePane(<MessageThreadPane conversationId="g-1" />);
+  const response = {
+    conversationId: "g-1",
+    lastReadAt: null,
+    hidden: false,
+    user: null,
+    group: { name: "Friends", members: [] },
+    items: [pageMessage({ senderName: "ليلى الفارسي", body: "مرحبا @alice" })],
+    nextCursor: null,
+  };
+  queryClient.setQueryData(messageThreadQueryOptions("g-1").queryKey, {
+    pages: [response],
+    pageParams: [undefined],
+  });
+  api.thread.mockResolvedValue(response);
+
+  const screen = await render();
+
+  expect(await screen.findByText("ليلى الفارسي")).toHaveAttribute("dir", "auto");
+  expect(screen.getByText(/^مرحبا/)).toHaveAttribute("dir", "auto");
+  expect(screen.getByRole("textbox")).toHaveAttribute("dir", "auto");
+  expect(screen.getByText(m.post_just_now()).closest('[dir="auto"]')).toBeNull();
+});
+
 it("the thread header menu offers hide and reports the other user", async () => {
   const user = userEvent.setup();
   const { queryClient, render } = makePane(<MessageThreadPane conversationId="c-1" />);
@@ -346,6 +375,158 @@ it("retries the older messages that failed to load, not the whole conversation",
   expect(api.thread.mock.calls.map(([, cursor]) => cursor)).toEqual(["older"]);
 });
 
+// Regression: every change to the list jumped back to a message still being
+// sent, so nobody could read older ones while a photo or voice note uploaded.
+it("shows a message as it is sent, then lets older ones load without jumping back to it", async () => {
+  // A 400px window on 1000px of messages, each row 100px below the one before.
+  vi.spyOn(Element.prototype, "scrollHeight", "get").mockReturnValue(1000);
+  vi.spyOn(Element.prototype, "clientHeight", "get").mockReturnValue(400);
+  vi.spyOn(HTMLElement.prototype, "offsetTop", "get").mockImplementation(function (
+    this: HTMLElement,
+  ) {
+    return [...(this.parentElement?.children ?? [])].indexOf(this) * 100;
+  });
+  api.send.mockReturnValue(new Promise(() => {}));
+  const { queryClient, render } = makePane(<MessageThreadPane conversationId="c-1" />);
+  const page = (bodies: string[], nextCursor: string | null) => ({
+    conversationId: "c-1",
+    lastReadAt: new Date(),
+    hidden: false,
+    group: null,
+    user: null,
+    items: bodies.map((body) => pageMessage({ id: body, body })),
+    nextCursor,
+  });
+  queryClient.setQueryData(messageThreadQueryOptions("c-1").queryKey, {
+    pages: [page(["opened with"], "older")],
+    pageParams: [undefined],
+  });
+  api.thread.mockImplementation((_id, cursor) =>
+    Promise.resolve(
+      cursor === null
+        ? page(["opened with"], "older")
+        : page(["a little later", "from long ago"], null),
+    ),
+  );
+  const screen = await render();
+  await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+  const thread = screen.getByText("opened with").closest<HTMLElement>(".overflow-y-auto");
+  if (!thread) throw new Error("The thread has no scrolling pane");
+  const scrollToTop = () => {
+    thread.scrollTop = 0;
+    fireEvent.scroll(thread);
+  };
+
+  scrollToTop();
+  const composer = screen.getByRole("textbox", { name: "Write a message" });
+  fireEvent.change(composer, { target: { value: "still sending" } });
+  fireEvent.click(screen.getByRole("button", { name: "Send" }));
+  await screen.findByText("still sending");
+  expect(thread.scrollTop).toBe(1000);
+
+  scrollToTop();
+  fireEvent.click(screen.getByRole("button", { name: m.messages_load_older() }));
+  await screen.findByText("from long ago");
+  // Two rows came in above and the button left: what was being read is 100px lower.
+  expect(thread.scrollTop).toBe(100);
+});
+
+// One click used to delete a message for good. The button that opens the dialog goes
+// away with the message, which would leave focus at the top of the page.
+it("asks before it deletes a message, and never loses the keyboard's place", async () => {
+  const { queryClient, render } = makePane(
+    <>
+      <MessageThreadPane conversationId="c-1" />
+      <GlobalDialogs />
+    </>,
+  );
+  const now = new Date();
+  const own = pageMessage({ id: "own", senderId: VIEWER, body: "sent too soon" });
+  seedThread(queryClient, "c-1", [own], now);
+  api.thread.mockResolvedValue({
+    conversationId: "c-1",
+    lastReadAt: now,
+    hidden: false,
+    user: { id: OTHER, name: "Other", username: "other", displayUsername: "Other", image: null },
+    items: [own],
+    nextCursor: null,
+  });
+  const user = userEvent.setup();
+  const screen = await render();
+  const opener = () => screen.getByRole("button", { name: m.messages_delete() });
+  const confirm = () => screen.findByRole("button", { name: m.messages_delete_submit() });
+  const rowOf = (text: string) => screen.getByText(text).closest("[data-slot='message-row']");
+
+  await user.click(opener());
+  await screen.findByRole("dialog", { name: m.messages_delete_title() });
+  await user.keyboard("{Escape}");
+  await waitFor(() => expect(opener()).toHaveFocus());
+  expect(api.remove).not.toHaveBeenCalled();
+
+  let refuse!: (error: Error) => void;
+  api.remove.mockReturnValueOnce(new Promise((_, reject) => (refuse = reject)));
+  await user.click(opener());
+  await user.click(await confirm());
+  await screen.findByText(m.messages_tombstone());
+  refuse(new Error("refused"));
+  await screen.findByRole("alert");
+  await user.keyboard("{Escape}");
+  await waitFor(() => expect(rowOf("sent too soon")?.contains(document.activeElement)).toBe(true));
+
+  api.remove.mockResolvedValueOnce({ id: "own", conversationId: "c-1", deletedAt: now });
+  await user.click(opener());
+  await user.click(await confirm());
+  await waitFor(() => expect(rowOf(m.messages_tombstone())).toHaveFocus());
+  expect(api.remove).toHaveBeenLastCalledWith("own");
+  expect(screen.queryByText("sent too soon")).not.toBeInTheDocument();
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+});
+
+it("does not offer to delete a message that is still being sent", async () => {
+  api.send.mockReturnValue(new Promise(() => {}));
+  const { queryClient, render } = makePane(<MessageThreadPane conversationId="c-1" />);
+  seedThread(queryClient, "c-1", [], new Date());
+  api.thread.mockReturnValue(new Promise(() => {}));
+  const screen = await render();
+
+  fireEvent.change(screen.getByRole("textbox", { name: "Write a message" }), {
+    target: { value: "on its way" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Send" }));
+  expect(await screen.findByText("on its way")).toBeVisible();
+  expect(screen.queryByRole("button", { name: m.messages_delete() })).not.toBeInTheDocument();
+});
+
+it("announces a message from someone else, but not old ones or the viewer's own", async () => {
+  const { queryClient, render } = makePane(<MessageThreadPane conversationId="c-1" />);
+  const at = (minute: number) => new Date(Date.UTC(2026, 0, 1, 12, minute));
+  const opened = pageMessage({ createdAt: at(10) });
+  seedThread(queryClient, "c-1", [opened], at(59));
+  const screen = await render();
+  // The composer has a status of its own, after this one.
+  const [status] = screen.getAllByRole("status");
+  expect(status).toBeEmptyDOMElement();
+
+  // What "Load older" brings, and a message the viewer sent.
+  const older = pageMessage({ body: "from long ago", createdAt: at(1) });
+  const own = pageMessage({ body: "mine", senderId: VIEWER, createdAt: at(11) });
+  seedThread(queryClient, "c-1", [own, opened, older], at(59));
+  await screen.findByText("from long ago");
+  expect(screen.getByText("mine")).toBeVisible();
+  expect(status).toBeEmptyDOMElement();
+
+  const reply = pageMessage({ senderName: "Casey", createdAt: at(12) });
+  seedThread(queryClient, "c-1", [reply, own, opened], at(59));
+  await waitFor(() => expect(status).toHaveTextContent("New message from Casey"));
+
+  // The next one has the same words, so it comes in a new element to be announced again.
+  const first = status.firstElementChild;
+  const next = pageMessage({ senderName: "Casey", createdAt: at(13) });
+  seedThread(queryClient, "c-1", [next, reply, own, opened], at(59));
+  await waitFor(() => expect(status.firstElementChild).not.toBe(first));
+  expect(status).toHaveTextContent("New message from Casey");
+});
+
 it("refuses to send past the length limit, and says by how much", async () => {
   const { queryClient, render } = makePane(<MessageThreadPane conversationId="c-1" />);
   seedThread(queryClient, "c-1", [], new Date());
@@ -358,6 +539,18 @@ it("refuses to send past the length limit, and says by how much", async () => {
   expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
   fireEvent.change(composer, { target: { value: "x".repeat(MESSAGE_BODY_MAX_LENGTH) } });
   expect(screen.getByRole("button", { name: "Send" })).toBeEnabled();
+});
+
+it("does not send on the Enter that accepts composed text, in Safari either", async () => {
+  const { queryClient, render } = makePane(<MessageThreadPane conversationId="c-ime" />);
+  seedThread(queryClient, "c-ime", [pageMessage()], new Date());
+  const composer = (await render()).getByRole("textbox", { name: "Write a message" });
+  fireEvent.change(composer, { target: { value: "にほん" } });
+
+  fireEvent.keyDown(composer, { key: "Enter", keyCode: 229 });
+
+  expect(composer).toHaveValue("にほん");
+  expect(api.send).not.toHaveBeenCalled();
 });
 
 it("switching conversations starts from an empty composer — a draft never crosses recipients", async () => {
@@ -397,12 +590,12 @@ it("switching conversations starts from an empty composer — a draft never cros
   await waitFor(() => expect(composer()).toHaveValue(""));
 });
 
-it("first contact seeds the thread and the draft typed during the move survives it", async () => {
+it.each([true, false])("a first message hands over its draft and focus: %s", async (focused) => {
   // The new-message pane's send: the conversation id arrives with the
-  // message, and the URL moves to the real thread. Two contracts: the
+  // message, and the URL moves to the real thread. Three contracts: the
   // thread's cache is seeded with the sent message (no skeleton
-  // round-trip), and text typed around the remount is still in the
-  // composer when the thread pane mounts.
+  // round-trip), text typed around the remount is still in the composer
+  // when the thread pane mounts, and typing goes on without a click there.
   api.conversationWith.mockResolvedValue({
     conversationId: null,
     hidden: false,
@@ -449,6 +642,7 @@ it("first contact seeds the thread and the draft typed during the move survives 
   const composer = () => screen.getByRole("textbox", { name: "Write a message" });
   await waitFor(() => expect(composer()).toBeVisible());
 
+  if (focused) act(() => composer().focus());
   fireEvent.change(composer(), { target: { value: "first contact" } });
   fireEvent.click(screen.getByRole("button", { name: "Send" }));
   await waitFor(() => expect(api.send).toHaveBeenCalled());
@@ -466,12 +660,23 @@ it("first contact seeds the thread and the draft typed during the move survives 
   // (what the route change does): the draft is still in the composer.
   fireEvent.change(composer(), { target: { value: "still typing" } });
   screen.unmount();
-  const second = await renderWithProviders(
-    <MessageThreadPane key="c-new" conversationId="c-new" />,
-    { signedInAs: { id: VIEWER }, queryClient, store: screen.store },
-  );
+  const openThread = () =>
+    renderWithProviders(<MessageThreadPane conversationId="c-new" />, {
+      signedInAs: { id: VIEWER },
+      queryClient,
+      store: screen.store,
+    });
+  const second = await openThread();
   await waitFor(() => expect(second.getByText("first contact")).toBeVisible());
-  expect(second.getByRole("textbox", { name: "Write a message" })).toHaveValue("still typing");
+  await userEvent.keyboard(", and on");
+  expect(second.getByRole("textbox", { name: "Write a message" })).toHaveValue(
+    focused ? "still typing, and on" : "still typing",
+  );
+
+  // Once only: opened again later, the thread leaves the focus where it is.
+  second.unmount();
+  const later = await openThread();
+  expect(later.getByRole("textbox", { name: "Write a message" })).not.toHaveFocus();
 });
 
 it("renders message media: image thumbnails, a voice player, and the video's processing/failed states", async () => {
@@ -828,6 +1033,45 @@ it("locks draft image removal while a selection is still processing", async () =
       expect(buttons).toHaveLength(2);
       for (const button of buttons) expect(button).toBeEnabled();
     });
+  } finally {
+    installTestPostAttachment(realProcessor);
+  }
+});
+
+it("says it is preparing an image, and stops on cancel or when the conversation is left", async () => {
+  const realProcessor = createPostAttachment;
+  const signals: AbortSignal[] = [];
+  installTestPostAttachment(
+    (_file: File, signal: AbortSignal) =>
+      new Promise<File>((_, reject) => {
+        signals.push(signal);
+        signal.addEventListener("abort", () => reject(new Error("aborted")));
+      }),
+  );
+  try {
+    const { queryClient, render } = makePane(<MessageThreadPane conversationId="c-1" />);
+    seedThread(queryClient, "c-1", [], new Date());
+    api.thread.mockReturnValue(new Promise(() => {}));
+    const screen = await render();
+    const user = userEvent.setup();
+    const select = async () => {
+      await user.click(screen.getByRole("button", { name: m.post_add_media() }));
+      fireEvent.change(screen.getByLabelText(m.post_media_choose()), {
+        target: { files: [new File([VALID_PNG_BYTES], "slow.png", { type: "image/png" })] },
+      });
+      expect(screen.getByText(m.post_image_preparing())).toHaveAttribute("role", "status");
+    };
+
+    await select();
+    await waitFor(() => expect(signals).toHaveLength(1));
+    await user.click(screen.getByRole("button", { name: m.common_cancel() }));
+    expect(signals[0].aborted).toBe(true);
+    expect(screen.queryByText(m.post_image_preparing())).not.toBeInTheDocument();
+
+    await select();
+    await waitFor(() => expect(signals).toHaveLength(2));
+    screen.unmount();
+    expect(signals[1].aborted).toBe(true);
   } finally {
     installTestPostAttachment(realProcessor);
   }

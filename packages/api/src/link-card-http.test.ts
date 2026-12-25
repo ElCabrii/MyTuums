@@ -2,7 +2,9 @@ import { createConnectValidatedLookup, createLinkFetchTransport } from "./link-c
 import { describe, expect, it } from "vitest";
 import type { LookupAddress } from "node:dns";
 import { setTimeout as delay } from "node:timers/promises";
+import { LINK_CARD_HTML_MAX_BYTES } from "./constants.js";
 import {
+  decodeHtml,
   guardedLinkFetch,
   isGlobalUnicastAddress,
   LinkServiceUnavailableError,
@@ -672,7 +674,7 @@ describe("guardedLinkFetch", () => {
     expect(result).toEqual({ ok: false, reason: "status" });
   });
 
-  it("returns the bytes, the normalized content type and the final URL on success", async () => {
+  it("returns the bytes, the normalized content type, its charset and the final URL on success", async () => {
     const transport = scriptableTransport({
       addresses: GLOBAL,
       responses: () =>
@@ -690,9 +692,43 @@ describe("guardedLinkFetch", () => {
     expect(result).toMatchObject({
       ok: true,
       contentType: "text/html",
+      charset: "utf-8",
       finalUrl: new URL("https://example.com/page"),
     });
     expect(result.ok && new TextDecoder().decode(result.bytes)).toBe("<html>ok</html>");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// decodeHtml
+// ---------------------------------------------------------------------------
+
+describe("decodeHtml", () => {
+  it.each([
+    ["the HTTP header", "ISO-8859-1", `<title>Café</title>`],
+    ["a <meta charset>", undefined, `<meta charset="windows-1252"><title>Café</title>`],
+    [
+      "a <meta http-equiv>",
+      undefined,
+      `<META content='text/html; charset=iso-8859-1' http-equiv=Content-Type>Café`,
+    ],
+    ["a <meta> when the header's name is unknown", "utf8mb4", `<meta charset=latin1>Café`],
+  ])("reads a page in the charset declared by %s", (_source, httpCharset, html) => {
+    // One byte per letter: the é is not valid UTF-8, so the card used to keep a "\ufffd" for a week.
+    expect(decodeHtml(Buffer.from(html, "latin1"), httpCharset)).toBe(html);
+  });
+
+  it.each([
+    ["no charset is declared", undefined, `<title>Café</title>`],
+    ["no known charset is declared", "none", `<meta charset="no-such-charset">Café`],
+    // The tag could not have been read as text if the page really were UTF-16.
+    ["a readable <meta> claims UTF-16", undefined, `<meta charset="utf-16">Café`],
+  ])("reads a page as UTF-8 when %s", (_case, httpCharset, html) => {
+    expect(decodeHtml(Buffer.from(html, "utf8"), httpCharset)).toBe(html);
+  });
+
+  it("trusts a UTF-8 byte-order mark over the declared charset, as a browser does", () => {
+    expect(decodeHtml(Buffer.from("\ufeffCafé", "utf8"), "iso-8859-1")).toBe("Café");
   });
 });
 
@@ -762,6 +798,34 @@ describe("parseOpenGraphMetadata", () => {
     expect(metadata!.siteName?.length).toBe(300);
     expect(metadata!.siteName?.endsWith("…")).toBe(true);
     expect(metadata!.imageUrl).toBeNull();
+  });
+
+  it("counts an emoji at the limit as one character and keeps it whole", () => {
+    const html = `<meta property="og:title" content="${"t".repeat(298)}😀tail">`;
+    expect(parseOpenGraphMetadata(html, base)?.title).toBe(`${"t".repeat(298)}😀…`);
+  });
+
+  const card = `<meta property="og:title" content="Still read">`;
+  const pageOf = (start: string, filler: string, end = "") =>
+    start.padEnd(LINK_CARD_HTML_MAX_BYTES - end.length, filler) + end;
+
+  // An expression that rescans the page from every tag or letter spent 100 seconds or more on one of these.
+  it.each([
+    ["tags that never close", pageOf(card, "<meta ")],
+    ["one endless attribute name", pageOf(`${card}<meta `, "a", ">")],
+    ["quotes that never close", pageOf(`${card}<meta `, `a="b='`, ">")],
+    ["endless spaces after charset=", pageOf(`${card}<meta charset=`, " ", ">")],
+  ])("reads a page at the size cap made of %s without stalling", (_filler, html) => {
+    const bytes = Buffer.from(html);
+    expect(bytes).toHaveLength(LINK_CARD_HTML_MAX_BYTES);
+
+    // CPU time in microseconds: a busy machine stretches the clock, and this must not flake there.
+    const before = process.cpuUsage();
+    const metadata = parseOpenGraphMetadata(decodeHtml(bytes, undefined), base);
+    const { user, system } = process.cpuUsage(before);
+
+    expect(metadata?.title).toBe("Still read");
+    expect(user + system).toBeLessThan(1_000_000);
   });
 });
 

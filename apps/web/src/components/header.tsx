@@ -12,6 +12,8 @@ import { isModeratorAtom, viewerAtom } from "@/atoms/session";
 import { VersionTag } from "@/components/version-tag";
 import { m } from "@/paraglide/messages.js";
 
+const activeProps = { className: "bg-muted text-primary dark:bg-muted/50 dark:text-link" };
+
 /** Signed-in chrome; mobile primary destinations live in MobileNavigation. */
 export function Header() {
   const user = useAtomValue(viewerAtom);
@@ -19,12 +21,10 @@ export function Header() {
   const unread = useAtomValue(unreadCountAtom);
   const messagesUnread = useAtomValue(messagesUnreadAtom);
 
-  // Publishes the rendered height as `--header-height` (0px fallback in
-  // index.css) so sticky sub-headers — the message thread's — can pin below
-  // this one instead of hard-coding a height that is content- and
-  // breakpoint-driven (single row on mobile, search row + nav row on
-  // desktop). Re-runs when auth presence flips, because the header element
-  // only exists while signed in.
+  // Publishes the rendered height as `--header-height` so the messages pane
+  // can fill what is left of the window below it. index.css holds the height
+  // expected at each breakpoint until then: keep the two in step. Re-runs when
+  // auth presence flips, because the header element only exists while signed in.
   const headerRef = useRef<HTMLElement>(null);
   const signedIn = user != null;
   useEffect(() => {
@@ -72,15 +72,28 @@ export function Header() {
             <span className="sr-only">{m.nav_home()}</span>
           </Link>
           <nav aria-label={m.nav_primary()} className="hidden shrink-0 items-center gap-1 md:flex">
-            <Link to="/" className={buttonVariants({ variant: "ghost" })}>
+            <Link
+              to="/"
+              activeOptions={{ exact: true }}
+              activeProps={activeProps}
+              className={buttonVariants({ variant: "ghost" })}
+            >
               <Home className="size-4" />
               {m.nav_home()}
             </Link>
-            <Link to="/discover" className={buttonVariants({ variant: "ghost" })}>
+            <Link
+              to="/discover"
+              activeProps={activeProps}
+              className={buttonVariants({ variant: "ghost" })}
+            >
               <Compass className="size-4" />
               {m.nav_discover()}
             </Link>
-            <Link to="/games" className={buttonVariants({ variant: "ghost" })}>
+            <Link
+              to="/games"
+              activeProps={activeProps}
+              className={buttonVariants({ variant: "ghost" })}
+            >
               <Gamepad2 className="size-4" />
               {m.nav_games()}
             </Link>
@@ -146,7 +159,7 @@ export function Header() {
               to="/moderation"
               title={m.moderation_nav()}
               aria-label={m.moderation_nav()}
-              activeProps={{ className: "bg-muted text-primary" }}
+              activeProps={activeProps}
               className={buttonVariants({ variant: "ghost", size: "icon" })}
             >
               <Shield />

@@ -5,9 +5,17 @@ import { groupCommandAtom } from "@/atoms/message-groups";
 import { Button } from "@/components/ui/button";
 import { DialogContent } from "@/components/dialog-content";
 import { Dialog, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { rowAction } from "@/lib/row-action";
 import { m } from "@/paraglide/messages.js";
 
-export function JoinGroupButton({ conversationId }: { conversationId: string }) {
+export function JoinGroupButton({
+  conversationId,
+  nameId,
+}: {
+  conversationId: string;
+  /** The id of the element that shows the group's name. */
+  nameId: string;
+}) {
   const command = useAtomValue(groupCommandAtom);
   const [warning, setWarning] = useState(false);
   const [error, setError] = useState(false);
@@ -30,7 +38,12 @@ export function JoinGroupButton({ conversationId }: { conversationId: string }) 
   };
   return (
     <>
-      <Button size="sm" disabled={command.isPending} onClick={() => join(false)}>
+      <Button
+        {...rowAction(nameId, "join")}
+        size="sm"
+        disabled={command.isPending}
+        onClick={() => join(false)}
+      >
         {m.groups_join()}
       </Button>
       {error && (

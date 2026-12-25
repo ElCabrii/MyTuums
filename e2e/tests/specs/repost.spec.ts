@@ -30,26 +30,19 @@ test.describe("reposts", () => {
     // menu item is what performs the toggle.
     await repostButton.click();
     await page.getByRole("menuitem", { name: "Repost", exact: true }).click();
-    const unrepostButton = page.getByRole("button", { name: "Remove your repost" });
-    await expect(unrepostButton).toHaveAttribute("aria-pressed", "true");
-    await expect(unrepostButton).toContainText("1");
+    await expect(repostButton).toHaveAttribute("aria-pressed", "true");
+    await expect(repostButton).toContainText("1");
 
     // The pressed state and the count survive a reload — the server, not the
     // optimistic patch, is what made them true.
     await page.reload();
-    await expect(page.getByRole("button", { name: "Remove your repost" })).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
+    await expect(repostButton).toHaveAttribute("aria-pressed", "true");
 
     // And back again: the pair is a stated end state, not a toggle accident.
-    await page.getByRole("button", { name: "Remove your repost" }).click();
+    await repostButton.click();
     await page.getByRole("menuitem", { name: "Remove repost" }).click();
-    await expect(page.getByRole("button", { name: "Repost this post" })).toHaveAttribute(
-      "aria-pressed",
-      "false",
-    );
-    await expect(page.getByRole("button", { name: "Repost this post" })).toContainText("0");
+    await expect(repostButton).toHaveAttribute("aria-pressed", "false");
+    await expect(repostButton).toContainText("0");
   });
 
   test("a repost places the original in the global feed attributed to the reposter", async ({
@@ -68,9 +61,10 @@ test.describe("reposts", () => {
     // unattributed authored event. A real repost action lands strictly after
     // the post, deterministically keeping the attributed event.
     await bobPage.goto(`/post/${seeded.id}`);
-    await bobPage.getByRole("button", { name: "Repost this post" }).click();
+    const repostButton = bobPage.getByRole("button", { name: "Repost this post" });
+    await repostButton.click();
     await bobPage.getByRole("menuitem", { name: "Repost", exact: true }).click();
-    await expect(bobPage.getByRole("button", { name: "Remove your repost" })).toBeVisible();
+    await expect(repostButton).toHaveAttribute("aria-pressed", "true");
 
     await page.goto("/");
     // The attribution sits on the card shell ABOVE the content column, so the

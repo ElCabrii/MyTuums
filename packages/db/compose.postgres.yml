@@ -6,7 +6,7 @@
 #   docker compose -f packages/db/compose.postgres.yml up -d --wait
 #   docker compose -f packages/db/compose.postgres.yml down
 #
-# Test databases are created by `src/pg/testing.ts` from this server; every
+# Test databases are created by `src/testing/index.ts` from this server; every
 # name ends in `_test` and the helpers refuse any other host or name.
 services:
   postgres:
@@ -21,6 +21,30 @@ services:
       - /var/lib/postgresql
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U mytuums -d postgres"]
+      interval: 1s
+      timeout: 5s
+      retries: 30
+
+  # Production reaches Postgres only through PgBouncer in transaction mode. The API
+  # suites connect here (PG_TEST_POOLED), so session state fails there, not in production.
+  pgbouncer:
+    image: edoburu/pgbouncer:v1.26.1-p0@sha256:488422e38cff912895d0d65d8963fcd306e6ac589a724398b6eb8e294e94d624
+    environment:
+      DB_HOST: postgres
+      DB_NAME: "*"
+      DB_USER: mytuums
+      DB_PASSWORD: mytuums_local_only
+      AUTH_TYPE: scram-sha-256
+      POOL_MODE: transaction
+      DEFAULT_POOL_SIZE: "20"
+      MAX_CLIENT_CONN: "500"
+    ports:
+      - "127.0.0.1:${PG_TEST_POOLER_PORT:-55433}:5432"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U mytuums -d postgres"]
       interval: 1s
       timeout: 5s
       retries: 30

@@ -1,7 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { beforeAll, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
-import { feedRankSnapshot, follow, post, postRepost } from "@my-tuums/db/schema";
+import { feedRankSnapshot, follow, post, postRepost, user, userBlock } from "@my-tuums/db/schema";
+import { FEED_RANK_SPARSE_THRESHOLD } from "./constants.js";
 import { db } from "./testing/runtime.js";
 import { createTestUser, truncateAll, type TestUser } from "./testing/harness.js";
 import { buildRankSnapshot, loadRankSnapshot } from "./feed-rank.js";
@@ -9,9 +10,10 @@ import { listPosts } from "./posts.js";
 
 /**
  * The ranked edges the earlier suites did not pin: cross-scope, filter and
- * expiry refusals, an anonymous request, a withdrawn amplification, a follow
- * placed after the build, one viral original counted once, and the exact
- * 500-candidate pool boundary.
+ * expiry refusals, an anonymous request, an amplification withdrawn or hidden
+ * after the build, a follow placed after the build, one viral original counted
+ * once, the window a repost must fall in, and the exact 500-candidate pool
+ * boundary.
  */
 
 const NOW = new Date("2026-10-01T12:00:00.000Z");
@@ -94,34 +96,58 @@ it("refuses a ranked read without a session", async () => {
   ).rejects.toMatchObject({ code: "UNAUTHORIZED" });
 }, 60_000);
 
-it("downgrades a withdrawn amplification in place", async () => {
-  const author = await createTestUser({ username: "cases-withdraw-auth" });
-  const reposter = await createTestUser({ username: "cases-withdraw-rep" });
-  const postId = await makePost(author.id, "cases withdraw", new Date(NOW.getTime() - 40 * DAY));
-  await makeRepost(postId, reposter.id, new Date(NOW.getTime() - HOUR));
-  const built = await buildRankSnapshot(db, {
-    viewerId: viewer.id,
-    scope: "global",
-    q: "cases withdraw",
-    gameSlug: undefined,
-    now: NOW,
-  });
-  expect(built.items[0]?.reposterId).toBe(reposter.id);
+it.each<[string, (reposterId: string) => Promise<void>]>([
+  [
+    "it was withdrawn",
+    async (id) => {
+      await db.delete(postRepost).where(eq(postRepost.userId, id));
+    },
+  ],
+  [
+    "its reposter blocked the viewer",
+    async (id) => {
+      await db.insert(userBlock).values({ blockerId: id, blockedId: viewer.id });
+    },
+  ],
+  [
+    "its reposter's account turned private",
+    async (id) => {
+      await db.update(user).set({ isPrivate: true }).where(eq(user.id, id));
+    },
+  ],
+])(
+  "downgrades an amplification in place once %s",
+  async (_, hide) => {
+    const author = await createTestUser();
+    const reposter = await createTestUser();
+    const q = `cases downgrade ${randomUUID()}`;
+    const postId = await makePost(author.id, q, new Date(NOW.getTime() - 40 * DAY));
+    await makeRepost(postId, reposter.id, new Date(NOW.getTime() - HOUR));
+    const built = await buildRankSnapshot(db, {
+      viewerId: viewer.id,
+      scope: "global",
+      q,
+      gameSlug: undefined,
+      now: NOW,
+    });
+    expect(built.items[0]?.reposterId).toBe(reposter.id);
 
-  await db.delete(postRepost).where(eq(postRepost.postId, postId));
-  const page = await listPosts(db, {
-    feed: "global",
-    ranked: true,
-    limit: 20,
-    q: "cases withdraw",
-    snapshotId: built.id,
-    viewerId: viewer.id,
-    now: NOW,
-  });
-  const item = page.items.find((entry) => entry.id === postId);
-  expect(item).toBeDefined();
-  expect(item?.repostedBy).toBeNull();
-}, 120_000);
+    await hide(reposter.id);
+    const page = await listPosts(db, {
+      feed: "global",
+      ranked: true,
+      limit: 20,
+      q,
+      snapshotId: built.id,
+      viewerId: viewer.id,
+      now: NOW,
+    });
+    const item = page.items.find((entry) => entry.id === postId);
+    expect(item).toBeDefined();
+    expect(item?.repostedBy).toBeNull();
+  },
+  120_000,
+);
 
 it("hides a follow suggestion placed after the build", async () => {
   const author = await createTestUser({ username: "cases-suggest-author" });
@@ -178,6 +204,34 @@ it("counts one viral original once", async () => {
   });
   expect(built.items.filter((item) => item.postId === viralId)).toHaveLength(1);
 }, 120_000);
+
+it.each([
+  [FEED_RANK_SPARSE_THRESHOLD, false],
+  [FEED_RANK_SPARSE_THRESHOLD - 1, true],
+])(
+  "beside %i reposts from this week, one from 10 days ago ranks: %s",
+  async (recent, ranks) => {
+    const author = await createTestUser();
+    const reposter = await createTestUser();
+    const q = `cases window ${recent}`;
+    const repost = async (age: number) => {
+      const id = await makePost(author.id, q, new Date(NOW.getTime() - 40 * DAY));
+      await makeRepost(id, reposter.id, new Date(NOW.getTime() - age));
+      return id;
+    };
+    const old = await repost(10 * DAY);
+    for (let index = 1; index <= recent; index += 1) await repost(index * 60_000);
+    const built = await buildRankSnapshot(db, {
+      viewerId: viewer.id,
+      scope: "global",
+      q,
+      gameSlug: undefined,
+      now: NOW,
+    });
+    expect(built.items.some((item) => item.postId === old)).toBe(ranks);
+  },
+  120_000,
+);
 
 it("keeps the exact 500-candidate boundary", async () => {
   const author = await createTestUser({ username: "cases-boundary-auth" });

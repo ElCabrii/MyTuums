@@ -15,7 +15,7 @@ const brandingOrigin = production
 
 // The branding site is a second, tiny Vite app — deliberately NOT part of
 // apps/web. The SPA is a signed-in application whose every route assumes a
-// session and the one-origin contract (/rpc, /media, host-only cookies);
+// session and the one-origin contract (/api, /media, host-only cookies);
 // the landing page at about.mytuums.com needs none of that, so it gets its
 // own build with no router, no state library and no API client. What it does
 // share is everything visual: the same Tailwind v4 setup, the same shadcn

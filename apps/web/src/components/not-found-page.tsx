@@ -22,7 +22,7 @@ export function NotFoundPage() {
   return (
     <div className="container mx-auto max-w-md px-4 py-16">
       <PageCard className="space-y-4 text-center">
-        <p className="text-primary text-5xl font-bold tracking-tight">404</p>
+        <p className="text-primary dark:text-link text-5xl font-bold tracking-tight">404</p>
         <h1 className="text-xl font-bold tracking-tight">{m.notfound_title()}</h1>
         <p className="text-muted-foreground text-sm">{m.notfound_body()}</p>
         <Link to="/" className={cn(buttonVariants(), "gap-1.5")}>

@@ -3,7 +3,8 @@ import { gameFavorite, user } from "@my-tuums/db/schema";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { AppError } from "./errors.js";
-import { upsertGames, type StagedGameRow } from "./games-sync.js";
+import type { StagedGameRow } from "./games-sync.js";
+import { upsertGames } from "./testing/games.js";
 import { getGameBySlug, listGameFavorites, listGames, setGameFavorite } from "./games.js";
 import { createTestUser, truncateAll } from "./testing/harness.js";
 import { followUser } from "./follow-lifecycle.js";
@@ -18,8 +19,6 @@ import { acceptRequestAndReport } from "./users.js";
  * write, and the rail reads it back as a showcase for every signed-in
  * viewer.
  */
-
-const now = new Date("2026-09-04T00:00:00.000Z");
 
 function seedRow(overrides: Partial<StagedGameRow> & { igdbId: number }): StagedGameRow {
   return {
@@ -47,7 +46,7 @@ const SEED = [
 
 beforeAll(async () => {
   await truncateAll();
-  await upsertGames(db, SEED, now);
+  await upsertGames(db, SEED);
 });
 
 afterAll(async () => {
@@ -186,7 +185,7 @@ describe("the profile rail", () => {
     const games = Array.from({ length: 20 }, (_value, index) =>
       seedRow({ igdbId: 100 + index, name: `Rail ${index}` }),
     );
-    await upsertGames(db, games, now);
+    await upsertGames(db, games);
     for (const game of games) {
       await setGameFavorite(db, game.slug, owner.id, true);
     }
@@ -266,7 +265,7 @@ describe("the favorites sort", () => {
       seedRow({ igdbId: 202, name: "Duo" }),
       seedRow({ igdbId: 203, name: "Trio" }),
     ];
-    await upsertGames(db, games, now);
+    await upsertGames(db, games);
     const [fanOne, fanTwo] = await Promise.all([createTestUser(), createTestUser()]);
     for (const slug of ["game-202", "game-203"]) {
       await setGameFavorite(db, slug, fanOne.id, true);

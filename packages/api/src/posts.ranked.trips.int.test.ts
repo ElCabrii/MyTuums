@@ -92,8 +92,8 @@ it("keeps ranked pages within their round-trip ceilings, one query at a time", a
     trips.push({ call: "ranked next", pg: pgNextTrips });
 
     console.log("ranked trips:", JSON.stringify(trips));
-    expect(pgFirstTrips).toBeLessThanOrEqual(10);
-    expect(pgNextTrips).toBeLessThanOrEqual(3);
+    expect(pgFirstTrips).toBeLessThanOrEqual(9);
+    expect(pgNextTrips).toBeLessThanOrEqual(2);
     expect(pgCounter.overlaps()).toBe(0);
   } finally {
     pgCounter.close();

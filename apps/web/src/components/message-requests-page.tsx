@@ -2,16 +2,16 @@ import { JoinGroupButton } from "@/components/message-group-invitation";
 import { messagePreview } from "@/lib/message-preview";
 import { Link } from "@tanstack/react-router";
 import { useAtomValue } from "jotai";
-import { getLocale } from "@/paraglide/runtime.js";
-import { MailQuestion } from "lucide-react";
+import { ArrowLeft, MailQuestion } from "lucide-react";
 import { acceptRequestAtom, declineRequestAtom, messageRequestsAtom } from "@/atoms/messages";
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { cn } from "cn";
 import { Skeleton } from "@/components/ui/skeleton";
 import { PaginatedState } from "@/components/paginated-state";
+import { RelativeTime } from "@/components/relative-time";
+import { UserAvatar } from "@/components/user-avatar";
 import type { MessageRequestItem } from "@/lib/api-types";
-import { formatRelativeTime } from "@/lib/format";
+import { rowAction } from "@/lib/row-action";
 import { handleOf } from "@/lib/user";
 import { m } from "@/paraglide/messages.js";
 
@@ -29,7 +29,20 @@ export function MessageRequestsPage() {
     // the document (see MessagesPage).
     <div className="h-full overflow-y-auto overscroll-y-contain">
       <div className="mx-auto w-full max-w-2xl px-4 py-8">
-        <h1 className="text-lg font-bold tracking-tight">{m.messages_requests()}</h1>
+        <div className="flex items-center gap-1">
+          <Link
+            to="/messages"
+            aria-label={m.messages_back()}
+            className={cn(buttonVariants({ variant: "ghost", size: "icon" }), "md:hidden")}
+          >
+            <ArrowLeft className="h-5 w-5" aria-hidden="true" />
+          </Link>
+          {/* Beside the list, which holds the page's h1; alone on phones. */}
+          <h1 className="text-lg font-bold tracking-tight md:hidden">{m.messages_requests()}</h1>
+          <h2 className="hidden text-lg font-bold tracking-tight md:block">
+            {m.messages_requests()}
+          </h2>
+        </div>
         <p className="text-muted-foreground mt-1 mb-4 text-sm">{m.messages_requests_intro()}</p>
         <PaginatedState
           query={feed}
@@ -69,36 +82,43 @@ function RequestsSkeleton() {
 }
 
 function RequestRow({ item }: { item: MessageRequestItem }) {
-  const locale = getLocale();
   const accept = useAtomValue(acceptRequestAtom);
   const decline = useAtomValue(declineRequestAtom);
   const handle = handleOf(item.user);
   const displayName = item.group?.name || item.user?.name || handle || m.user_unknown();
-  const when = formatRelativeTime(item.lastMessageAt, locale, m.post_just_now());
+  const nameId = `request-${item.conversationId}`;
   const busy = accept.isPending || decline.isPending;
 
   return (
     <div className="border-border bg-card flex items-start gap-3 rounded-xl border p-4">
-      <Avatar className="h-10 w-10 shrink-0">
-        {item.user?.image && <AvatarImage src={item.user?.image} alt="" />}
-        <AvatarFallback>{displayName.slice(0, 1).toUpperCase()}</AvatarFallback>
-      </Avatar>
+      <UserAvatar
+        user={{ name: displayName, image: item.user?.image }}
+        alt=""
+        className="h-10 w-10 shrink-0"
+        fallbackClassName="bg-primary text-primary-foreground text-xs font-bold"
+      />
       <div className="min-w-0 flex-1">
         <div className="flex items-baseline justify-between gap-2">
           {handle ? (
             <Link
+              id={nameId}
+              dir="auto"
               to="/@{$username}"
               params={{ username: handle }}
-              className="hover:text-primary truncate text-sm font-semibold no-underline"
+              className="hover:text-primary dark:hover:text-link truncate text-sm font-semibold no-underline"
             >
               {displayName}
             </Link>
           ) : (
-            <span className="truncate text-sm font-semibold">{displayName}</span>
+            <span id={nameId} dir="auto" className="truncate text-sm font-semibold">
+              {displayName}
+            </span>
           )}
-          <span className="text-muted-foreground shrink-0 text-xs">{when}</span>
+          <span className="text-muted-foreground shrink-0 text-xs">
+            <RelativeTime date={item.lastMessageAt} />
+          </span>
         </div>
-        <p className="text-muted-foreground mt-1 line-clamp-2 text-sm">
+        <p dir="auto" className="text-muted-foreground mt-1 line-clamp-2 w-fit text-sm">
           {item.group
             ? m.groups_invitation({
                 names: item.group.members.map((member) => member.name).join(", "),
@@ -107,10 +127,11 @@ function RequestRow({ item }: { item: MessageRequestItem }) {
         </p>
         <div className="mt-3 flex gap-2">
           {item.group ? (
-            <JoinGroupButton conversationId={item.conversationId} />
+            <JoinGroupButton conversationId={item.conversationId} nameId={nameId} />
           ) : (
             <>
               <Link
+                {...rowAction(nameId, "view")}
                 to="/messages/$conversationId"
                 params={{ conversationId: item.conversationId }}
                 // A link has no `disabled`: while a decision is in flight it is
@@ -129,6 +150,7 @@ function RequestRow({ item }: { item: MessageRequestItem }) {
                 {m.messages_requests_view()}
               </Link>
               <Button
+                {...rowAction(nameId, "accept")}
                 size="sm"
                 variant="secondary"
                 disabled={busy}
@@ -139,6 +161,7 @@ function RequestRow({ item }: { item: MessageRequestItem }) {
             </>
           )}
           <Button
+            {...rowAction(nameId, "decline")}
             size="sm"
             variant="ghost"
             disabled={busy}

@@ -31,6 +31,8 @@ const router = createRouter({
   parseSearch,
   stringifySearch,
   defaultErrorComponent: RouteErrorPage,
+  // A page's code arrives while the pointer, finger or focus is still on its link.
+  defaultPreload: "intent",
 });
 
 // Registers the router's generated types (routeTree.gen.ts) with TanStack

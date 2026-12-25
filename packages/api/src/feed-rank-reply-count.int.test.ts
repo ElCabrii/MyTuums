@@ -42,7 +42,7 @@ beforeAll(async () => {
       createdAt: new Date(NOW.getTime() - 39 * DAY),
     },
     {
-      authorId: author.id,
+      authorId: reposter.id,
       content: "reply count two",
       parentId: rootId,
       createdAt: new Date(NOW.getTime() - 38 * DAY),

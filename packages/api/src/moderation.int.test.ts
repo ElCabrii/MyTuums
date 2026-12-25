@@ -88,7 +88,7 @@ async function adminUser(): Promise<TestUser> {
  * Direct inserts for content-controlled post fixtures — the same idea as
  * `seedPosts` in testing/harness.ts, but with caller-chosen content, which
  * the case view and the removal emails quote. Goes through `anonContext.db`
- * (a raw drizzle handle, not a rate-limited procedure call).
+ * (a raw drizzle handle, not a rate-limited API call).
  */
 async function seedPostContent(
   authorId: string,
@@ -106,10 +106,10 @@ async function seedPostContent(
 }
 
 /**
- * Direct report inserts for fixtures where the procedure gets in the way —
+ * Direct report inserts for fixtures where `reportContent` gets in the way —
  * mostly so `createdAt` can be controlled precisely, which the queue's
- * grouping and tie-breaking tests need. Skips the procedure's self-report and
- * block checks deliberately: these are fixtures, not contract assertions.
+ * grouping and tie-breaking tests need. Skips its self-report and block
+ * checks deliberately: these are fixtures, not contract assertions.
  */
 async function seedReport(
   reporterId: string,
@@ -329,7 +329,7 @@ describe("report", () => {
     // timestamp without creating a new one") instead of doing nothing, and
     // the FIRST reason is the one moderators keep seeing. Before the
     // transactional fix, the `where resolvedAt is not null` guard made this
-    // a silent no-op while the procedure reported success.
+    // a silent no-op while the call reported success.
     const second = await api.moderation.report(contextFor(reporter), {
       targetType: "post",
       targetId: postRow.id,
@@ -976,6 +976,56 @@ describe("queue", () => {
     }
   });
 
+  it("leaves a moderator's own cases out of their queue and fills its pages with the rest", async () => {
+    try {
+      const subject = await moderatorUser();
+      const colleague = await moderatorUser();
+      const staff = await staffUser();
+      const author = await createTestUser();
+      const reporter = await createTestUser();
+      const reportNow = (targetType: "post" | "user" | "message", targetId: string) =>
+        api.moderation.report(contextFor(reporter), { targetType, targetId, reason: "spam" });
+      const removedAndAppealed = async (owner: TestUser) => {
+        const { id: postId } = await seedPostContent(owner.id, "removed, then appealed");
+        await api.moderation.removePost(contextFor(staff), { postId, reason: "rule break" });
+        await api.moderation.appealOpen(contextFor(owner), { postId, reason: "This is unfair" });
+        return postId;
+      };
+
+      // The oldest case of each half is about someone else...
+      const reported = await seedPostContent(author.id, "reported");
+      await seedReport(reporter.id, "post", reported.id, "spam", new Date(Date.now() - 60_000));
+      const others = [await removedAndAppealed(author), reported.id];
+      // ...behind more of the moderator's own than a page of one reads from either.
+      const ownPost = await seedPostContent(subject.id, "my own post");
+      const ownMessage = await api.message.send(contextFor(subject), {
+        recipientId: reporter.id,
+        body: "my own message",
+      });
+      await reportNow("user", subject.id);
+      await reportNow("post", ownPost.id);
+      await reportNow("message", ownMessage.id);
+      const own = [
+        subject.id,
+        ownPost.id,
+        ownMessage.id,
+        await removedAndAppealed(subject),
+        await removedAndAppealed(subject),
+      ];
+
+      const firstPage = await api.moderation.queue(contextFor(subject), { limit: 1 });
+      expect(firstPage.items.map((item) => item.targetId)).toEqual([others[0]]);
+      const walked = await walkAllQueuePages(contextFor(subject), 1);
+      expect(walked.map((item) => item.targetId)).toEqual(others);
+
+      // Only from their own queue: a colleague has every one of them to handle.
+      const forColleague = await walkAllQueuePages(contextFor(colleague), 1);
+      expect(forColleague.map((item) => item.targetId).sort()).toEqual([...own, ...others].sort());
+    } finally {
+      await clearQueueFixtures();
+    }
+  });
+
   it("drops cases once their reports are resolved", async () => {
     const author = await createTestUser();
     const reporter = await createTestUser();
@@ -1111,6 +1161,19 @@ describe("case", () => {
     expect(result.target.banned).toBe(true);
     expect(result.target.banReason).toBe("bad actor");
     expect(result.target.banExpires).toBeInstanceOf(Date);
+  });
+
+  it("doesn't show a suspension that has ended as one still in force", async () => {
+    const victim = await createTestUser();
+    const mod = await moderatorUser();
+    // Nothing clears `banned` when the time is up, so the row still says true.
+    await setUserBan(victim.id, { reason: "old", expiresAt: new Date(Date.now() - 60_000) });
+
+    const result = await api.moderation.case(contextFor(mod), {
+      targetType: "user",
+      targetId: victim.id,
+    });
+    expect(result.target).toMatchObject({ kind: "user", id: victim.id, banned: false });
   });
 
   it("is NOT_FOUND for a target that doesn't exist", async () => {
@@ -1907,7 +1970,7 @@ describe("unbanEffect", () => {
     // Never banned. Strict mode — what moderation.unbanUser uses — refuses
     // with the caller-facing error.
     await expect(
-      unbanEffect(anonContext.db, {
+      unbanEffect(anonContext, {
         userId: target.id,
         actorId: actor.id,
         actorRole: "staff",
@@ -1918,7 +1981,7 @@ describe("unbanEffect", () => {
     // must not fail over a lost race with a manual unban, and the appeal
     // still gets stamped.
     await expect(
-      unbanEffect(anonContext.db, {
+      unbanEffect(anonContext, {
         userId: target.id,
         actorId: actor.id,
         actorRole: "staff",
@@ -1939,7 +2002,7 @@ describe("unbanEffect", () => {
     await setUserBan(target.id, { reason: "permanent spam", expiresAt: null });
     const actor = await staffUser();
 
-    const pending = await unbanEffect(anonContext.db, {
+    const pending = await unbanEffect(anonContext, {
       userId: target.id,
       actorId: actor.id,
       actorRole: "staff",
@@ -2054,7 +2117,7 @@ describe("setRole, team, auditLog", () => {
     await setUserRole(mod.id, "moderator");
 
     // A plain `user` is invisible to `team` and reachable here — the whole
-    // point of the procedure (issue #145).
+    // point of the search (issue #145).
     const roster = await api.moderation.team(contextFor(admin));
     expect(roster.items.map((member) => member.id)).not.toContain(plain.id);
 
@@ -2138,11 +2201,9 @@ describe("setRole, team, auditLog", () => {
   });
 
   it("auditLog keyset walk returns every action exactly once, newest first — the boundary row is never dropped", async () => {
-    // The walk asserts against the WHOLE table, and each page is a procedure
-    // call against the `moderate` rate tier (60/min per user). The suite
-    // accumulates audit rows on purpose (evidence is append-only), so the
-    // table only grows — truncating here keeps the walk bounded and
-    // deterministic instead of one PR away from a rate-limit failure. The
+    // The walk asserts against the WHOLE table, and the suite accumulates
+    // audit rows on purpose (evidence is append-only), so the table only
+    // grows — truncating here keeps the walk bounded and deterministic. The
     // append-only re-walk below still proves the head-of-queue behavior.
     await anonContext.db.delete(moderationAction);
 
@@ -2904,7 +2965,7 @@ describe("appeal flow", () => {
     // Use raw effects as fixtures so this test can isolate the latest-action
     // gate. The public wrappers now close the old appeal as superseded, which
     // is covered by the forward-action tests above.
-    await restorePostEffect(anonContext.db, {
+    await restorePostEffect(anonContext, {
       postId: postRow.id,
       actorId: mod.id,
       actorRole: "moderator",

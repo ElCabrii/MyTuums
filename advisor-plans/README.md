@@ -138,8 +138,8 @@ Vetted against the code at `132fd0b` in run 2.
   `profile-edit-dialog.test.tsx` and `settings.account.test.tsx` hit their
   5-second timeout when several suites run at once and pass alone.
 - **Dead code and stale comments: swept** (#535, merged into release/0.10.3
-  on 2026-12-21). Kept because they are used: `hydrateMe` and
-  `ObservedRankEntry`. Left over, not planned (tech-debt, S): test identifiers
+  on 2026-12-21). `ObservedRankEntry` is kept because it is used; `hydrateMe`
+  was, and is gone since `88ca8892`. Left over, not planned (tech-debt, S): test identifiers
   and console labels still named after D1 (`d1Db`, `d1Build`, `d1User`,
   "trips (D1 vs Postgres)"); the constant `RPC_SMALL_BODY_BYTES`;
   `packages/auth/schema.config.ts` still imports `drizzle-orm/sqlite-proxy`

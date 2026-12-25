@@ -42,12 +42,11 @@ test.describe("moderation", () => {
     // ── Queue: alice (moderator) opens the desk and removes the post. ──
     await page.goto("/moderation");
     await expect(page.getByRole("heading", { name: "Moderation" })).toBeVisible();
-    // The queue is newest-first, so the first "1 report" row is this run's
-    // case even if a crashed earlier run left a stale one behind.
-    await page
-      .getByRole("button", { name: /1 report/ })
-      .first()
-      .click();
+    // A row's name includes the post's own text, so this is this attempt's case
+    // whatever a failed earlier attempt left in the queue.
+    const ownCase = page.getByRole("button", { name: marker });
+    await expect(ownCase).toContainText("1 report");
+    await ownCase.click();
     const dialog = page.getByRole("dialog");
     await expect(dialog.getByText(marker, { exact: true })).toBeVisible();
     await dialog.getByLabel("Reason").fill(`removed by e2e ${marker}`);
@@ -55,8 +54,8 @@ test.describe("moderation", () => {
     // The removal lands: the case now reads as removed, offering Restore.
     await expect(dialog.getByRole("button", { name: "Restore post" })).toBeVisible();
     await page.keyboard.press("Escape");
-    // The stamps closed every open report, so the queue drains.
-    await expect(page.getByText("No open cases. Nothing needs attention.")).toBeVisible();
+    // The stamps closed every open report, so the case leaves the queue.
+    await expect(page.getByText(marker)).toHaveCount(0);
 
     // ── The stub: bob sees the removal reason and the appeal link. ──
     // Ranked feeds omit removed posts; the permalink retains the appeal stub.
@@ -84,9 +83,7 @@ test.describe("moderation", () => {
     await page.goto("/moderation");
     // Reports are stamped, so the row's summary is the appeal's own text, and
     // the open appeal is badged.
-    await expect(
-      page.getByText("This removal was a mistake — my post followed the rules."),
-    ).toBeVisible();
-    await expect(page.getByRole("button", { name: /Appeal/ })).toBeVisible();
+    await expect(ownCase).toContainText("This removal was a mistake — my post followed the rules.");
+    await expect(ownCase).toContainText("Appeal");
   });
 });

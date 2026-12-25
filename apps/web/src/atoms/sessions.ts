@@ -1,5 +1,5 @@
 import { atom } from "jotai";
-import { z } from "zod";
+import * as z from "zod/mini";
 import { atomWithQuery, queryClientAtom } from "jotai-tanstack-query";
 import { authClient } from "@/lib/auth-client";
 import { authErrorAtom } from "@/atoms/auth";
@@ -18,8 +18,8 @@ export interface LoginSession {
 }
 
 const nativeColumns = z.object({
-  clientPlatform: z.string().nullish(),
-  deviceName: z.string().nullish(),
+  clientPlatform: z.nullish(z.string()),
+  deviceName: z.nullish(z.string()),
 });
 
 export const sessionsQueryKey = ["login-sessions"] as const;

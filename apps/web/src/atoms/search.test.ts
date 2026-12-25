@@ -14,7 +14,6 @@ installTestRestFetch((url: string) => {
 
 import {
   clearSearchFamilies,
-  debounceMs,
   debouncedSearchQueryAtom,
   resetSearchAtomsAtom,
   searchInputAtom,
@@ -24,6 +23,7 @@ import {
   typeaheadAtom,
 } from "@/atoms/search";
 import { sessionAtom } from "@/atoms/session";
+import { debounceMs } from "@/lib/debounce";
 import { setTestSession, signedInSession } from "@/test/auth-fixture";
 
 function freshStore() {

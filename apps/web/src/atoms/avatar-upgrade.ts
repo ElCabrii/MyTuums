@@ -1,11 +1,11 @@
 import { atom } from "jotai";
 import { atomWithStorage } from "jotai/utils";
-import { z } from "zod";
+import * as z from "zod/mini";
 import { jsonStorage } from "@/lib/json-storage";
 
 const STORAGE_KEY = "my-tuums.avatar-upgrade-dismissed";
 
-const dismissalSchema = z.string().min(1);
+const dismissalSchema = z.string().check(z.minLength(1));
 
 /**
  * The raw persisted value. Typed `unknown` on purpose, same as

@@ -26,9 +26,10 @@ so real visitors do not collapse into Better Auth's shared fallback bucket.
 
 ## Cloudflare rate-limit storage
 
-`createAuth` accepts optional atomic `rateLimitStorage`. The native Worker must
-pass `createAuthRateLimitStorage` from `src/rate-limit-storage.ts`, backed by the
-`AuthRateLimitCounter` Durable Object in `apps/server/worker`. Existing endpoint
+`createAuth` requires an atomic `rateLimitStorage`: the schema has no rate-limit
+table to fall back on. The native Worker passes `createAuthRateLimitStorage` from
+`src/rate-limit-storage.ts`, backed by the `AuthRateLimitCounter` Durable Object
+in `apps/server/worker`. Existing endpoint
 rules, plugin rules and trusted IP normalization remain Better Auth-owned.
 The adapter preserves the current inactivity window, hashes counter names and
 propagates failures. Schema generation uses memory; integration tests inject a
@@ -74,7 +75,7 @@ nothing else — no routes, no UI, no queries beyond the adapter.
 | `src/env.ts`           | OAuth credential type; runtime values come from the entrypoint.                                                          |
 | `src/email.ts`         | The only place mail is sent, plus the en/fr copy.                                                                        |
 | `src/email-templates/` | The owned emailcn-style templates (`theme-mytuums`, shell, button, copy renderer) that render the HTML part.             |
-| `src/legal.ts`         | The email/password sign-up consent hook; OAuth/passkey consent is recorded by the web app's global legal consent dialog. |
+| `src/legal.ts`         | The consent rule: required at email/password sign-up; anywhere it is sent, current version only and dated by the server. |
 
 ## Change map
 
@@ -126,6 +127,17 @@ Each of these is a deliberate, non-default setting. The inline comment in
   when the network returns. Do not add a timer: a forgotten tab would never sign out,
   and the privacy policy promises 7 days of inactivity. A native login has no cookie,
   so `slideNativeSession` extends it after that same lookup, at most once a day.
+- **`disableSessionRefresh` means that no read writes.** The Worker sets it while
+  `MAINTENANCE_MODE` is `writes-blocked`. Besides the refresh it turns on
+  `session.deferSessionRefresh`, so an expired session's row stays, and
+  `verification.disableCleanup`, so opening a password-reset link sweeps nothing. A GET
+  endpoint that exists to write, such as a passkey challenge, is refused by
+  `isWriteRequest` in `apps/server/src/worker-request-handler.ts`: check the GETs of a new
+  plugin against both. "reads while writes are blocked" in
+  `packages/api/src/auth.int.test.ts` pins this half.
+- **`/verify-password` is disabled** (`disabledPaths`, so it answers 404). Nothing
+  calls it, and Better Auth gives it no strict limit of its own: a stolen session
+  could guess the password with it.
 - **Mail goes out after the answer.** The Worker passes `runInBackground`, which
   becomes Better Auth's `advanced.backgroundTasks`; a new caller of `createAuth`
   that serves requests must pass it too, or reset timing reveals accounts.
@@ -138,7 +150,7 @@ Each of these is a deliberate, non-default setting. The inline comment in
   is rejected (and re-sends the verification email via `sendOnSignIn`) until the
   email is verified. An unverified password account never holds a session, so
   the existing session gates cover every access path; no blanket `emailVerified`
-  check is added to `protectedProcedure` because that would lock out OAuth
+  check is added to the API's account gate because that would lock out OAuth
   accounts whose provider returned an unverified email.
 - **A repeated email does not create another account (issue #380).** Better
   Auth lowercases the submitted email and answers 200 with no session when that
@@ -164,8 +176,10 @@ Each of these is a deliberate, non-default setting. The inline comment in
   bypassing hooks.
 - **The display name is bounded by `NAME_MAX_LENGTH` in `src/rules.ts`.** The
   name is repeated on every row that joins its owner, like the images below.
-  Update-user refuses a longer name; the create path shortens it with
-  `truncateName`, so OAuth sign-ups never fail on a long provider name.
+  Update-user refuses a longer name, and one with control or bidi characters or
+  with nothing to see (`isReadableName`, which group names follow too); the create
+  path cleans and shortens it with `truncateName`, so OAuth sign-ups never fail on
+  a provider's name.
 - **Client writes of `image`/`bannerImage` are refused.** The web app only
   sets them through the upload procedure (Drizzle, bypassing hooks), and a
   client-chosen URL would make every browser that renders the account contact
@@ -182,10 +196,14 @@ Each of these is a deliberate, non-default setting. The inline comment in
   change. The database form of the same invariant is the trigger pair in
   `packages/db/drizzle-pg/0001_triggers.sql`, covering direct and
   rolling-deploy writes.
+- **Consent is dated by the server and names the current documents.** Both fields
+  are client input, so `stampLegalConsent` runs on every user write: when either is
+  sent, only `LEGAL_VERSION` is accepted (400 otherwise) and `legalAcceptedAt` is
+  replaced by the server's time. A write that sends neither is untouched.
 - **Legal acceptance is required only on `/sign-up/email`, and only on
   create.** The consent timestamp and version are nullable so existing
   accounts and OAuth/passkey sign-ups remain `NULL` until the web app's global
-  legal consent dialog records them. The rule is wired to `create.before`
+  legal consent dialog records them. The requirement is wired to `create.before`
   alone: `lastLoginMethod({ storeInDatabase: true })` updates the row it just
   created from inside the same sign-up request, and that update carries no
   consent fields. Enforcement for every other path is the REST gate
@@ -213,6 +231,13 @@ Each of these is a deliberate, non-default setting. The inline comment in
   browser as `?error=`, and `apps/web/src/lib/auth-error-message.ts` maps it.
   `packages/api/src/auth-linking.int.test.ts` pins it through the real OAuth
   callback; re-read Better Auth's OAuth link-account module on every upgrade.
+- **Only password sign-ins ask for a two-factor code.** Better Auth's hook runs on
+  `/sign-in/email` and `/sign-in/username`. OAuth callbacks and One Tap create a
+  session without a code (the provider authenticated the person), and so do
+  passkeys (they are the second factor), on purpose. A new sign-in plugin is
+  outside the hook too: decide whether that is acceptable, then say so in
+  [docs/security.md](../../docs/security.md#authentication-and-sessions).
+  `packages/api/src/auth-linking.int.test.ts` pins the provider half.
 - **`oneTap()` registers unconditionally and `trustedOrigins` is
   `[webOrigin]`.** The web client never calls One Tap without
   `VITE_GOOGLE_CLIENT_ID`.
@@ -266,7 +291,7 @@ Each of these is a deliberate, non-default setting. The inline comment in
 - **`src/dob.ts`, `src/profile.ts` and `src/legal.ts` are adapters, not rules.** What belongs
   in them is what only a server does — `APIError` translation, permitting an
   absent date of birth on the OAuth creation path, requiring consent on the
-  email/password sign-up path, and the image protections, which guard writes no client should be making
+  email/password sign-up path and dating it, and the image protections, which guard writes no client should be making
   rather than restating something a form also checks.
   Restating a bound or a message in either file re-opens the drift the single
   module closes.
@@ -308,7 +333,7 @@ migration.
 | Command                                           | Covers                                          |
 | ------------------------------------------------- | ----------------------------------------------- |
 | `pnpm --filter @my-tuums/auth lint` / `typecheck` | this package alone                              |
-| `pnpm --filter @my-tuums/auth test:unit`          | `src/email.ts`'s HTML rendering, pure and local |
+| `pnpm --filter @my-tuums/auth test:unit`          | the six unit suites named below, pure and local |
 | `pnpm test:integration`                           | the real behaviour of this instance             |
 | `pnpm --filter @my-tuums/api test:unit`           | `src/rules.ts`, through its interface           |
 
@@ -318,10 +343,12 @@ which exercise the _production_ instance; `src/rules.ts` is covered by
 standing proof that the module needs no database, no environment and no
 better-auth instance to import.
 
-Three unit suites are owned here, run by `vitest.config.ts`'s single **unit**
+Six unit suites are owned here, run by `vitest.config.ts`'s single **unit**
 project: `src/email.test.ts` (the email HTML rendering), `src/email-delivery.test.ts`
-(the Email Service transport contract with synthetic outcomes and fake timers) and
-`src/profile.test.ts` (the profile-field hook). The rendering (`EmailCopy`,
+(the Email Service transport contract with synthetic outcomes and fake timers),
+`src/profile.test.ts` (the profile-field hook), `src/native.test.ts` (the native
+sign-in request rules), `src/social.test.ts` (the unverified-provider refusal) and
+`src/request-error.test.ts` (what a failed request reports). The rendering (`EmailCopy`,
 `EmailButton`, `MytuumsShell`, `renderBrandedEmail` in `src/email-templates/`) is
 the only thing standing between moderator- and user-supplied copy and an email
 client's HTML parser, and it is pure — so it belongs in `pnpm test:unit`, which

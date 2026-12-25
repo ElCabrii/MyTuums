@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { connect } from "node:net";
-import { readFile } from "node:fs/promises";
+import { readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
@@ -43,21 +43,25 @@ const reachable = await listening();
 const bundle = reachable
   ? await (async () => {
       const outDir = join(tmpdir(), `mytuums-pg-jobs-${randomUUID()}`);
-      execFileSync(
-        "pnpm",
-        [
-          "exec",
-          "wrangler",
-          "deploy",
-          "--dry-run",
-          "--outdir",
-          outDir,
-          "--config",
-          "wrangler.jsonc",
-        ],
-        { cwd: appsJobs, stdio: "pipe" },
-      );
-      return readFile(join(outDir, "index.js"), "utf8");
+      try {
+        execFileSync(
+          "pnpm",
+          [
+            "exec",
+            "wrangler",
+            "deploy",
+            "--dry-run",
+            "--outdir",
+            outDir,
+            "--config",
+            "wrangler.jsonc",
+          ],
+          { cwd: appsJobs, stdio: "pipe" },
+        );
+        return await readFile(join(outDir, "index.js"), "utf8");
+      } finally {
+        await rm(outDir, { recursive: true, force: true });
+      }
     })()
   : "";
 
@@ -95,7 +99,8 @@ async function tick(database: string, maintenanceMode: string) {
       `http://localhost/cdn-cgi/local/scheduled?time=${Date.now()}&format=json`,
     );
     const text = await response.text();
-    await expect.poll(() => logs.length).toBeGreaterThan(0);
+    // A failed tick logs its cause first; every tick ends on one of these two events.
+    await expect.poll(() => JSON.stringify(logs)).toMatch(/jobs_cron_(heartbeat|failed)/);
     return { status: response.status, text, logs: JSON.stringify(logs) };
   } finally {
     await runtime.dispose();

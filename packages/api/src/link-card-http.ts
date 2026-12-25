@@ -6,7 +6,7 @@
  * Pure with respect to this package's database and bucket: the only I/O is
  * the injected `LinkFetchTransport`, so every rule here is unit-testable with
  * a fake transport while production runs the real DNS resolver and `fetch`.
- * The database cache lives beside the procedure in `./link-card.ts`.
+ * The database cache lives in `./link-card.ts`.
  *
  * Every refusal here is a *degrade to the plain link*, never an error the
  * post inherits: a dead URL, a timeout, an oversized or non-HTML target, or a
@@ -18,6 +18,7 @@ import {
   LINK_CARD_MAX_REDIRECTS,
   LINK_CARD_SITE_NAME_MAX_LENGTH,
   LINK_CARD_TITLE_MAX_LENGTH,
+  truncateText,
 } from "./constants.js";
 
 /**
@@ -248,6 +249,8 @@ export interface GuardedFetchSuccess {
   bytes: Uint8Array;
   /** The declared media type, parameters stripped, lowercased. */
   contentType: string;
+  /** The `charset` parameter declared with it, as sent. */
+  charset: string | undefined;
   /** The URL the bytes actually came from — after the followed redirects. */
   finalUrl: URL;
 }
@@ -314,7 +317,7 @@ export async function guardedLinkFetch(
     } catch (error) {
       // Our own service failing is retried soon; any other refused/dropped/reset
       // connection is an ordinary dead target. The guard degrades to "no card";
-      // a transport error must never surface as a procedure failure the post inherits.
+      // a transport error must never surface as a request failure the post inherits.
       return {
         ok: false,
         reason: error instanceof LinkServiceUnavailableError ? "unavailable" : "network",
@@ -354,7 +357,8 @@ export async function guardedLinkFetch(
 
       if (!response.ok) return { ok: false, reason: "status" };
 
-      const contentType = normalizeContentType(response.headers.get("content-type"));
+      const declared = response.headers.get("content-type") ?? "";
+      const contentType = normalizeContentType(declared);
       if (!options.acceptContentType(contentType)) return { ok: false, reason: "contentType" };
 
       const bytes = await readCappedLinkBody(response, options.maxBytes, deadline);
@@ -362,7 +366,13 @@ export async function guardedLinkFetch(
       if (bytes === "oversized") return { ok: false, reason: "oversized" };
       if (bytes === "network") return { ok: false, reason: "network" };
 
-      return { ok: true, bytes, contentType, finalUrl: current };
+      return {
+        ok: true,
+        bytes,
+        contentType,
+        charset: declaredCharset(declared),
+        finalUrl: current,
+      };
     } finally {
       // Redirects and status/type refusals must release their body too. Do not
       // await an uncooperative transport's cancellation beyond the deadline.
@@ -374,8 +384,13 @@ export async function guardedLinkFetch(
   return { ok: false, reason: "redirects" };
 }
 
-function normalizeContentType(header: string | null): string {
-  return ((header ?? "").split(";")[0] ?? "").trim().toLowerCase();
+function normalizeContentType(header: string): string {
+  return (header.split(";")[0] ?? "").trim().toLowerCase();
+}
+
+/** The charset named by a Content-Type header or by `<meta>` tags. */
+function declaredCharset(text: string): string | undefined {
+  return /\bcharset\s*=\s*["']?([^\s"'/>;]+)/i.exec(text)?.[1];
 }
 
 export async function openGuardedLinkResponse(
@@ -504,6 +519,44 @@ export async function readCappedLinkBody(
 // Open Graph / Twitter Card parsing
 // ---------------------------------------------------------------------------
 
+/**
+ * Every `<meta>` tag of a page. The page is cut after its last `>` so that each
+ * `<meta` finds its end: one that never closes would be rescanned from every tag.
+ */
+function metaTags(html: string): string[] {
+  return html.slice(0, html.lastIndexOf(">") + 1).match(/<meta\b[^>]*>/gi) ?? [];
+}
+
+function decoderFor(charset: string | undefined) {
+  try {
+    return charset === undefined ? undefined : new TextDecoder(charset);
+  } catch {
+    // A name no browser knows either: the page's next declaration decides.
+    return undefined;
+  }
+}
+
+/**
+ * A page's text in its own charset, picked in a browser's order: a UTF-8
+ * byte-order mark, the HTTP header, then `<meta>`. Anything else is read as UTF-8.
+ */
+export function decodeHtml(bytes: Uint8Array, httpCharset: string | undefined): string {
+  const utf8 = new TextDecoder().decode(bytes);
+  if (bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf) return utf8;
+
+  // Markup is ASCII in every charset but UTF-16, so the tags can be read before the text.
+  const tags = metaTags(utf8);
+  for (const charset of [httpCharset, declaredCharset(tags.join(""))]) {
+    const decoder = decoderFor(charset);
+    if (!decoder || (tags.length > 0 && decoder.encoding.startsWith("utf-16"))) continue;
+    return decoder.decode(bytes);
+  }
+  return utf8;
+}
+
+/** `name=value` in a tag. The lookbehind tries a name once, not again from each of its letters. */
+const ATTRIBUTE = /(?<![\w:-])[\w:-]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/g;
+
 /** The card fields extracted from a target page. `title` present ⇒ a card exists. */
 export interface OpenGraphMetadata {
   title: string;
@@ -558,32 +611,33 @@ function decodeEntities(value: string): string {
 }
 
 /**
- * Caps one stored card field, marking the cut with an ellipsis. Exported
- * because the domain fallback in `./link-card.ts` — the fetched page's
- * hostname — is page-influenced text stored beside these fields and must be
- * bounded by the same rule.
+ * Caps one stored card field, marking the cut with an ellipsis. Exported because
+ * the domain fallback in `./link-card.ts` — the fetched page's hostname — is
+ * page-influenced text stored beside these fields and must be bounded by the
+ * same rule.
  */
 export function truncateCardField(value: string, max: number): string {
   // Page text is not the poster's to fix, so a NUL (which Postgres cannot store) is dropped.
-  const text = value.replaceAll("\0", "");
-  return text.length > max ? `${text.slice(0, max - 1)}…` : text;
+  return truncateText(value.replaceAll("\0", ""), max);
 }
 
 /**
  * Extracts the card metadata from fetched HTML.
  *
- * `<meta>` attributes are picked apart with a bounded scan rather than a DOM
+ * `<meta>` attributes are picked apart with a linear scan rather than a DOM
  * parser: the HTML is already capped at `LINK_CARD_HTML_MAX_BYTES`, meta
  * attributes may appear in any order and any quote style, and nothing else of
- * the document is interesting. Returns `null` when no title is present — the
- * "no Open Graph payload" case, which is a non-card, not an error.
+ * the document is interesting. The page is hostile input, so an expression here
+ * must never rescan it: at that cap, one that did took minutes. Returns `null`
+ * when no title is present — the "no Open Graph payload" case, which is a
+ * non-card, not an error.
  */
 export function parseOpenGraphMetadata(html: string, baseUrl: URL): OpenGraphMetadata | null {
   const tags = new Map<string, string>();
-  for (const tag of html.match(/<meta\b[^>]*>/gi) ?? []) {
+  for (const tag of metaTags(html)) {
     let key: string | undefined;
     let content: string | undefined;
-    for (const attribute of tag.match(/[\w:-]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/g) ?? []) {
+    for (const attribute of tag.match(ATTRIBUTE) ?? []) {
       const separator = attribute.indexOf("=");
       if (separator === -1) continue;
       const name = attribute.slice(0, separator).trim().toLowerCase();

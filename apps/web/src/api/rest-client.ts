@@ -1,8 +1,29 @@
-import { clientTooOldErrorSchema, restErrorSchema } from "@my-tuums/api/rest/schema";
+import * as z from "zod/mini";
+import { APP_ERROR_CODES } from "@my-tuums/api/rest/codes";
 import { sanitizeRoutePath } from "@my-tuums/observability";
 import { RestApiError, RestUnreachableError } from "@/api/rest-errors";
 import { reportClientError } from "@/lib/monitoring";
 import { m } from "@/paraglide/messages.js";
+
+const errorBodySchema = z.union([
+  z.object({
+    error: z.object({
+      code: z.enum(APP_ERROR_CODES),
+      message: z.string(),
+      details: z.optional(z.unknown()),
+    }),
+  }),
+  z.object({
+    error: z.object({
+      code: z.literal("CLIENT_TOO_OLD"),
+      message: z.string(),
+      details: z.object({
+        platform: z.enum(["ios", "android", "desktop"]),
+        minimum: z.string(),
+      }),
+    }),
+  }),
+]);
 
 /**
  * The one runtime the generated REST client calls (Orval mutator, plan 004
@@ -61,7 +82,7 @@ export let restFetch = async <T>(url: string, options: RequestInit): Promise<T> 
           return null;
         });
   if (!response.ok) {
-    const parsed = restErrorSchema.or(clientTooOldErrorSchema).safeParse(body);
+    const parsed = errorBodySchema.safeParse(body);
     throw new RestApiError(
       response.status,
       parsed.success

@@ -1,12 +1,12 @@
+import { api } from "./testing/api.js";
 import { closeDb } from "./testing/runtime.js";
 /**
- * Focused tests for the appeal-intake module's own interface.
+ * Focused tests for the appeal-intake module.
  *
- * The end-to-end behaviour of `moderation.appealOpen` — every refusal message,
- * both rate budgets, the token checks, the appealability gates — is pinned
- * through the procedure in `moderation.int.test.ts` and stays there: the
- * procedure is the interface its callers use. What lives here is what only the
- * module's own interface can reach:
+ * The end-to-end behaviour of opening an appeal — every refusal message, both
+ * rate budgets, the token checks, the appealability gates — is pinned in
+ * `moderation.int.test.ts` and stays there. What lives here is what a single
+ * call cannot show:
  *
  * - the two sources normalising to the SAME appeal target, so an action
  *   appealed through one capability is closed to the other;
@@ -24,7 +24,6 @@ import { desc, eq } from "drizzle-orm";
 import { appeal, moderationAction, post } from "@my-tuums/db/schema";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { z } from "zod";
-import { openAppeal } from "./appeal-intake.js";
 import { appealToken } from "./testing/runtime.js";
 import { removePostEffect } from "./moderation-actions.js";
 import {
@@ -93,7 +92,7 @@ describe("appeal intake — one target from two sources", () => {
     const author = await createTestUser();
     const { postId, actionId } = await removedPost(author);
 
-    const opened = await openAppeal(contextFor(author), {
+    const opened = await api.moderation.appealOpen(contextFor(author), {
       postId,
       reason: "Appealing from the stub",
     });
@@ -102,7 +101,7 @@ describe("appeal intake — one target from two sources", () => {
     // The link names the same action, so it must meet the open appeal the
     // stub created — the sources differ, the target they normalise to does not.
     await expect(
-      openAppeal(anonContext, {
+      api.moderation.appealOpen(anonContext, {
         token: await link(actionId, author.id),
         reason: "Appealing the same removal by link",
       }),
@@ -143,7 +142,7 @@ describe("appeal intake — concurrent exactly-once", () => {
     // remains the database backstop.
     const results = await Promise.allSettled(
       Array.from({ length: 8 }, async (_, i) =>
-        openAppeal(anonContext, {
+        api.moderation.appealOpen(anonContext, {
           token: await link(actionId, author.id),
           reason: `Racing appeal number ${String(i)}`,
         }),
@@ -171,7 +170,10 @@ describe("appeal intake — concurrent exactly-once", () => {
     // (`report:appeal:<nonce>`), which the report tier's 20/min clears.
     const results = await Promise.allSettled(
       Array.from({ length: 8 }, () =>
-        openAppeal(anonContext, { token, reason: "Replaying one link concurrently" }),
+        api.moderation.appealOpen(anonContext, {
+          token,
+          reason: "Replaying one link concurrently",
+        }),
       ),
     );
 
@@ -204,7 +206,7 @@ describe("appeal intake — stored action and replay guards", () => {
     });
 
     await expect(
-      openAppeal(anonContext, {
+      api.moderation.appealOpen(anonContext, {
         token: await link(first.actionId, author.id),
         reason: "This is the older action",
       }),
@@ -213,14 +215,14 @@ describe("appeal intake — stored action and replay guards", () => {
       message: "A newer moderation action has superseded this one.",
     });
     expect(await appealsFor(first.actionId)).toHaveLength(0);
-    const opened = await openAppeal(anonContext, {
+    const opened = await api.moderation.appealOpen(anonContext, {
       token: await link(newerId, author.id),
       reason: "This is the governing action",
     });
     expect(opened.status).toBe("open");
     expect(
       (
-        await openAppeal(anonContext, {
+        await api.moderation.appealOpen(anonContext, {
           token: await link(second.actionId, author.id),
           reason: "This is a different post",
         })
@@ -242,16 +244,16 @@ describe("appeal intake — stored action and replay guards", () => {
         nonce,
         iat: Math.floor(Date.now() / 1000),
       });
-    const opened = await openAppeal(anonContext, {
+    const opened = await api.moderation.appealOpen(anonContext, {
       token: await tokenFor(first.actionId),
       reason: "The first action's appeal",
     });
-    await openAppeal(anonContext, {
+    await api.moderation.appealOpen(anonContext, {
       token: await link(second.actionId, author.id),
       reason: "The second action's appeal",
     });
     await expect(
-      openAppeal(anonContext, {
+      api.moderation.appealOpen(anonContext, {
         token: await tokenFor(second.actionId),
         reason: "A nonce spent on a different action",
       }),
@@ -264,7 +266,7 @@ describe("appeal intake — stored action and replay guards", () => {
       .set({ status: "upheld" })
       .where(eq(appeal.id, opened.appealId));
     await expect(
-      openAppeal(anonContext, {
+      api.moderation.appealOpen(anonContext, {
         token: await link(first.actionId, author.id),
         reason: "A fresh link after a final review",
       }),
@@ -292,7 +294,10 @@ describe("appeal intake — the removed-post budget", () => {
 
     for (let attempt = 0; attempt < 25; attempt += 1) {
       await expect(
-        openAppeal(contextFor(stranger, recording), { postId, reason: "Not my post to appeal" }),
+        api.moderation.appealOpen(contextFor(stranger, recording), {
+          postId,
+          reason: "Not my post to appeal",
+        }),
       ).rejects.toMatchObject({
         code: "FORBIDDEN",
         message: "You can only appeal your own posts.",
@@ -300,7 +305,10 @@ describe("appeal intake — the removed-post budget", () => {
     }
     expect(charged).toEqual([]);
 
-    await openAppeal(contextFor(author, recording), { postId, reason: "Appealing my own post" });
+    await api.moderation.appealOpen(contextFor(author, recording), {
+      postId,
+      reason: "Appealing my own post",
+    });
     expect(charged).toEqual([`report:appeal:${actionId}`]);
   });
 });

@@ -60,8 +60,10 @@ pipeline. The native branding Worker serves the build after Access validation.
 - **No router, no Jotai, no workspace imports in the browser.** The site links into the app
   with absolute URLs and renders no viewer-relative state; a dependency that
   creeps in here ships to every visitor of the landing page.
-- **Every string goes through Paraglide** — en and fr stay complete, and the
-  language menu switches by `setLocale` exactly like the app's footer.
+- **Every string goes through Paraglide** — en and fr stay complete. The language
+  button names the other language in that language and calls `setLocale`; a third
+  language needs a menu. `src/main.tsx` puts the title and description in the
+  visitor's language; the rest of the static head stays English.
 - **No inline scripts in `index.html`** — the enforced CSP has no inline
   allowance; the bundle's same-origin module scripts are already covered.
 - **The CTA links are absolute to the configured app origin** (`src/lib/site.ts`): a relative
@@ -73,7 +75,8 @@ pipeline. The native branding Worker serves the build after Access validation.
   app's own `index.html` mirrors the same list.
 - **`crawler-documents/` owns the production robots, sitemap and llms documents.**
   The shared Vite crawler-documents plugin emits these only for production;
-  private builds emit a disallow policy and empty sitemap.
+  private builds emit a disallow policy and empty sitemap. `llms.txt` names the
+  same features as the page: change both together.
 
 ## Generated files
 

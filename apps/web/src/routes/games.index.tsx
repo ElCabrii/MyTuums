@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { z } from "zod";
+import * as z from "zod/mini";
 import { GamesPage } from "@/components/games-page";
 import { m } from "@/paraglide/messages.js";
 import { pageHead } from "@/lib/document-head";
@@ -15,8 +15,8 @@ export const Route = createFileRoute("/games/")({
 const gamesSearchSchema = z.object({
   // `.catch()` degrades a hand-edited or stale `?sort=` to the default view
   // instead of erroring the route — the same stance as the profile filter.
-  sort: z
-    .enum(["popularity", "name", "year", "favorites", "upcoming"])
-    .optional()
-    .catch("popularity"),
+  sort: z.catch(
+    z.optional(z.enum(["popularity", "name", "year", "favorites", "upcoming"])),
+    "popularity",
+  ),
 });

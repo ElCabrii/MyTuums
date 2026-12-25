@@ -76,6 +76,10 @@
       "types": "./src/rate-limit.ts",
       "default": "./src/rate-limit.ts"
     },
+    "./rest/codes": {
+      "types": "./src/rest/codes.ts",
+      "default": "./src/rest/codes.ts"
+    },
     "./rest/contract": {
       "types": "./src/rest/contract.ts",
       "default": "./src/rest/contract.ts"
@@ -111,8 +115,6 @@
     "prune:notifications": "tsx scripts/prune-notifications.ts",
     "games:seed": "tsx scripts/seed-games.ts",
     "games:add": "tsx scripts/add-game.ts",
-    "generate:case-folding": "tsx scripts/generate-case-folding.ts",
-    "generate:search-folding": "tsx scripts/generate-search-folding.ts",
     "openapi:generate": "tsx scripts/generate-openapi.ts",
     "openapi:check": "tsx scripts/generate-openapi.ts --check"
   },
@@ -120,6 +122,8 @@
     "@hono/zod-openapi": "1.6.4",
     "@my-tuums/auth": "workspace:*",
     "@my-tuums/db": "workspace:*",
+    "@my-tuums/gaming-contract": "workspace:*",
+    "@my-tuums/observability": "workspace:*",
     "drizzle-orm": "^0.45.4",
     "hono": "5.0.3",
     "undici": "^8.14.1",

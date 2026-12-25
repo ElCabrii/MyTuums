@@ -11,7 +11,7 @@ import {
 } from "./testing/harness.js";
 import { closeDb, db } from "./testing/runtime.js";
 import { restRequest } from "./testing/rest.js";
-import { upsertGames } from "./games-sync.js";
+import { upsertGames } from "./testing/games.js";
 import { getGameBySlug, listGameFavorites, listGames, setGameFavorite } from "./games.js";
 import { listNotifications, unreadNotificationCount } from "./notifications.js";
 import { pushStatus } from "./push.js";
@@ -62,12 +62,12 @@ describe("messaging and notification projections", () => {
     expect(bobRequests.items).toHaveLength(1);
     expect(results.aliceNotifications.items[0]).toMatchObject({ actor: { id: bob.id } });
 
-    for (const [procedure, result] of Object.entries(results)) {
+    for (const [name, result] of Object.entries(results)) {
       const serialized = JSON.stringify(result);
-      expect(serialized, procedure).not.toContain(aliceEmail);
-      expect(serialized, procedure).not.toContain(bobEmail);
+      expect(serialized, name).not.toContain(aliceEmail);
+      expect(serialized, name).not.toContain(bobEmail);
       // JSON keys at any depth: a nested `email` cannot hide inside a card.
-      expect(serialized, procedure).not.toMatch(/"email(Verified)?":/);
+      expect(serialized, name).not.toMatch(/"email(Verified)?":/);
     }
   });
 });
@@ -83,27 +83,23 @@ describe("every group's main read projection", () => {
     await setUserRole(staffAccount.id, "staff");
     const staff = await freshSessionFor(staffAccount);
 
-    await upsertGames(
-      db,
-      [
-        {
-          igdbId: 9001,
-          slug: "privacy-game",
-          hashtagKey: "privacygame",
-          name: "Privacy Game",
-          summary: null,
-          coverMediaPath: null,
-          coverImageId: null,
-          firstReleaseYear: 2020,
-          firstReleaseDate: null,
-          hypeCount: 0,
-          genres: [],
-          platforms: [],
-          popularityRank: 1,
-        },
-      ],
-      new Date("2026-09-04T00:00:00.000Z"),
-    );
+    await upsertGames(db, [
+      {
+        igdbId: 9001,
+        slug: "privacy-game",
+        hashtagKey: "privacygame",
+        name: "Privacy Game",
+        summary: null,
+        coverMediaPath: null,
+        coverImageId: null,
+        firstReleaseYear: 2020,
+        firstReleaseDate: null,
+        hypeCount: 0,
+        genres: [],
+        platforms: [],
+        popularityRank: 1,
+      },
+    ]);
 
     // Relationships, content and moderation state, so each read below has a
     // populated answer rather than passing on an empty object.
@@ -228,12 +224,12 @@ describe("every group's main read projection", () => {
     expect(results["moderation.auditLog"].items.length).toBeGreaterThan(0);
     expect(results["moderation.listBlocked"].items.length).toBeGreaterThan(0);
 
-    for (const [procedure, result] of Object.entries(results)) {
+    for (const [name, result] of Object.entries(results)) {
       const serialized = JSON.stringify(result);
       for (const email of emails) {
-        expect(serialized, `${procedure} must not carry ${email}`).not.toContain(email);
+        expect(serialized, `${name} must not carry ${email}`).not.toContain(email);
       }
-      expect(serialized, procedure).not.toMatch(/"email(Verified)?":/);
+      expect(serialized, name).not.toMatch(/"email(Verified)?":/);
     }
 
     // The one deliberate exception: `/api/v1/me` is the caller's own record,

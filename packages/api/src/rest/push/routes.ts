@@ -2,36 +2,14 @@ import type { OpenAPIHono } from "@hono/zod-openapi";
 import { AppError } from "../../errors.js";
 import { pushStatus, subscribePush, unsubscribePush } from "../../push.js";
 import { RATE_LIMITS } from "../../rate-limit.js";
-import {
-  noNulInput,
-  rateLimit,
-  refuseBanned,
-  requireLegalConsent,
-  requireOnboarding,
-  requireSignedIn,
-  type RestEnv,
-} from "../middleware.js";
+import { memberGates, type RestEnv } from "../middleware.js";
 import { pushStatusRoute, subscribePushRoute, unsubscribePushRoute } from "./contract.js";
 import { wirePushStatus } from "./wire.js";
 
 export function registerPushRoutes(app: OpenAPIHono<RestEnv>) {
-  const protectedRead = [
-    requireSignedIn(),
-    refuseBanned(),
-    requireLegalConsent(),
-    requireOnboarding(),
-    rateLimit(RATE_LIMITS.read),
-    noNulInput(),
-  ];
+  const protectedRead = memberGates(RATE_LIMITS.read);
 
-  const protectedMarkRead = [
-    requireSignedIn(),
-    refuseBanned(),
-    requireLegalConsent(),
-    requireOnboarding(),
-    rateLimit(RATE_LIMITS.markRead),
-    noNulInput(),
-  ];
+  const protectedMarkRead = memberGates(RATE_LIMITS.markRead);
 
   app.openapi({ ...pushStatusRoute, middleware: protectedRead }, async (c) => {
     const user = c.get("user");

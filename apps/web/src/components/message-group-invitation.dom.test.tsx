@@ -19,7 +19,9 @@ beforeEach(() => {
 
 it("a join requiring confirmation opens a warning and cancellation leaves the invitation unaccepted", async () => {
   join.mockResolvedValue({ conversationId: "c", requiresConfirmation: true });
-  await renderWithProviders(<JoinGroupButton conversationId="c" />, { signedInAs: true });
+  await renderWithProviders(<JoinGroupButton conversationId="c" nameId="group-name" />, {
+    signedInAs: true,
+  });
   fireEvent.click(screen.getByRole("button", { name: "Join" }));
   expect(
     await screen.findByRole("dialog", { name: "A blocked member is in this group" }),

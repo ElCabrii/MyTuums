@@ -65,7 +65,7 @@ export async function cleanupMediaIntents(
       if (key) for (const objectKey of [key, ...mediaVariantKeys(key)]) keys.add(objectKey);
     }
     try {
-      for (const key of keys) await storage.remove(key);
+      await Promise.all([...keys].map((key) => storage.remove(key)));
     } catch {
       failed += 1;
       console.error({ event: "media_cleanup_failed", intentId: intent.id });

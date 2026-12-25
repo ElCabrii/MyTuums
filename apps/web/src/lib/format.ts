@@ -70,3 +70,13 @@ export function formatDateTime(date: Date, locale?: string): string {
     timeStyle: "short",
   }).format(date);
 }
+
+/** "42 min", "1,204.5 hr" — play time, which Steam counts in minutes. */
+export function formatPlaytime(minutes: number, locale?: string): string {
+  const inHours = minutes >= 60;
+  return new Intl.NumberFormat(locale, {
+    style: "unit",
+    unit: inHours ? "hour" : "minute",
+    maximumFractionDigits: 1,
+  }).format(inHours ? minutes / 60 : minutes);
+}

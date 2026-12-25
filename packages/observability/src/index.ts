@@ -12,6 +12,12 @@ export {
   type ObservabilityEvent,
   type ObservabilityService,
 } from "./events.js";
+export {
+  reportGamingCallFailed,
+  reportGamingIntentsDelivered,
+  type GamingCallFailure,
+  type GamingDeliveryCounts,
+} from "./gaming.js";
 export { createDatabaseQueryTracer } from "./database.js";
 export {
   CLIENT_ERROR_AREAS,

@@ -37,6 +37,9 @@ export const blockDialogAtom = atom<{ userId: string; handle: string } | null>(n
  */
 export const deletePostDialogAtom = atom<string | null>(null);
 
+/** Which message's delete confirmation is open: the message id, or null. */
+export const deleteMessageDialogAtom = atom<string | null>(null);
+
 /**
  * Which edit dialog is open, or null. One dialog app-wide, the same
  * identity-holding reasoning as `deletePostDialogAtom` — every card's kebab

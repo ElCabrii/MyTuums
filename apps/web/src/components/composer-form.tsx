@@ -2,18 +2,13 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useAtomValue, useSetAtom } from "jotai";
 import { AlertCircle, ChevronLeft, ChevronRight, Loader2, Send, X } from "lucide-react";
 import {
-  POST_ATTACHMENT_MAX_BYTES,
   POST_ATTACHMENT_MAX_COUNT,
   POST_ATTACHMENT_MAX_TOTAL_BYTES,
   POST_MAX_LENGTH,
-  VIDEO_MAX_BYTES,
-  VIDEO_MAX_DURATION_SECONDS,
-  VIDEO_MAX_FPS,
-  VIDEO_MAX_LONG_EDGE,
-  VIDEO_MAX_SHORT_EDGE,
 } from "@my-tuums/api/constants";
 import type { ComposerAttachment } from "@/atoms/composer";
 import {
+  draftGuard,
   selectVideoAtomFamily,
   videoDraftAtomFamily,
   type VideoAttachmentInput,
@@ -25,38 +20,8 @@ import { UserAvatar } from "@/components/user-avatar";
 import { Button } from "@/components/ui/button";
 import { MentionTextarea } from "@/components/mention-textarea";
 import { stageImages } from "@/lib/media";
-import {
-  preflightVideo,
-  type VideoPreflightRejection,
-  type VideoVerifier,
-} from "@/lib/video-preflight";
+import { preflightVideo, videoRejectionMessage, type VideoVerifier } from "@/lib/video-preflight";
 import { m } from "@/paraglide/messages.js";
-
-/** Decimal MB — the copy and the byte limit share one definition (issue #404). */
-const VIDEO_MAX_MEGABYTES = VIDEO_MAX_BYTES / 1_000_000;
-
-/** Localized refusal copy for one preflight reason (issue #404). */
-function videoRejectionMessage(reason: VideoPreflightRejection): string {
-  switch (reason) {
-    case "size":
-      return m.video_reject_size({ maxMb: String(VIDEO_MAX_MEGABYTES) });
-    case "type":
-      return m.video_reject_type();
-    case "duration":
-      return m.video_reject_duration({
-        maxMinutes: String(VIDEO_MAX_DURATION_SECONDS / 60),
-      });
-    case "dimensions":
-      return m.video_reject_dimensions({
-        longEdge: String(VIDEO_MAX_LONG_EDGE),
-        shortEdge: String(VIDEO_MAX_SHORT_EDGE),
-      });
-    case "frameRate":
-      return m.video_reject_frame_rate({ maxFps: String(VIDEO_MAX_FPS) });
-    case "unreadable":
-      return m.video_reject_unreadable();
-  }
-}
 
 /** jsdom has no object-URL implementation; browsers do. */
 function previewUrlFor(file: File): string {
@@ -137,16 +102,19 @@ export function ComposerForm({
    */
   verifyVideo?: VideoVerifier;
 }) {
-  const attachmentSelectionRef = useRef(0);
+  /** The images being prepared, and whether the draft they were picked for still stands. */
+  const stagingRef = useRef<{ controller: AbortController; isSameDraft: () => boolean }>(null);
+  const [staging, setStaging] = useState<{ position: number; total: number } | null>(null);
   const [attachmentError, setAttachmentError] = useState<string | null>(null);
-  const [attachmentsAreValidating, setAttachmentsAreValidating] = useState(false);
+  const [videoIsValidating, setVideoIsValidating] = useState(false);
+  const attachmentsAreValidating = videoIsValidating || staging !== null;
   const videoDraft = useAtomValue(videoDraftAtomFamily(mentionScope));
   const selectedVideo = onAttachmentsChange ? videoDraft : null;
   const selectVideo = useSetAtom(selectVideoAtomFamily(mentionScope));
   const trimmed = value.trim();
   const remaining = POST_MAX_LENGTH - value.length;
   const isTooLong = remaining < 0;
-  // The same cross-field rule `post.create` enforces (issue #202): text,
+  // The same cross-field rule `POST /api/v1/posts` enforces (issue #202): text,
   // images, or both — never neither. "Images" counts the ones this form is
   // choosing plus the ones the target already carries
   // (`existingAttachmentCount`). Attachment validation/pending state still
@@ -178,6 +146,19 @@ export function ComposerForm({
     [previewUrls],
   );
 
+  // After each change and on leaving: images whose draft was discarded have nowhere to
+  // go, so stop preparing them. Navigation keeps the draft, and they still join it.
+  useEffect(() => () => {
+    const current = stagingRef.current;
+    if (current && !current.isSameDraft()) current.controller.abort();
+  });
+
+  const cancelStaging = () => {
+    stagingRef.current?.controller.abort();
+    stagingRef.current = null;
+    setStaging(null);
+  };
+
   const updateAttachments = (next: ComposerAttachment[]) => {
     onAttachmentsChange?.(next);
     setAttachmentError(null);
@@ -196,32 +177,38 @@ export function ComposerForm({
       // selection while this one is being judged (issue #404). The draft and
       // the upload transport start only after every check passes.
       setAttachmentError(null);
-      setAttachmentsAreValidating(true);
+      setVideoIsValidating(true);
       let verdict: VideoSelectionVerdict;
       try {
         verdict = await selectVideo(video, verifyVideo);
       } finally {
-        setAttachmentsAreValidating(false);
+        setVideoIsValidating(false);
       }
       setAttachmentError(verdict.accepted ? null : videoRejectionMessage(verdict.reason));
       return;
     }
-    const selectionId = attachmentSelectionRef.current + 1;
-    attachmentSelectionRef.current = selectionId;
+    const current = { controller: new AbortController(), isSameDraft: draftGuard(mentionScope) };
+    stagingRef.current = current;
     setAttachmentError(null);
-    setAttachmentsAreValidating(true);
 
-    const { next, error } = await stageImages(files, attachments, {
-      maxBytes: POST_ATTACHMENT_MAX_BYTES,
-      maxCount: POST_ATTACHMENT_MAX_COUNT,
-      maxTotalBytes: POST_ATTACHMENT_MAX_TOTAL_BYTES,
-    });
+    const { next, error } = await stageImages(
+      files,
+      attachments,
+      { maxCount: POST_ATTACHMENT_MAX_COUNT, maxTotalBytes: POST_ATTACHMENT_MAX_TOTAL_BYTES },
+      {
+        signal: current.controller.signal,
+        onProgress: (position) => setStaging({ position, total: files.length }),
+      },
+    );
 
-    if (selectionId !== attachmentSelectionRef.current) return;
+    // Cancelled, and another selection may be under way.
+    if (stagingRef.current !== current) return;
+    stagingRef.current = null;
+    setStaging(null);
+    if (!current.isSameDraft()) return;
     if (error)
       setAttachmentError(error === "limit" ? m.post_image_limit() : m.post_image_invalid());
     if (next.length !== attachments.length) onAttachmentsChange(next);
-    setAttachmentsAreValidating(false);
   };
 
   const moveAttachment = (index: number, offset: -1 | 1) => {
@@ -239,6 +226,8 @@ export function ComposerForm({
       onSubmit={(event) => {
         event.preventDefault();
         if (!canSubmit) return;
+        // It would hide the answer to this submission.
+        setAttachmentError(null);
         if (selectedVideo?.status === "uploaded" && selectedVideo.videoId)
           onSubmit(trimmed, [], {
             videoId: selectedVideo.videoId,
@@ -342,6 +331,36 @@ export function ComposerForm({
         <ComposerVideo scope={mentionScope} disabled={isPending} />
       )}
 
+      {onAttachmentsChange && (
+        // Always there: a screen reader can miss a status that arrives with its text.
+        <div className={staging ? "flex items-center gap-2" : "sr-only"}>
+          <p
+            role="status"
+            className="text-muted-foreground flex min-w-0 flex-1 items-center gap-2 text-xs"
+          >
+            {staging && (
+              <>
+                <Loader2
+                  className="size-3.5 shrink-0 animate-spin motion-reduce:animate-none"
+                  aria-hidden="true"
+                />
+                {staging.total === 1
+                  ? m.post_image_preparing()
+                  : m.post_images_preparing({
+                      position: String(staging.position),
+                      total: String(staging.total),
+                    })}
+              </>
+            )}
+          </p>
+          {staging && (
+            <Button type="button" variant="ghost" size="sm" onClick={cancelStaging}>
+              {m.common_cancel()}
+            </Button>
+          )}
+        </div>
+      )}
+
       {(attachmentError || errorMessage) && (
         <div
           role="alert"
@@ -369,7 +388,8 @@ export function ComposerForm({
         </div>
         <div className="ml-auto flex items-center gap-3">
           <span
-            aria-live="polite"
+            // Read out only once it matters, not at every key.
+            aria-live={remaining <= 50 ? "polite" : "off"}
             className={`text-xs tabular-nums ${
               isTooLong
                 ? "text-destructive font-semibold"

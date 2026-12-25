@@ -4,15 +4,15 @@
  */
 const ROUTE_WORDS = new Set(
   `accept account actions admin api appeal appeals auth authorizations authorize banned bans blocks
-  bookmarks callback cases continuation conversation conversations deletion discord discover email
+  bookmarks callback cases checks continuation conversation conversations deletion discord discover email
   events
   favorite-games feeds finish follow follow-request follow-requests followers following
-  forgot-password games get-session google groups health images invitations likes link-card-purges
-  link-cards live login me media members mentions-legales message-requests messages moderation
+  forgot-password games gaming gaming-accounts get-session google groups health images invitations likes link-card-purges
+  link-attempts link-cards link-completions live login me media members mentions-legales message-requests messages moderation
   monitoring native new notifications passkey pending-videos post posts previews privacy push read
-  read-cursor register removals replies reports reposts request-password-reset requests reset-password resolutions
+  read-cursor refreshes register removals replies reports reposts request-password-reset requests reset-password resolutions
   restorations reviews role-changes search send-verification-email sessions settings social sign-in sign-out sign-up
-  snapshots subscription suspensions team-members terms two-factor twitch typeahead unbans unread-count
+  snapshots steam steam-library subscription suspensions team-members terms two-factor twitch typeahead unbans unread-count
   users v1 verify-email videos welcome`.split(/\s+/),
 );
 

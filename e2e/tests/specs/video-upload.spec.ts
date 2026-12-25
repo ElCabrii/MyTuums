@@ -108,7 +108,11 @@ test("video tus recovery keeps explicit submission and durable pending UI (issue
     await page.reload();
     await expect(page.getByText(content, { exact: true })).toBeVisible();
     await bobPage.goto("/");
-    await expect(bobPage.getByRole("button", { name: "Refresh" })).toBeVisible();
+    // Bob's feed has loaded once it lists a post, or says that there are none.
+    const loadedFeed = bobPage
+      .getByRole("button", { name: /^Like this post/ })
+      .or(bobPage.getByText(/^No posts yet/));
+    await expect(loadedFeed.first()).toBeVisible();
     await expect(bobPage.getByText(content, { exact: true })).toHaveCount(0);
     await page.getByRole("button", { name: "Cancel pending post" }).click();
     await expect(page.getByText(content, { exact: true })).toHaveCount(0);

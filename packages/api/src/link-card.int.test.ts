@@ -11,7 +11,7 @@ import { closeDb, db } from "./testing/runtime.js";
  * the refusal, not a mock of it. The behavioural pins (fetch once per window,
  * the stored lead image, negative caching) use a fake transport for the same
  * reason the post-attachment suite uses a fake bucket: the boundary under test
- * is the procedure and the row, not somebody else's web server.
+ * is the card service and the row, not somebody else's web server.
  */
 import { createServer, type Server } from "node:http";
 import { eq } from "drizzle-orm";
@@ -21,9 +21,10 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Context } from "./context.js";
 import { createRateLimiter } from "./testing/rate-limiter.js";
 import { LINK_CARD_REFRESH_MS, LINK_CARD_RETRY_MS } from "./constants.js";
-import { resolveLinkCard } from "./link-card.js";
+import { resolveLinkCard, type LinkCardView } from "./link-card.js";
 import { cleanupMediaIntents } from "./media-intents.js";
 import { purgeLinkCard } from "./moderation.js";
+import { RATE_LIMITS } from "./rate-limit.js";
 import { createLinkFetchTransport } from "./link-card-node.js";
 import { LinkServiceUnavailableError, type LinkFetchTransport } from "./link-card-http.js";
 import {
@@ -101,6 +102,9 @@ function contextWithTransport(user: TestUser, transport: LinkFetchTransport): Co
 /** Every test fetches a URL of its own — `link_card` rows survive across tests in this file.
  */
 const url = (path: string) => `https://example.com${path}`;
+
+/** What a card shows: a refresh that keeps it moves only the date of its last fetch. */
+const shown = (card: LinkCardView | null) => ({ ...card, fetchedAt: null });
 
 describe("post.linkCard", () => {
   it("refuses to fetch a loopback target — a real local server that never hears a request", async () => {
@@ -241,11 +245,13 @@ describe("post.linkCard", () => {
 
     const anonymous = await anonymousCard(target, transport);
 
-    expect(anonymous).toEqual(member);
+    expect(anonymous).toEqual({
+      card: { ...member.card, fetchedAt: member.card?.fetchedAt.toISOString() },
+    });
     expect(transport.htmlRequests).toBe(1);
   });
 
-  it("an anonymous caller is served a stale card without revalidating it", async () => {
+  it("an anonymous caller is served a stale card, its age included, without revalidating it", async () => {
     const user = await createTestUser();
     const transport = scriptedTransport({ html: () => OG_PAGE, image: () => PNG_BYTES });
     const target = url("/anon-stale");
@@ -261,7 +267,10 @@ describe("post.linkCard", () => {
 
     const anonymous = await anonymousCard(target, transport);
 
-    expect(anonymous).toEqual(member);
+    // The web app reads that age to have the card fetched again for a signed-in viewer.
+    expect(anonymous).toEqual({
+      card: { ...member.card, fetchedAt: new Date(0).toISOString() },
+    });
     expect(transport.htmlRequests).toBe(1);
   });
 
@@ -277,6 +286,7 @@ describe("post.linkCard", () => {
       title: "A very good article",
       description: "What it is about",
       imageUrl: first.card?.imageUrl ?? null,
+      fetchedAt: first.card?.fetchedAt,
     });
 
     // The image is stored under our own prefix and served from /media/, never
@@ -353,7 +363,7 @@ describe("post.linkCard", () => {
 
     const dead = scriptedTransport({ html: undefined });
     const second = await api.post.linkCard(contextWithTransport(user, dead), { url: pageUrl });
-    expect(second.card).toEqual(first.card);
+    expect(shown(second.card)).toEqual(shown(first.card));
 
     // The failed revalidation must not blank the row: a negative overwrite
     // here would make the very next request (fresh row) drop every post
@@ -366,7 +376,7 @@ describe("post.linkCard", () => {
     // And the next caller is served from that preserved row without another
     // doomed outbound attempt.
     const third = await api.post.linkCard(contextWithTransport(user, dead), { url: pageUrl });
-    expect(third.card).toEqual(first.card);
+    expect(third.card).toEqual(second.card);
     expect(dead.htmlRequests).toBe(1);
   });
 
@@ -418,7 +428,8 @@ describe("post.linkCard", () => {
         .set({ fetchedAt: new Date(Date.now() - 8 * 24 * hour) })
         .where(eq(linkCard.url, target));
 
-      expect(await resolveLinkCard(contextWithTransport(user, down), target)).toEqual(first);
+      const kept = await resolveLinkCard(contextWithTransport(user, down), target);
+      expect(shown(kept)).toEqual(shown(first));
 
       const row = await rowFor(target);
       expect({ ...row, fetchedAt: null }).toEqual({ ...saved, fetchedAt: null });
@@ -449,7 +460,8 @@ describe("post.linkCard", () => {
                 }),
               ),
       };
-      expect(await resolveLinkCard(contextWithTransport(user, imageDown), target)).toEqual(first);
+      const kept = await resolveLinkCard(contextWithTransport(user, imageDown), target);
+      expect(shown(kept)).toEqual(shown(first));
 
       const row = await rowFor(target);
       expect({ ...row, fetchedAt: null }).toEqual({ ...saved, fetchedAt: null });
@@ -472,7 +484,8 @@ describe("post.linkCard", () => {
         ...contextWithTransport(user, transport),
         storage: { ...testStorage, put: () => Promise.reject(new Error("bucket down")) },
       };
-      expect(await resolveLinkCard(bucketDown, target)).toEqual(first);
+      const kept = await resolveLinkCard(bucketDown, target);
+      expect(shown(kept)).toEqual(shown(first));
 
       const row = await rowFor(target);
       expect({ ...row, fetchedAt: null }).toEqual({ ...saved, fetchedAt: null });
@@ -594,7 +607,7 @@ describe("post.linkCard", () => {
     expect(firstKey && testStorageObjects.has(firstKey)).toBe(false);
   });
 
-  it("the linkCard tier gates the procedure — a 301st unfurl in a minute trips TOO_MANY_REQUESTS", async () => {
+  it("the linkCard tier gates the route — a 301st unfurl in a minute trips TOO_MANY_REQUESTS", async () => {
     const user = await createTestUser();
     const transport = scriptedTransport({ html: () => OG_PAGE, image: () => PNG_BYTES });
     const isolated = createRateLimiter();
@@ -610,6 +623,53 @@ describe("post.linkCard", () => {
     const refused = await unfurl();
     expect(refused.status).toBe(429);
     expect(await refused.json()).toMatchObject({ error: { code: "TOO_MANY_REQUESTS" } });
+  });
+
+  it("charges the fetch budget only for a page it fetches, and fetches nothing past it", async () => {
+    const user = await createTestUser();
+    const transport = scriptedTransport({ html: () => OG_PAGE, image: () => PNG_BYTES });
+    const services = { rateLimiter: createRateLimiter(), linkTransport: transport };
+    const unfurl = async (path: string, viewer = user) => {
+      const body = jsonRequest("POST", { url: url(path) });
+      const response = await restRequest("/api/v1/link-cards", body, viewer, services);
+      expect(response.status).toBe(200);
+      return response.json();
+    };
+    const { limit } = RATE_LIMITS.linkCardFetch;
+
+    // One fetch, then more views of the stored card than the whole budget holds.
+    const stored = await unfurl("/fetch-budget/0");
+    expect(stored).toMatchObject({ card: { title: "A very good article" } });
+    for (let view = 0; view < limit; view += 1) {
+      expect(await unfurl("/fetch-budget/0")).toEqual(stored);
+    }
+    // Those views were free: every other fetch of the budget is still there.
+    for (let page = 1; page < limit; page += 1) {
+      expect(await unfurl(`/fetch-budget/${page}`)).toMatchObject({
+        card: { title: "A very good article" },
+      });
+    }
+    expect(transport.htmlRequests).toBe(limit);
+
+    // Past it, a new link has no card and leaves no row, so the next viewer can still fetch it.
+    expect(await unfurl("/fetch-budget/over")).toEqual({ card: null });
+    const over = eq(linkCard.url, url("/fetch-budget/over"));
+    expect(await db.select().from(linkCard).where(over)).toEqual([]);
+    // A stored card keeps being served, even one that is due for a refresh.
+    await db
+      .update(linkCard)
+      .set({ fetchedAt: new Date(0) })
+      .where(eq(linkCard.url, url("/fetch-budget/0")));
+    expect(await unfurl("/fetch-budget/0")).toMatchObject({
+      card: { title: "A very good article", fetchedAt: new Date(0).toISOString() },
+    });
+    expect(transport.htmlRequests).toBe(limit);
+
+    // The budget is each account's own.
+    const other = await createTestUser();
+    expect(await unfurl("/fetch-budget/over", other)).toMatchObject({
+      card: { title: "A very good article" },
+    });
   });
 });
 

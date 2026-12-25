@@ -9,7 +9,6 @@ import { dateOfBirthToIso } from "@/lib/auth-validation";
 import { SESSION_NOT_FRESH } from "@/lib/auth-error-message";
 import { LEGAL_VERSION, normalizeUsername } from "@my-tuums/auth/rules";
 import { postSignInDestination, sanitizeDestination } from "@/lib/redirect";
-import { offerTwoFactorAtom } from "@/atoms/onboarding";
 import { reportClientError } from "@/lib/monitoring";
 import { m } from "@/paraglide/messages.js";
 
@@ -198,11 +197,28 @@ export function errorCodeOf(error: BetterAuthClientError): string | undefined {
   return error.code;
 }
 
+/**
+ * Whether the person closed the browser's passkey prompt, or let it expire:
+ * a change of mind, not a failure to report. The passkey client passes on
+ * WebAuthn's own code, which is the `ERROR_PASSTHROUGH…` one for both.
+ */
+export function isPasskeyPromptDismissed(error: BetterAuthClientError): boolean {
+  const code = errorCodeOf(error);
+  return (
+    code === "AUTH_CANCELLED" ||
+    code === "ERROR_CEREMONY_ABORTED" ||
+    code === "ERROR_PASSTHROUGH_SEE_CAUSE_PROPERTY"
+  );
+}
+
 /** What `authErrorAtom` holds after a failed client call; a stale login keeps its code. */
 export function authErrorTextOf(error: BetterAuthClientError): string {
-  return errorCodeOf(error) === SESSION_NOT_FRESH
-    ? SESSION_NOT_FRESH
-    : error.message || m.common_something_went_wrong();
+  const code = errorCodeOf(error);
+  if (code === SESSION_NOT_FRESH) return SESSION_NOT_FRESH;
+  if (code === "ERROR_AUTHENTICATOR_PREVIOUSLY_REGISTERED") return m.passkey_already_added();
+  // The browser's other WebAuthn failures come with English text for developers.
+  if (code?.startsWith("ERROR_")) return m.common_something_went_wrong();
+  return error.message || m.common_something_went_wrong();
 }
 
 /** The sign-up body incl. the additional dateOfBirth field the server accepts. */
@@ -399,8 +415,8 @@ export const signInWithPasskeyAtom = atom(
         if (errorCodeOf(res.error) === "BANNED_USER") {
           return "banned";
         }
-        if (errorCodeOf(res.error) !== "AUTH_CANCELLED") {
-          set(authErrorAtom, res.error.message || m.common_something_went_wrong());
+        if (!isPasskeyPromptDismissed(res.error)) {
+          set(authErrorAtom, authErrorTextOf(res.error));
         }
         return "failed";
       }
@@ -521,9 +537,6 @@ export const signOutAtom = atom(null, async (get, set): Promise<void> => {
     // challenge's methods would otherwise still be on screen for whoever signs
     // in next on this browser.
     set(twoFactorMethodsAtom, []);
-    // A sign-up offer that was never answered belongs to that sign-up, not to
-    // whoever signs in next on this browser.
-    set(offerTwoFactorAtom, false);
     set(authErrorAtom, null);
   } finally {
     set(authPendingAtom, false);

@@ -3,10 +3,7 @@ import {
   BADGE_IDS,
   FOLLOWER_BADGE_TIERS,
   POST_LIKE_BADGE_TIERS,
-  badgeFamilyOf,
   displayProfileBadges,
-  followerBadgeTierFor,
-  postLikeBadgeTierFor,
 } from "./badges.js";
 
 /**
@@ -53,39 +50,6 @@ describe("badge catalog", () => {
       "super_early_access",
       "early_access",
     ]);
-  });
-});
-
-describe("followerBadgeTierFor", () => {
-  it("reads 'more than X followers' literally: the threshold itself earns nothing", () => {
-    expect(followerBadgeTierFor(0)).toBeNull();
-    expect(followerBadgeTierFor(1_000)).toBeNull();
-    expect(followerBadgeTierFor(1_001)).toBe("popular");
-  });
-
-  it("returns the highest tier only", () => {
-    expect(followerBadgeTierFor(10_001)).toBe("rising_star");
-    expect(followerBadgeTierFor(10_000_001)).toBe("supernova");
-  });
-});
-
-describe("postLikeBadgeTierFor", () => {
-  it("earns at strictly above the threshold, highest tier only", () => {
-    expect(postLikeBadgeTierFor(10_000)).toBeNull();
-    expect(postLikeBadgeTierFor(10_001)).toBe("noticed");
-    expect(postLikeBadgeTierFor(100_000_001)).toBe("giant");
-  });
-});
-
-describe("badgeFamilyOf", () => {
-  it("maps every catalog id to its family", () => {
-    expect(badgeFamilyOf("popular")).toBe("followers");
-    expect(badgeFamilyOf("supernova")).toBe("followers");
-    expect(badgeFamilyOf("noticed")).toBe("post-likes");
-    expect(badgeFamilyOf("giant")).toBe("post-likes");
-    expect(badgeFamilyOf("founder")).toBe("founder");
-    expect(badgeFamilyOf("super_early_access")).toBe("join");
-    expect(badgeFamilyOf("early_access")).toBe("join");
   });
 });
 

@@ -16,7 +16,7 @@
  * - **Exactly one retry.** 429 / 5xx / network / timeout earn a single paced
  *   retry (a 429's `Retry-After` honored, capped); a second failure throws,
  *   per the sync's fail-closed rule (issue Q28) — and costs nothing, because
- *   the next weekly run re-hydrates every game anyway (Q29).
+ *   the next daily run re-hydrates every game anyway (Q29).
  * - **Authentication failures are never retried**: a 401/403 from the API or
  *   the token endpoint is a credentials problem, and retrying it is just a
  *   slower way of failing.
@@ -259,37 +259,39 @@ export function createIgdbClient(config: {
     return run;
   }
 
-  /** One request against the deadline clock — "timeout" wins over any late failure. */
-  async function send(
+  /**
+   * One request against the deadline clock, its body included: a provider can
+   * send the headers and then stall. "timeout" wins over any late failure.
+   */
+  async function send<T>(
     url: string,
     init: { method: "POST" | "GET"; headers: Record<string, string>; body?: string },
     timeoutMs: number,
     endpoint: string,
-  ): Promise<Response> {
+    read: (response: Response) => Promise<T>,
+  ): Promise<T> {
     const controller = new AbortController();
     let timeoutId: ReturnType<typeof setTimeout> | undefined;
-    const timeoutPromise = new Promise<"timeout">((resolve) => {
+    const deadline = new Promise<never>((_resolve, reject) => {
       timeoutId = setTimeout(() => {
-        // Resolve before aborting: the abort makes a cooperative transport
+        // Reject before aborting: the abort makes a cooperative transport
         // reject in the same tick, and whichever settles first wins the race.
-        resolve("timeout");
+        reject(
+          new IgdbError("timeout", `${endpoint} did not answer within ${timeoutMs}ms`, {
+            endpoint,
+          }),
+        );
         controller.abort();
       }, timeoutMs);
     });
-
-    const fetchPromise = transport.fetch(url, { ...init, signal: controller.signal });
-    // A transport that loses the race can still reject afterwards; the race
-    // never observes it, and the no-op catch keeps it unhandled-rejection-free.
-    fetchPromise.catch(() => {});
+    const answer = async () => {
+      const response = await transport.fetch(url, { ...init, signal: controller.signal });
+      refuse(response, endpoint);
+      return read(response);
+    };
 
     try {
-      const outcome = await Promise.race([fetchPromise, timeoutPromise]);
-      if (outcome === "timeout") {
-        throw new IgdbError("timeout", `${endpoint} did not answer within ${timeoutMs}ms`, {
-          endpoint,
-        });
-      }
-      return outcome;
+      return await Promise.race([answer(), deadline]);
     } catch (error) {
       if (error instanceof IgdbError) throw error;
       throw new IgdbError("network", `${endpoint} request failed: ${String(error)}`, { endpoint });
@@ -340,12 +342,10 @@ export function createIgdbClient(config: {
   }
 
   /** The one-retry envelope: attempt, decide, retry once, then throw. */
-  async function withRetry(endpoint: string, task: () => Promise<Response>): Promise<Response> {
+  async function withRetry<T>(endpoint: string, task: () => Promise<T>): Promise<T> {
     for (let tries = 0; ; tries++) {
       try {
-        const response = await task();
-        refuse(response, endpoint);
-        return response;
+        return await task();
       } catch (error) {
         const failure =
           error instanceof IgdbError
@@ -363,17 +363,13 @@ export function createIgdbClient(config: {
   async function accessToken(): Promise<string> {
     if (cachedToken && cachedToken.expiresAt > Date.now()) return cachedToken.accessToken;
     const url = `${IGDB_TOKEN_URL}?client_id=${encodeURIComponent(config.clientId)}&client_secret=${encodeURIComponent(config.clientSecret)}&grant_type=client_credentials`;
-    const response = await send(
+    const token = await send(
       url,
       { method: "POST", headers: {} },
       IGDB_QUERY_TIMEOUT_MS,
       "token",
-    );
-    refuse(response, "token");
-    const token = await parseBody(
-      response,
-      igdbTokenSchema,
-      "Token endpoint returned no access_token/expires_in",
+      (response) =>
+        parseBody(response, igdbTokenSchema, "Token endpoint returned no access_token/expires_in"),
     );
     cachedToken = {
       accessToken: token.access_token,
@@ -384,7 +380,7 @@ export function createIgdbClient(config: {
 
   return {
     async query(endpoint: string, apicalypse: string): Promise<unknown[]> {
-      const response = await schedule(() =>
+      return await schedule(() =>
         withRetry(endpoint, async () => {
           const token = await accessToken();
           return send(
@@ -400,16 +396,12 @@ export function createIgdbClient(config: {
             },
             IGDB_QUERY_TIMEOUT_MS,
             endpoint,
+            // `z.array(z.unknown())` keeps this generic over endpoints: the row
+            // schema is the caller's boundary, this one only insists on an array.
+            (response) =>
+              parseBody(response, z.array(z.unknown()), `${endpoint} returned a non-array body`),
           );
         }),
-      );
-
-      // `z.array(z.unknown())` keeps this generic over endpoints: the row
-      // schema is the caller's boundary, this one only insists on an array.
-      return await parseBody(
-        response,
-        z.array(z.unknown()),
-        `${endpoint} returned a non-array body`,
       );
     },
 
@@ -418,7 +410,7 @@ export function createIgdbClient(config: {
       const url =
         `${TWITCH_HELIX_ORIGIN}/helix/games/top?first=${TWITCH_TOP_GAMES_PAGE_SIZE}` +
         (cursor ? `&after=${encodeURIComponent(cursor)}` : "");
-      const response = await schedule(() =>
+      const page = await schedule(() =>
         withRetry(endpoint, async () => {
           // The same client-credentials token as the IGDB half: Twitch mints
           // it, so it authorizes Helix too — no second credential pair.
@@ -435,14 +427,14 @@ export function createIgdbClient(config: {
             },
             IGDB_QUERY_TIMEOUT_MS,
             endpoint,
+            (response) =>
+              parseBody(
+                response,
+                twitchTopGamesPageSchema,
+                `${endpoint} returned a body in an unexpected shape`,
+              ),
           );
         }),
-      );
-
-      const page = await parseBody(
-        response,
-        twitchTopGamesPageSchema,
-        `${endpoint} returned a body in an unexpected shape`,
       );
       return { games: page.data, cursor: page.pagination?.cursor ?? undefined };
     },
@@ -453,21 +445,19 @@ export function createIgdbClient(config: {
       const endpoint = `cover ${imageId}`;
       // CDN downloads do not use the authenticated API pacing queue. The
       // catalog importer bounds concurrent downloads and retains retry/backoff.
-      const response = await withRetry(endpoint, () =>
+      // Covers come from IGDB's own CDN (a fixed first-party host, not
+      // author-supplied content), so a whole-body read with the cap applied to
+      // the result is enough discipline — and it sidesteps the stream reader's
+      // `any`-typed chunks entirely.
+      const bytes = await withRetry(endpoint, () =>
         send(
           `${IGDB_IMAGE_BASE_URL}/t_cover_big/${encodeURIComponent(imageId)}.jpg`,
           { method: "GET", headers: { Accept: "image/jpeg, image/png" } },
           IGDB_COVER_TIMEOUT_MS,
           endpoint,
+          async (response) => new Uint8Array(await response.arrayBuffer()),
         ),
       );
-
-      // Capped read, chunk by chunk — the link-card reader's reasoning: a
-      // Covers are bounded reads from IGDB's own CDN (a fixed first-party
-      // host, not author-supplied content), so a whole-body read with the cap
-      // applied to the result is enough discipline — and it sidesteps the
-      // stream reader's `any`-typed chunks entirely.
-      const bytes = new Uint8Array(await response.arrayBuffer());
       if (bytes.byteLength === 0 || bytes.byteLength > IGDB_MAX_COVER_BYTES) {
         throw new IgdbError("bad_response", `${endpoint} exceeds the byte cap`, { endpoint });
       }

@@ -113,8 +113,10 @@ it("answers 401 to every message route when signed out", async () => {
 it("sends text, images and a voice note over multipart, and reads the conversation back", async () => {
   const { sender, recipient } = await followedPair();
 
+  // Kotlin's generated client sends these empty parts for the options left out.
+  const unset = { conversationId: "", images: "", voice: "", voiceDurationMs: "", videoId: "" };
   const text = await success(
-    send(sender, { recipientId: recipient.id, body: "  hi  " }),
+    send(sender, { recipientId: recipient.id, body: "  hi  ", ...unset }),
     sentMessageSchema,
   );
   expect(text).toMatchObject({ body: "hi", senderId: sender.id, attachments: [] });
@@ -279,6 +281,14 @@ it("refuses media past its limits with a 400 and stores nothing", async () => {
   );
   expect(testStorageObjects.size).toBe(0);
   expect(await db.select().from(messageAttachment)).toEqual([]);
+});
+
+it("refuses a group name with hidden characters", async () => {
+  const { sender, recipient } = await followedPair();
+  for (const name of ["\u202EpuorG", "\u3164"]) {
+    const body = { name, recipientIds: [recipient.id] };
+    await failure(restRequest(`${root}/groups`, json("POST", body), sender), 400, "BAD_REQUEST");
+  }
 });
 
 it("counts text length in UTF-16 units", async () => {

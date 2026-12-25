@@ -5,6 +5,7 @@ import {
   LARGE_BODY_MAX_BYTES,
   SMALL_BODY_MAX_BYTES,
 } from "@my-tuums/api/constants";
+import { isPublicMediaKey } from "@my-tuums/api/image";
 import { AppError, restErrorBody } from "@my-tuums/api/errors";
 import { getClientIp } from "@my-tuums/auth/client-ip";
 import { CROSS_SITE_WRITE_MESSAGE, isCrossSiteWrite } from "@my-tuums/api/rest/csrf";
@@ -47,6 +48,8 @@ export interface WorkerRequestDependencies {
   responseHeaders: Readonly<Record<string, string>>;
   /** Set from MAINTENANCE_MODE once per isolate; reads keep working. */
   writesBlocked?: boolean;
+  /** The deployed build, which `/health` names. */
+  release?: string;
   clientMinimums?: ClientMinimums;
   /** Counts the browser error reports of one address. */
   rateLimiter: RateLimiter;
@@ -212,8 +215,8 @@ function payloadTooLarge(c: Context<HttpEnv>): Response {
 
 /**
  * What a request could write while maintenance mode is on. Auth POSTs write
- * (sign-in creates a session), and the
- * two GET endpoints below write a session or delete an account. Every unsafe
+ * (sign-in creates a session), and the GET endpoints below write a session or
+ * a passkey challenge, verify an email, or delete an account. Every unsafe
  * `/api/v1` method writes. Everything else — pages, `/live`, `/health`, media
  * reads, the message stream — is a read.
  */
@@ -229,7 +232,9 @@ function isWriteRequest(method: string, path: string): boolean {
     return (
       path.startsWith("/api/auth/callback/") ||
       prefix(path, "/api/auth/delete-user/callback") ||
-      prefix(path, "/api/auth/verify-email")
+      prefix(path, "/api/auth/verify-email") ||
+      prefix(path, "/api/auth/passkey/generate-authenticate-options") ||
+      prefix(path, "/api/auth/passkey/generate-register-options")
     );
   }
   return false;
@@ -519,7 +524,8 @@ export function createWorkerRequestHandler(deps: WorkerRequestDependencies) {
         return reply(405, "Method not allowed", { Allow: "GET, HEAD" });
       try {
         await check?.();
-        return Response.json({ status: "ok" });
+        // The version a deploy replaces reports ok too: only the release tells them apart.
+        return Response.json({ status: "ok", release: check && deps.release });
       } catch (error) {
         report(c, "health_check_failed", 503, error, "health");
         return Response.json({ status: "error", reason: "database unreachable" }, { status: 503 });
@@ -666,12 +672,13 @@ export function createWorkerRequestHandler(deps: WorkerRequestDependencies) {
     const request = c.req.raw;
     if (request.method !== "GET" && request.method !== "HEAD")
       return reply(405, "Method not allowed", { Allow: "GET, HEAD" });
-    const session = hasCredential(request) ? await deps.resolveSession(request) : null;
-    if (session?.kind === "unavailable") return reply(503, "Service unavailable");
     // Pass the decoded, unnormalized key to its authorizer: normalization must
     // never turn a traversal-shaped object key into a valid stored object.
     const decoded = decodeURIComponent(new URL(request.url).pathname);
     const key = decoded.startsWith("/media/") ? decoded.slice("/media/".length) : "";
+    const session =
+      hasCredential(request) && !isPublicMediaKey(key) ? await deps.resolveSession(request) : null;
+    if (session?.kind === "unavailable") return reply(503, "Service unavailable");
     return key
       ? ((await deps.resolveMedia(
           key,

@@ -168,9 +168,12 @@ describe("ReportDialog", () => {
 
     act(() => store.set(reportReasonAtom, "spam"));
     const user = userEvent.setup();
-    await user.click(await screen.findByRole("button", { name: m.moderation_report_submit() }));
+    const submit = await screen.findByRole("button", { name: m.moderation_report_submit() });
+    // There before the words are, or a screen reader does not say them.
+    const status = screen.getByRole("status");
+    await user.click(submit);
 
-    expect(await screen.findByText(m.moderation_report_done())).toBeInTheDocument();
+    await waitFor(() => expect(status).toHaveTextContent(m.moderation_report_done()));
     expect(
       screen.queryByRole("button", { name: m.moderation_report_submit() }),
     ).not.toBeInTheDocument();
@@ -214,7 +217,7 @@ describe("ReportDialog", () => {
       }),
     });
 
-    expect(await screen.findByText("the flagged text")).toBeInTheDocument();
+    expect(await screen.findByText("the flagged text")).toHaveAttribute("dir", "auto");
     expect(screen.getByText(m.moderation_report_preview_title())).toBeInTheDocument();
     expect(screen.getByAltText(m.post_attachment_alt({ position: "1" }))).toBeInTheDocument();
   });

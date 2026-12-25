@@ -37,6 +37,17 @@ function cursor(payload: EventCursorPayload): string {
   return Buffer.from(JSON.stringify(payload)).toString("base64url");
 }
 
+async function waitForBlocked() {
+  for (let i = 0; i < 200; i += 1) {
+    const { rows } = await pgDb.pool.query(
+      "select 1 from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'",
+    );
+    if (rows.length > 0) return;
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+  throw new Error("nothing waited");
+}
+
 beforeAll(async () => {
   pgDb = await createPgTestDatabase();
   db = createPgDatabase(pgDb.pool);
@@ -63,32 +74,19 @@ describe("bookmark boundaries", () => {
     });
   });
 
-  it("answers NOT_FOUND for a post deleted between the check and the insert", async () => {
-    // Simulate the interleaving: the real insert's builder is wrapped so the
-    // post is hard-deleted on another connection, committed, before the
-    // insert executes. A trigger cannot do this — its delete rolls back with
-    // the failed statement.
-    const insert = db.insert.bind(db);
-    const racingDb: Pick<PgDatabase, "select" | "insert"> = {
-      select: db.select.bind(db),
-      // SAFETY: the production call only uses `insert(...).values(...)
-      // .onConflictDoNothing()`, which this wrapper keeps; the cast only
-      // narrows the builder's wider fluent surface away.
-      insert: ((table: Parameters<typeof insert>[0]) => {
-        const builder = insert(table);
-        return {
-          values: (values: Parameters<typeof builder.values>[0]) => ({
-            onConflictDoNothing: async () => {
-              await pgDb.pool.query("delete from post where id = $1", [target]);
-              return builder.values(values).onConflictDoNothing();
-            },
-          }),
-        };
-      }) as typeof db.insert,
-    };
-    await expect(addPostBookmark(racingDb, target, viewer)).rejects.toMatchObject({
-      code: "NOT_FOUND",
-    });
+  it("answers NOT_FOUND for a post deleted while the bookmark waits for it", async () => {
+    const other = await pgDb.connect();
+    try {
+      await other.query("begin");
+      await other.query("delete from post where id = $1", [target]);
+      const saving = addPostBookmark(db, target, viewer);
+      const refused = expect(saving).rejects.toMatchObject({ code: "NOT_FOUND" });
+      await waitForBlocked();
+      await other.query("commit");
+      await refused;
+    } finally {
+      other.release();
+    }
     await db.execute(sql`
       insert into post (id, author_id, content) values (${target}, ${author}, 'guard target')
       on conflict (id) do nothing`);

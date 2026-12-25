@@ -5,6 +5,7 @@ test.describe("theme", () => {
   test("the theme toggle persists across a reload", async ({ page }) => {
     await page.goto("/");
 
+    await expect(page.getByRole("button", { name: ALICE.name })).toBeVisible();
     await expect(page.getByRole("button", { name: "Toggle theme" })).toHaveCount(0);
     await page.getByRole("button", { name: ALICE.name }).click();
     await page.getByRole("menuitem", { name: "Toggle theme" }).click();

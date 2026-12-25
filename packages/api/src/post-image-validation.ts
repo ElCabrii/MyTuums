@@ -20,18 +20,50 @@ import {
  * (frame count, total duration, cumulative pixels) are enforced separately by
  * `gifWithinLimits`, at the accept layer, so an excessive-frame GIF is rejected
  * as `size` (a bound on stored/decoded work) rather than `content`.
+ *
+ * `trailingData` lets a JPEG go on after its end marker, where a phone keeps the
+ * second picture of an HDR photo. Only a file about to be re-encoded may.
  */
-export function isStructurallyValidPostImage(bytes: Uint8Array, type: AllowedImageType): boolean {
+export function isStructurallyValidPostImage(
+  bytes: Uint8Array,
+  type: AllowedImageType,
+  { trailingData = false }: { trailingData?: boolean } = {},
+): boolean {
+  if (isAnimated(bytes, type)) return false;
   switch (type) {
     case "image/png":
       return validPng(bytes);
     case "image/jpeg":
-      return validJpeg(bytes);
+      return validJpeg(bytes, trailingData);
     case "image/webp":
       return validWebp(bytes);
     case "image/gif":
       return gifFrameSummary(bytes) !== null;
   }
+}
+
+/**
+ * Whether a PNG or WebP is animated. Both are refused where others see them:
+ * the header sizes one frame and nothing limits how many follow, so a small
+ * file could decode to gigabytes. GIF is the animated format this app accepts,
+ * because `gifWithinLimits` bounds its frames.
+ */
+export function isAnimated(bytes: Uint8Array, type: AllowedImageType): boolean {
+  if (type === "image/png") {
+    for (let offset = 8; offset + 8 <= bytes.length; offset += 12 + be32(bytes, offset)) {
+      if (ascii(bytes, offset + 4, "acTL")) return true;
+    }
+  }
+  if (type === "image/webp") {
+    // Bit 1 of the extended header's flags is the one browsers go by.
+    if (ascii(bytes, 12, "VP8X") && (bytes[20] & 0x02) !== 0) return true;
+    for (let offset = 12; offset + 8 <= bytes.length;) {
+      if (ascii(bytes, offset, "ANIM")) return true;
+      const length = le32(bytes, offset + 4);
+      offset += 8 + length + (length & 1);
+    }
+  }
+  return false;
 }
 
 function be16(bytes: Uint8Array, offset: number): number {
@@ -71,14 +103,20 @@ function ascii(bytes: Uint8Array, offset: number, value: string): boolean {
   );
 }
 
+/** The CRC of each byte value: bit by bit, a 25 MB PNG froze the page for over half a second. */
+const CRC_TABLE = Uint32Array.from({ length: 256 }, (_, value) => {
+  let crc = value;
+  for (let bit = 0; bit < 8; bit += 1) {
+    crc = crc & 1 ? 0xedb88320 ^ (crc >>> 1) : crc >>> 1;
+  }
+  return crc;
+});
+
 /** PNG's chunk CRC covers the four-byte chunk name and its payload. */
 function crc32(bytes: Uint8Array, start: number, end: number): number {
   let crc = 0xffffffff;
   for (let offset = start; offset < end; offset += 1) {
-    crc ^= bytes[offset];
-    for (let bit = 0; bit < 8; bit += 1) {
-      crc = crc & 1 ? 0xedb88320 ^ (crc >>> 1) : crc >>> 1;
-    }
+    crc = CRC_TABLE[(crc ^ bytes[offset]) & 0xff] ^ (crc >>> 8);
   }
   return (crc ^ 0xffffffff) >>> 0;
 }
@@ -174,7 +212,7 @@ function isRestartMarker(marker: number): boolean {
   return marker >= 0xd0 && marker <= 0xd7;
 }
 
-function validJpeg(bytes: Uint8Array): boolean {
+function validJpeg(bytes: Uint8Array, trailingData: boolean): boolean {
   if (bytes.length < 4 || bytes[0] !== 0xff || bytes[1] !== 0xd8) return false;
 
   let offset = 2;
@@ -228,7 +266,7 @@ function validJpeg(bytes: Uint8Array): boolean {
     if (marker === undefined) return false;
 
     if (marker === 0xd9) {
-      return hasSof && hasSos && hasScanData && offset === bytes.length;
+      return hasSof && hasSos && hasScanData && (trailingData || offset === bytes.length);
     }
     if (marker === 0xd8 || marker === 0x00 || isRestartMarker(marker)) return false;
     if (marker === 0x01) continue; // TEM is the one standalone non-restart marker.

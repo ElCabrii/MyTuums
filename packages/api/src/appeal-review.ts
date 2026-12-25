@@ -69,20 +69,7 @@ class AuthorDeletedDuringReview extends Error {
 }
 
 /** Uphold or overturn one open appeal, applying the inverse under the same locks. */
-export function reviewAppeal(
-  context: ReviewContext,
-  args: Omit<ReviewArgs, "emailLocale"> & { emailLocale?: ReviewArgs["emailLocale"] },
-): ReturnType<typeof reviewAppealBody>;
-export async function reviewAppeal(
-  context: ReviewContext,
-  args:
-    ReviewArgs | (Omit<ReviewArgs, "emailLocale"> & { emailLocale?: ReviewArgs["emailLocale"] }),
-) {
-  // SAFETY: the context form of the call supplies everything ReviewArgs needs
-  // except the optional emailLocale, which the body defaults.
-  return reviewAppealBody(context, args as ReviewArgs);
-}
-async function reviewAppealBody(context: ReviewContext, args: ReviewArgs) {
+export async function reviewAppeal(context: ReviewContext, args: ReviewArgs) {
   const db = context.db;
 
   // Read the appeal once for the caller-facing checks, then refuse an
@@ -348,7 +335,7 @@ async function reviewAppealBody(context: ReviewContext, args: ReviewArgs) {
         await moderationEmailInsert(tx, {
           sourceId: resolutionId,
           recipientIds: [lockedAppeal.appellantId],
-          fallbackLocale: args.emailLocale ?? "en",
+          fallbackLocale: args.emailLocale,
           content: { kind: "appeal_resolved", outcome: args.outcome, note: args.note ?? null },
         });
         return { appealId: args.appealId, status: args.outcome, inverseActionId, resolutionId };

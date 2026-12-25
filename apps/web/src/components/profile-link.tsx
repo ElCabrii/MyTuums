@@ -147,6 +147,7 @@ function ProfileHoverCardContent({ username }: { username: string }) {
             <Link
               to="/@{$username}"
               params={{ username: handle }}
+              dir="auto"
               className="text-foreground block truncate font-bold hover:underline"
             >
               {displayName}
@@ -165,7 +166,10 @@ function ProfileHoverCardContent({ username }: { username: string }) {
           mention here intentionally opens its own hover preview inside this
           card, as it already does inside the moderation case dialog. */}
       {bio && (
-        <p className="text-foreground/90 line-clamp-3 text-sm leading-relaxed break-words whitespace-pre-line">
+        <p
+          dir="auto"
+          className="text-foreground/90 line-clamp-3 text-sm leading-relaxed break-words whitespace-pre-line"
+        >
           <LinkedText text={bio} />
         </p>
       )}

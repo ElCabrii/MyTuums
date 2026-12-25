@@ -61,9 +61,9 @@ const SOCIAL_LINKS = [
 ] as const;
 
 /** The footer's social icon row — one ghost link per platform. */
-export function SocialLinks({ className = "" }: { className?: string }) {
+export function SocialLinks() {
   return (
-    <ul className={`flex items-center gap-1 ${className}`}>
+    <ul className="flex items-center gap-1">
       {SOCIAL_LINKS.map(({ name, href, Icon }) => (
         <li key={href}>
           <a

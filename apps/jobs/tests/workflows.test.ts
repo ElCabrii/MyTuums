@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { connect } from "node:net";
-import { readFile } from "node:fs/promises";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
@@ -45,24 +45,27 @@ const reachable = await listening();
 // Wrangler needs a config file on disk; write a minimal one per entry.
 async function buildEntry(name: string, entry: string): Promise<string> {
   const outDir = join(tmpdir(), `mytuums-pg-jobs-${name}-${randomUUID()}`);
-  const { mkdir, writeFile } = await import("node:fs/promises");
-  await mkdir(outDir, { recursive: true });
-  const config = join(outDir, "wrangler.jsonc");
-  await writeFile(
-    config,
-    JSON.stringify({
-      name: `pg-jobs-${name}-test`,
-      main: entry,
-      compatibility_date: "2026-12-08",
-      compatibility_flags: ["nodejs_compat"],
-    }),
-  );
-  execFileSync(
-    "pnpm",
-    ["exec", "wrangler", "deploy", "--dry-run", "--outdir", outDir, "--config", config],
-    { cwd: appsJobs, stdio: "pipe", env: { ...process.env, WRANGLER_SEND_METRICS: "false" } },
-  );
-  return readFile(join(outDir, `${name}.js`), "utf8");
+  try {
+    await mkdir(outDir, { recursive: true });
+    const config = join(outDir, "wrangler.jsonc");
+    await writeFile(
+      config,
+      JSON.stringify({
+        name: `pg-jobs-${name}-test`,
+        main: entry,
+        compatibility_date: "2026-12-08",
+        compatibility_flags: ["nodejs_compat"],
+      }),
+    );
+    execFileSync(
+      "pnpm",
+      ["exec", "wrangler", "deploy", "--dry-run", "--outdir", outDir, "--config", config],
+      { cwd: appsJobs, stdio: "pipe", env: { ...process.env, WRANGLER_SEND_METRICS: "false" } },
+    );
+    return await readFile(join(outDir, `${name}.js`), "utf8");
+  } finally {
+    await rm(outDir, { recursive: true, force: true });
+  }
 }
 
 const bundle = reachable
@@ -144,6 +147,7 @@ if (reachable) {
   await database.pool.query(
     "create table test_stream_outage (uid text primary key, remaining int not null)",
   );
+  await database.pool.query("create table test_unlink (link_id text, deadline timestamptz)");
   appRole = await createPgAppRole(database);
   const mediaBucket = `mytuums_${randomUUID()}_test`;
   runtime = new Miniflare({
@@ -170,6 +174,11 @@ if (reachable) {
             STREAM: { type: "worker", worker: "stream-fixture" },
             EMAIL: { type: "worker", worker: "stream-fixture" },
             AI: { type: "worker", worker: "stream-fixture" },
+            GAMING_API: {
+              type: "worker",
+              worker: "stream-fixture",
+              exportName: "GamingFixture",
+            },
             GAME_TRANSLATION_ENABLED: { type: "json", value: "true" },
             WEB_ORIGIN: { type: "json", value: "https://preview.mytuums.com" },
             EMAIL_FROM: { type: "json", value: "noreply@mytuums.com" },
@@ -315,12 +324,11 @@ async function logged(...parts: string[]) {
     .toBe(true);
 }
 
-async function completed(instance: WorkflowInstance) {
-  await expect
-    .poll(async () => (await instance.status()).status, { timeout: 20_000 })
-    .toBe("complete");
+async function ended(instance: WorkflowInstance, status: "complete" | "errored") {
+  await expect.poll(async () => (await instance.status()).status, { timeout: 20_000 }).toBe(status);
   return instance.status();
 }
+const completed = (instance: WorkflowInstance) => ended(instance, "complete");
 
 describe.skipIf(!reachable)("Postgres Workflows in workerd", () => {
   it("recovers a committed moderation notice through the maintenance Workflow", async () => {
@@ -399,6 +407,13 @@ describe.skipIf(!reachable)("Postgres Workflows in workerd", () => {
         ],
       );
     }
+    const linkId = "AbCdEfGh01234567";
+    await pool().query(
+      `insert into user_gaming_account
+         (link_id, user_id, provider, display_name, consented_at, consent_version)
+       values ($1, $2, 'steam', 'Synthetic player', now(), 'test')`,
+      [linkId, overdue],
+    );
     const id = `recover-${Date.now()}`;
     const instance = await workflows.MAINTENANCE_WORKFLOW.create({ id, params: { entityId: id } });
     expect((await completed(instance)).output).toEqual({ jobId: id });
@@ -409,6 +424,10 @@ describe.skipIf(!reachable)("Postgres Workflows in workerd", () => {
       ]),
     ).toEqual(expect.arrayContaining([{ id: warned }, { id: waiting }]));
     expect(await rows(`select id from "user" where id = $1`, [overdue])).toEqual([]);
+    // The same run tells Gaming to delete the purged account's data, over the real binding.
+    expect(await rows("select link_id from test_unlink")).toEqual([{ link_id: linkId }]);
+    expect(await rows("select link_id from gaming_sync_intent")).toEqual([]);
+    await logged("gaming_intents_delivered", "stuckAttemptsCleaned");
     const mail = await rows<{ recipient: string; subject: string; body: string }>(
       "select recipient, subject, body from test_email where recipient like $1",
       ["%@example.test"],
@@ -429,6 +448,33 @@ describe.skipIf(!reachable)("Postgres Workflows in workerd", () => {
       )[0]?.count,
     ).toBe(1);
   }, 30_000);
+
+  it("still fails the run for an account it could not purge when the engine replays it", async () => {
+    const stuck = randomUUID();
+    await pool().query(
+      `insert into "user" (id, email, name, email_verified, deletion_requested_at,
+         deletion_scheduled_for)
+       values ($1, $2, 'Synthetic stuck account', true, now() - interval '31 days',
+         now() - interval '1 day')`,
+      [stuck, `${stuck}@example.test`],
+    );
+    await pool().query(`create function refuse_purge() returns trigger language plpgsql as
+      $$ begin raise exception 'stuck account'; end $$`);
+    await pool().query(`create trigger refuse_purge before delete on "user"
+      for each row execute function refuse_purge()`);
+    const id = `recover-${Date.now()}`;
+    const instance = await workflows.MAINTENANCE_WORKFLOW.create({ id, params: { entityId: id } });
+    const failure = "Maintenance duties failed: purge-deleted-accounts.";
+    expect((await ended(instance, "errored")).error?.message).toBe(failure);
+    await logged("account_purge_failed");
+
+    // The account could go now, but the engine hands the purge's saved result
+    // back without running it again: the account stays, and so must the failure.
+    await pool().query("drop function refuse_purge() cascade");
+    await instance.restart({ from: { name: "deliver-gaming-intents" } });
+    expect((await ended(instance, "errored")).error?.message).toBe(failure);
+    expect(await rows(`delete from "user" where id = $1 returning id`, [stuck])).toHaveLength(1);
+  }, 60_000);
 
   it("executes the bundled video Workflow against Postgres and a native stream through RPC", async () => {
     const authorId = randomUUID();
@@ -626,6 +672,13 @@ describe.skipIf(!reachable)("Postgres Workflows in workerd", () => {
        values ($1, $2, $3, 'follow', now() - interval '91 days')`,
       [randomUUID(), author, follower],
     );
+    const link = `https://example.test/${randomUUID()}`;
+    await pool().query(
+      `insert into link_card (id, url, domain, title, image_media_path, fetched_at)
+       values ($1, $2, 'example.test', 'Old card', '/media/link-cards/old.webp',
+         now() - interval '91 days')`,
+      [randomUUID(), link],
+    );
     const start = Date.now();
     const prune = (contentErasure: string, offset: number) => {
       const id = `prune-${start + offset}-0`;
@@ -639,71 +692,68 @@ describe.skipIf(!reachable)("Postgres Workflows in workerd", () => {
         `select (select count(*)::int from post where id = $1 and content <> '') as posts,
            (select count(*)::int from conversation where id = $2) as groups,
            (select count(*)::int from session where user_id = $3) as logins,
-           (select count(*)::int from notification where recipient_id = $3) as notifications`,
-        [gone, groupId, author],
+           (select count(*)::int from notification where recipient_id = $3) as notifications,
+           (select count(*)::int from link_card where url = $4) as cards,
+           (select count(*)::int from media_intent where scope = 'link:' || $4) as images`,
+        [gone, groupId, author, link],
       );
       return counts;
     };
 
-    const mistyped = await prune("Off", 0);
-    await expect
-      .poll(async () => (await mistyped.status()).status, { timeout: 20_000 })
-      .toBe("errored");
-    expect(await left()).toEqual({ posts: 1, groups: 1, logins: 1, notifications: 1 });
+    await ended(await prune("Off", 0), "errored");
+    const erasable = { posts: 1, groups: 1, logins: 1 };
+    expect(await left()).toEqual({ ...erasable, notifications: 1, cards: 1, images: 0 });
     // Off holds back the erasures alone: the other pruning still runs.
     await completed(await prune("off", 1));
-    expect(await left()).toEqual({ posts: 1, groups: 1, logins: 1, notifications: 0 });
+    const pruned = { notifications: 0, cards: 0, images: 1 };
+    expect(await left()).toEqual({ ...erasable, ...pruned });
     await completed(await prune("on", 2));
-    expect(await left()).toEqual({ posts: 0, groups: 0, logins: 0, notifications: 0 });
+    expect(await left()).toEqual({ posts: 0, groups: 0, logins: 0, ...pruned });
+  }, 60_000);
+
+  it("erases everything people deleted even while the link-card sweep keeps failing", async () => {
+    const author = randomUUID();
+    await pool().query(
+      `insert into "user" (id, email, name, email_verified) values ($1, $2, 'Synthetic', true)`,
+      [author, `${author}@example.test`],
+    );
+    // More than one batch, so the first failure must not come before the second one.
+    await pool().query(
+      `insert into post (id, author_id, content, deleted_at)
+       select gen_random_uuid(), $1, 'deleted words', now() - interval '31 days'
+       from generate_series(1, 1001)`,
+      [author],
+    );
+    await pool().query(
+      `insert into link_card (id, url, fetched_at) values ($1, $2, now() - interval '91 days')`,
+      [randomUUID(), `https://example.test/${randomUUID()}`],
+    );
+    await pool().query(
+      `create function refuse_card_delete() returns trigger language plpgsql
+       as $$ begin raise exception 'synthetic failure'; end $$`,
+    );
+    await pool().query(
+      `create trigger refuse_card_delete before delete on link_card
+       for each row execute function refuse_card_delete()`,
+    );
+    try {
+      const id = `prune-${Date.now()}-0`;
+      await ended(
+        await workflows.MAINTENANCE_WORKFLOW.create({ id, params: { entityId: id } }),
+        "errored",
+      );
+      expect(
+        await rows("select id from post where author_id = $1 and content <> ''", [author]),
+      ).toEqual([]);
+    } finally {
+      await pool().query("drop function refuse_card_delete() cascade");
+    }
   }, 60_000);
 
   it("does not expose an HTTP handler", async () => {
     const worker = await runtime!.getWorker("jobs");
     await expect(worker.fetch("https://jobs.test/")).rejects.toThrow("does not export a fetch()");
   });
-
-  it("runs Cron dispatch, deadline recovery and daily pruning through the scheduled entrypoint", async () => {
-    const authorId = randomUUID();
-    const id = randomUUID();
-    await pool().query(
-      `insert into "user" (id, email, name, email_verified) values ($1, $2, $3, true)`,
-      [authorId, `${authorId}@example.test`, "Synthetic overdue author"],
-    );
-    await pool().query(
-      `insert into video (id, author_id, state, byte_size, stream_creator_id, stream_uid, expires_at)
-       values ($1, $2, 'queued', 10, $3, $4, $5)`,
-      [id, authorId, `mytuums-test:${id}`, id.replaceAll("-", ""), new Date(0)],
-    );
-    await pool().query(
-      `insert into video_submission (video_id, author_id, post_id, content, is_private)
-       values ($1, $2, $3, 'Overdue private submission', true)`,
-      [id, authorId, randomUUID()],
-    );
-    await pool().query(`insert into job_intent (id, kind, entity_id) values ($1, 'video', $2)`, [
-      `video-${id}`,
-      id,
-    ]);
-    const four = new Date("2026-09-16T04:00:00.000Z");
-    const worker = await runtime!.getWorker("jobs");
-    expect(await worker.scheduled({ scheduledTime: four, cron: "* * * * *" })).toMatchObject({
-      outcome: "ok",
-    });
-    await completed(await workflows.VIDEO_WORKFLOW.get(`video-${id}`));
-    await completed(await workflows.MAINTENANCE_WORKFLOW.get(`recover-${four.getTime()}`));
-    await completed(await workflows.MAINTENANCE_WORKFLOW.get(`prune-${four.getTime()}-0`));
-    await logged("jobs_cron_heartbeat", "mode: 'ok'", "dispatched: 3");
-    await logged("workflow_completed", "workflow: 'video'");
-    await logged("daily_job_completed", "job: 'prune'", "durationMs: ");
-    expect(
-      await rows<{ state: string }>("select state from video where id = $1", [id]),
-    ).toMatchObject([{ state: "failed" }]);
-    expect(await rows("select * from notification where video_id = $1", [id])).toHaveLength(1);
-    expect(await rows("select * from job_intent")).toHaveLength(3);
-    expect(await worker.scheduled({ scheduledTime: four, cron: "* * * * *" })).toMatchObject({
-      outcome: "ok",
-    });
-    expect(await rows("select * from job_intent")).toHaveLength(0);
-  }, 30_000);
 
   it("runs the daily 5,000-game catalog Workflow with private R2 covers and skips replay", async () => {
     const midnight = new Date("2026-09-15T00:00:00.000Z");
@@ -712,6 +762,11 @@ describe.skipIf(!reachable)("Postgres Workflows in workerd", () => {
     expect(await worker.scheduled({ scheduledTime: midnight, cron: "* * * * *" })).toMatchObject({
       outcome: "ok",
     });
+    // The inventory and the pruning are not due yet.
+    expect(await rows("select id from job_intent order by id")).toEqual([
+      { id },
+      { id: `recover-${midnight.getTime()}` },
+    ]);
     const instance = await workflows.GAME_SYNC_WORKFLOW.get(id);
     expect((await completed(instance)).output).toMatchObject({
       status: "published",
@@ -746,6 +801,56 @@ describe.skipIf(!reachable)("Postgres Workflows in workerd", () => {
       translations: { translated: 0, failed: 1, hasMore: false },
     });
     expect(await rows("select * from game_catalog_lease")).toEqual([snapshot]);
+  }, 300_000);
+
+  it("runs Cron dispatch, deadline recovery and each daily job once, late if its minute was missed", async () => {
+    const authorId = randomUUID();
+    const id = randomUUID();
+    await pool().query(
+      `insert into "user" (id, email, name, email_verified) values ($1, $2, $3, true)`,
+      [authorId, `${authorId}@example.test`, "Synthetic overdue author"],
+    );
+    await pool().query(
+      `insert into video (id, author_id, state, byte_size, stream_creator_id, stream_uid, expires_at)
+       values ($1, $2, 'queued', 10, $3, $4, $5)`,
+      [id, authorId, `mytuums-test:${id}`, id.replaceAll("-", ""), new Date(0)],
+    );
+    await pool().query(
+      `insert into video_submission (video_id, author_id, post_id, content, is_private)
+       values ($1, $2, $3, 'Overdue private submission', true)`,
+      [id, authorId, randomUUID()],
+    );
+    await pool().query(`insert into job_intent (id, kind, entity_id) values ($1, 'video', $2)`, [
+      `video-${id}`,
+      id,
+    ]);
+    const hour = (value: number) => Date.UTC(2026, 8, 16, value);
+    const worker = await runtime!.getWorker("jobs");
+    const tick = async (time: number) =>
+      expect(
+        await worker.scheduled({ scheduledTime: new Date(time), cron: "* * * * *" }),
+      ).toMatchObject({ outcome: "ok" });
+    // The day's first tick: the catalog sync and the inventory missed theirs.
+    await tick(hour(4));
+    await completed(await workflows.VIDEO_WORKFLOW.get(`video-${id}`));
+    await completed(await workflows.MAINTENANCE_WORKFLOW.get(`recover-${hour(4)}`));
+    await completed(await workflows.GAME_SYNC_WORKFLOW.get(`games-${hour(0)}`));
+    await completed(await workflows.MAINTENANCE_WORKFLOW.get(`inventory-${hour(3)}`));
+    await completed(await workflows.MAINTENANCE_WORKFLOW.get(`prune-${hour(4)}-0`));
+    await logged("jobs_cron_heartbeat", "mode: 'ok'", "dispatched: 5");
+    await logged("workflow_completed", "workflow: 'video'");
+    await logged("daily_job_completed", "job: 'prune'", "durationMs: ");
+    expect(
+      await rows<{ state: string }>("select state from video where id = $1", [id]),
+    ).toMatchObject([{ state: "failed" }]);
+    expect(await rows("select * from notification where video_id = $1", [id])).toHaveLength(1);
+    expect(await rows("select * from job_intent")).toHaveLength(5);
+    await tick(hour(4));
+    expect(await rows("select * from job_intent")).toHaveLength(0);
+    // Later hours leave the jobs that ran alone.
+    await tick(hour(5));
+    expect(await rows("select id from job_intent")).toEqual([{ id: `recover-${hour(5)}` }]);
+    await completed(await workflows.MAINTENANCE_WORKFLOW.get(`recover-${hour(5)}`));
   }, 300_000);
 
   it("cleans R2 debt and reconciles orphans while retaining the live game cover", async () => {

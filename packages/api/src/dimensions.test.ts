@@ -78,6 +78,20 @@ describe("imageDimensions", () => {
     expect(imageDimensions(jpeg, "image/jpeg")).toEqual({ width: 400, height: 300 });
   });
 
+  it("reads past the JPEG codes that have no length: fill bytes, TEM and restart markers", () => {
+    const jpeg = [
+      [0xff, 0xd8], // SOI
+      [0xff, 0xff, 0xff, 0xe0, 0x00, 0x04, 0x00, 0x00], // two fill bytes, then APP0
+      [0xff, 0x01], // TEM
+      [0xff, 0xd0, 0xff, 0xd7], // the first and the last restart marker
+      [0xff, 0xff, 0xc2, 0x00, 0x11, 0x08], // a fill byte, then SOF2, length 17, precision 8
+      [0x01, 0x2c, 0x01, 0x90], // height: 300, width: 400
+    ];
+
+    const bytes = new Uint8Array(jpeg.flat());
+    expect(imageDimensions(bytes, "image/jpeg")).toEqual({ width: 400, height: 300 });
+  });
+
   it("returns null for a JPEG that reaches the scan without an SOF", () => {
     const jpeg = new Uint8Array([
       0xff,
@@ -221,7 +235,7 @@ describe("imageDimensions", () => {
    * bytes of `canvas.toBlob(..., "image/webp")` in Chrome, captured from a
    * 667x500 canvas — the shape `apps/web/src/lib/media.ts` produces for a
    * banner. Chrome attaches an ICC profile to canvas WebP output, which forces
-   * the extended VP8X container, so this is what the upload procedure actually
+   * the extended VP8X container, so this is what the upload route actually
    * receives for EVERY image the web app re-encodes. A hand-built fixture can
    * agree with a misreading of the spec; this cannot.
    */

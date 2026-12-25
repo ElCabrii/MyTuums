@@ -72,6 +72,7 @@ export function ProfileSection({ onSaved }: { onSaved?: () => void }) {
             <UserAvatar
               user={viewer}
               className="bg-background h-16 w-16 shrink-0"
+              sizes="64px"
               fallbackClassName="bg-primary text-primary-foreground font-bold"
             />
           }

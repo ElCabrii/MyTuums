@@ -1,3 +1,4 @@
+import { useId } from "react";
 import { useAtomValue } from "jotai";
 import { Users } from "lucide-react";
 import { UserAvatar } from "@/components/user-avatar";
@@ -21,6 +22,7 @@ import { m } from "@/paraglide/messages.js";
 export function UserRow({ user }: { user: UserSummary | SearchUser | RankingSuggestion }) {
   const handle = handleOf(user);
   const displayName = user.name || handle || m.user_unknown();
+  const nameId = useId();
 
   return (
     <div className="border-border bg-card hover:border-primary/30 flex items-center gap-3 rounded-xl border p-4 shadow-sm transition-colors">
@@ -45,11 +47,23 @@ export function UserRow({ user }: { user: UserSummary | SearchUser | RankingSugg
       <div className="min-w-0 flex-1">
         {handle ? (
           <ProfileLink username={handle} className="block min-w-0 hover:underline">
-            <span className="text-foreground block truncate text-sm font-bold">{displayName}</span>
+            <span
+              id={nameId}
+              dir="auto"
+              className="text-foreground block truncate text-left text-sm font-bold"
+            >
+              {displayName}
+            </span>
             <span className="text-muted-foreground block truncate text-xs">@{handle}</span>
           </ProfileLink>
         ) : (
-          <span className="text-foreground block truncate text-sm font-bold">{displayName}</span>
+          <span
+            id={nameId}
+            dir="auto"
+            className="text-foreground block truncate text-left text-sm font-bold"
+          >
+            {displayName}
+          </span>
         )}
       </div>
 
@@ -57,6 +71,7 @@ export function UserRow({ user }: { user: UserSummary | SearchUser | RankingSugg
         userId={user.id}
         isFollowing={user.viewerIsFollowing}
         hasRequested={user.hasRequested}
+        nameId={nameId}
       />
     </div>
   );

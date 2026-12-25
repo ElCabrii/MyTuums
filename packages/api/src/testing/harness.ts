@@ -87,13 +87,13 @@ export interface TestUser {
  *
  * Within a single test, every `contextFor(...)`/`anonContext` call still
  * shares one limiter — `beforeEach` only reassigns BETWEEN tests — so a test
- * that deliberately exhausts a budget across several calls (procedures.int.test.ts)
- * keeps working unchanged.
+ * that deliberately exhausts a budget across several calls keeps working
+ * unchanged.
  */
 let currentTestRateLimiter = createRateLimiter();
 
 /**
- * Every message push an integration test's procedures emitted (issue #408):
+ * Every message push an integration test's calls emitted (issue #408):
  * the recording half of `testMessageNotifier`. Cleared with the limiter so a
  * test sees only its own events.
  */
@@ -271,12 +271,11 @@ export async function createTestUser(overrides?: {
     // real account has.
     role: "user",
     // Fixtures are meant to be usable, so they are onboarding-complete:
-    // `protectedProcedure` refuses a session with no handle, no date of birth
-    // or no current legal consent (hasCompletedOnboarding /
-    // hasCurrentLegalConsent in packages/auth/src/rules.ts), and almost every
-    // test in this package calls a protected procedure. A test that wants an
-    // incomplete account clears the column on the row and re-fetches the
-    // session itself (see onboarding-gate.int.test.ts).
+    // the route gates refuse a session with no handle, no date of birth or no
+    // current legal consent (hasCompletedOnboarding / hasCurrentLegalConsent
+    // in packages/auth/src/rules.ts). A test that wants an incomplete account
+    // clears the column on the row and re-fetches the session itself (see
+    // onboarding-gate.int.test.ts).
     dateOfBirth: new Date("1995-01-01"),
     legalAcceptedAt: new Date(),
     legalVersion: LEGAL_VERSION,
@@ -637,7 +636,7 @@ export function videoPlaybackColumns(
   };
 }
 
-/** Resolve a link card as a procedure would: Postgres takes the explicit deps. */
+/** Resolve a link card as its route does, with the explicit dependencies. */
 export function resolveCard(context: Context, url: string) {
   return resolveLinkCard(
     { db: context.db, storage: context.storage, linkTransport: context.linkTransport },
@@ -645,7 +644,7 @@ export function resolveCard(context: Context, url: string) {
   );
 }
 
-/** Purge a link card; the procedure's role gate is the caller's concern. */
+/** Purge a link card as its route does; the service checks the actor's role itself. */
 export function purgeCard(
   context: Context,
   args: { url: string; actorId: string; reason: string },

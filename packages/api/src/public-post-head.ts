@@ -1,13 +1,13 @@
 import { and, eq, isNull, not, sql } from "drizzle-orm";
 import type { PgDatabase } from "@my-tuums/db";
 import { post, postAttachment, user } from "@my-tuums/db/schema";
-import { mediaVariantPath } from "./constants.js";
+import { mediaVariantPath, truncateText } from "./constants.js";
 import { invisibleAuthor, privatePostHidden } from "./visibility.js";
 
 /**
  * One query for the crawler
  * head of a public permalink. The anonymous visibility rule is the same one
- * `post.thread` applies, so a page the API would 404 never leaks a head.
+ * `getThread` applies, so a page the API would 404 never leaks a head.
  */
 
 const TITLE_MAX_LENGTH = 68;
@@ -17,10 +17,6 @@ export interface PublicPostHead {
   title: string;
   description: string;
   imagePath: string | null;
-}
-
-function truncate(value: string, maxLength: number): string {
-  return value.length > maxLength ? `${value.slice(0, maxLength - 1).trimEnd()}…` : value;
 }
 
 export async function publicPostHead(
@@ -62,9 +58,9 @@ export async function publicPostHead(
 
   const collapsed = row.content?.replace(/\s+/gu, " ").trim();
   return {
-    title: collapsed ? truncate(collapsed, TITLE_MAX_LENGTH) : "Post",
+    title: collapsed ? truncateText(collapsed, TITLE_MAX_LENGTH) : "Post",
     description: collapsed
-      ? truncate(collapsed, DESCRIPTION_MAX_LENGTH)
+      ? truncateText(collapsed, DESCRIPTION_MAX_LENGTH)
       : "The social media, for gamers.",
     imagePath: row.image
       ? row.image.isVideo

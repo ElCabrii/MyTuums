@@ -13,33 +13,25 @@ export function createRateLimiter(
      * either: crossing it does not stop the map from growing, it only makes
      * the limiter log about it.
      *
-     * Nearly every caller is a signed-in user keyed on
-     * `${policy.name}:user:<id>` (issue #36 removed the anonymous surface and
-     * its IP keying). The one exception is `moderation.appealOpen`, which
-     * runs signed out and calls `rateLimitCapability`
-     * (packages/api/src/procedures.ts) to key on `appeal:<nonce>` or
-     * `appeal:<actionId>` instead — a capability the server itself mints and
-     * HMAC-signs (`appeal-token.ts`), never one an outside caller can choose.
-     * So the keyspace is bounded by registered users times the 10 policies in
-     * `RATE_LIMITS`, plus however many appeal capabilities happen to be
-     * outstanding at once — all server-issued, none of it grown on purpose by
-     * an attacker spraying requests from many addresses. What `maxKeys`
-     * guards against is a leak: if some caller shape ever kept producing
-     * distinct keys that never expire, crossing this threshold is what would
-     * surface it (see below).
+     * A key is `${policy.name}:` plus `user:<id>`, or `ip:<address>` for a
+     * signed-out caller (both in `rest/middleware.ts`), or `appeal:<nonce>` /
+     * `appeal:<actionId>` for opening an appeal (`appeal-intake.ts`), ids the
+     * server issues and no caller can choose. What `maxKeys` guards against is
+     * a leak: if some caller shape ever kept producing distinct keys that
+     * never expire, crossing this threshold is what would surface it (see
+     * below).
      *
      * At capacity, a brand-new key is let through anyway (`allowed` still
      * follows the caller's own policy limit, just like any other key) — see
      * issue #60. Refusing it, as this used to do, punished exactly the wrong
      * caller: it turned "the map is full" into "brand-new sessions get 429
      * on every single request," indistinguishable from a bug to the person
-     * hitting it, to defend a keyspace nothing can grow on purpose anymore.
-     * The limiter's job is bounding one client's damage, not gatekeeping who
-     * gets to make requests at all. A returning caller whose own window
-     * expired still recycles its slot without touching the ceiling either
-     * way. The consequence worth stating plainly: nothing now caps how far
-     * past `maxKeys` the map can grow — a real leak just keeps growing, this
-     * only makes it visible.
+     * hitting it. The limiter's job is bounding one client's damage, not
+     * gatekeeping who gets to make requests at all. A returning caller whose
+     * own window expired still recycles its slot without touching the ceiling
+     * either way. The consequence worth stating plainly: nothing now caps how
+     * far past `maxKeys` the map can grow — a real leak just keeps growing,
+     * this only makes it visible.
      */
     maxKeys?: number;
     /**
@@ -92,12 +84,9 @@ export function createRateLimiter(
         if (buckets.size >= maxKeys) {
           // Still at capacity after sweeping. Fail OPEN: let a brand-new key
           // through rather than refusing it (issue #60) — `maxKeys` is a
-          // leak alarm, not an admission gate or a memory bound, and there
-          // is no longer an attacker who can grow this keyspace on purpose
-          // (issue #36; see the `maxKeys` doc comment above for the
-          // appeal-capability exception). A returning caller
-          // (`existing !== undefined`) was never refused either way, so it
-          // gets no log line of its own.
+          // leak alarm, not an admission gate or a memory bound (see its doc
+          // comment above). A returning caller (`existing !== undefined`) was
+          // never refused either way, so it gets no log line of its own.
           if (existing === undefined && at - lastCapacityWarnAt >= capacityWarnCooldownMs) {
             lastCapacityWarnAt = at;
             console.warn(

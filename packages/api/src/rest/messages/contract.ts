@@ -1,4 +1,5 @@
 import { createRoute, z } from "@hono/zod-openapi";
+import { isReadableName } from "@my-tuums/auth/rules";
 import {
   CURSOR_ID_MAX_LENGTH,
   CURSOR_MAX_ENCODED_LENGTH,
@@ -9,6 +10,7 @@ import {
   MESSAGE_PAGE_SIZE_MAX,
 } from "../../constants.js";
 import { checkSendMessage, sendMessageFields } from "../../message-input.js";
+import { withoutEmptyParts } from "../posts/contract.js";
 import { errorResponse, isoDateTime, jsonResponse, pageOf } from "../schema.js";
 import { userCardSchema } from "../user-card.js";
 
@@ -145,30 +147,34 @@ const groupName = z
   .trim()
   .min(1)
   .max(GROUP_NAME_MAX_LENGTH)
-  .refine((value) => value.length <= GROUP_NAME_MAX_LENGTH); // UTF-16 units, as the composer counts
+  .refine((value) => value.length <= GROUP_NAME_MAX_LENGTH) // UTF-16 units, as the composer counts
+  .refine(isReadableName);
 
 /** One send: text, up to four images, a voice note or a video id; never two kinds. */
-const sendForm = z
-  .strictObject({
-    ...sendMessageFields,
-    recipientId: userIdValue.optional(),
-    body: sendMessageFields.body.default(""),
-    images: z
-      .preprocess((value) => (value instanceof File ? [value] : value), sendMessageFields.images)
-      .openapi({
-        type: "array",
-        items: { type: "string", format: "binary" },
-        maxItems: MESSAGE_IMAGE_MAX_COUNT,
-        description: "Ordered images, each sent as a separate images part.",
-      }),
-    voice: z.optional(sendMessageFields.voice).openapi({ type: "string", format: "binary" }),
-    voiceDurationMs: z.coerce
-      .number()
-      .pipe(sendMessageFields.voiceDurationMs.unwrap())
-      .optional()
-      .openapi({ type: "integer", description: "Recorded length; required with a voice file." }),
-  })
-  .superRefine(checkSendMessage);
+const sendForm = z.preprocess(
+  withoutEmptyParts("body"),
+  z
+    .strictObject({
+      ...sendMessageFields,
+      recipientId: userIdValue.optional(),
+      body: sendMessageFields.body.default(""),
+      images: z
+        .preprocess((value) => (value instanceof File ? [value] : value), sendMessageFields.images)
+        .openapi({
+          type: "array",
+          items: { type: "string", format: "binary" },
+          maxItems: MESSAGE_IMAGE_MAX_COUNT,
+          description: "Ordered images, each sent as a separate images part.",
+        }),
+      voice: z.optional(sendMessageFields.voice).openapi({ type: "string", format: "binary" }),
+      voiceDurationMs: z.coerce
+        .number()
+        .pipe(sendMessageFields.voiceDurationMs.unwrap())
+        .optional()
+        .openapi({ type: "integer", description: "Recorded length; required with a voice file." }),
+    })
+    .superRefine(checkSendMessage),
+);
 
 const tags = ["messages"];
 const readErrors = {

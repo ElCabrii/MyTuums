@@ -36,6 +36,9 @@ only) and no `LISTEN`. PlanetScale's PgBouncer `query_timeout` and
 `idle_transaction_timeout` (30 s, branch parameters) are the server-side
 backstop; the client keeps its own query timer (10 s app, 30 s jobs).
 
+A transaction's `BEGIN` waits in the client and leaves in one write with its first
+statement, so opening a transaction costs no trip of its own.
+
 ## Tables that change
 
 | Table                                    | Change                                                                           |
@@ -63,7 +66,9 @@ All other tables stay. Result: 43 tables become 39.
 | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
 | Handle rule (two become one), favourite counts (2), user media (2), link-card replaced, post media, message media, cover replaced, message video, video cleanup, message text lock, push | Post tree, favourite move, link-card deleted, cover deleted, video deleted |
 
-Before dropping the last three, check again that nothing deletes those rows.
+The last three are gone, so whatever deletes such a row queues its files itself.
+Only the 90-day link-card sweep does (`deleteStaleLinkCards`): one statement
+deletes the cards and writes the cleanup intents for their images.
 
 ## Writes at the same time
 
@@ -91,6 +96,7 @@ Each item below needs a test with two connections:
 | Like or repost                         | The insert decides; lock author for badges | Two notices for one like                |
 | Publish or clean up uploads            | Claim the upload row                       | A published post whose file was deleted |
 | First admin, founder badge             | Transaction advisory lock                  | A second first admin; a fourth founder  |
+| Finish a gaming sign-in                | User, then the attempt                     | A link past the limit; one after a ban  |
 
 **Ban vs a write in flight.** D1 runs writes one at a time, so its only orders
 are "ban first" and "write first"; Postgres lets them overlap. Every write that
@@ -112,8 +118,7 @@ the ban row. **Tested.**
 
 ## Search
 
-Use `casefold(unaccent(...))`. A small test worked, but the full search tests must pass before the
-5,100 generated lines are deleted. Do not add `pg_trgm` now.
+Use `casefold(unaccent(...))`. Do not add `pg_trgm` now.
 
 ## Patterns
 
@@ -194,9 +199,24 @@ checks the list for raw database errors. **Tested.**
 select pg_catalog.translate(pg_catalog.casefold(public.unaccent('public.unaccent'::pg_catalog.regdictionary, value)), 'ς', 'σ')
 ```
 
-Fold the bound query through the same function too — never in JavaScript against a different dictionary. `position((select public.mytuums_search_fold($1)) in public.mytuums_search_fold(column)) > 0` is the only search predicate. Never build a `LIKE` pattern from visitor text.
+Fold the bound query through the same function too — never in JavaScript against a different dictionary. `position((select public.mytuums_search_fold($1)) in public.mytuums_search_fold(column)) > 0` is the only search predicate. `user.username` is the one column compared without its fold: handles are ASCII and a trigger lowercases them, so folding every row changed nothing and cost a third of a user search. Never build a `LIKE` pattern from visitor text.
 
-**Tests.** `createPgTestDatabase()` copies one migrated template per test file and refuses a non-`_test` name or non-local host. Use two real connections for every "two at once" case. Count trips by wrapping the execution method, not by counting statements: a D1 `batch` is one trip, while a Postgres transaction is `BEGIN` + each statement + `COMMIT`.
+**Hashtags.** `public.mytuums_hashtags(content)` (migration 0018) lists a post's distinct `#[a-z0-9]+` tags in lowercase, and the partial GIN index `post_hashtags_idx` finds the posts that hold one; a post without a tag is not in it. The list is wider than the filter: it may hold a tag that `containsHashtag` refuses (`x#doom`, `#doom-way`) and never misses one it accepts, so the index only narrows and the filter still decides. An index needs an `IMMUTABLE` function, and `collate "C"` makes this one so: only ASCII letters change case, whatever the locale or Unicode version. A migration that changes what the function returns must also `reindex` the index, which otherwise keeps the old answers. With 120,000 posts, 28,333 of them tagged, the index takes 208 kB and adds 14 µs to the insert of a post without a tag and 31 µs to one with tags.
+
+**Short ID lists first.** Given `post.id = any($ids)`, Postgres looks the rows up. Given the same IDs as an `exists` or a subquery, it walks the posts newest first and tests each one, so a page that cannot fill reads the whole history. A feed therefore reads the IDs first, inside a statement it sends anyway where there is one, and asks for one more than a cap (`FewIds` in `feed-rank.ts`): 500 posts that may carry a game's tag; 85 followed accounts for a ranked feed, 50 for a chronological one. Past the cap the list is dropped and the feed keeps its walk, which fills a page early when matches are common. A list never decides what may be seen: visibility is still checked on every row. First page of 20 with 120,000 posts, before and after, in milliseconds:
+
+| Feed                            | Ranked   | Chronological |
+| ------------------------------- | -------- | ------------- |
+| Following, nobody followed      | 159 → 10 | 110 → 2       |
+| Following, 1 account            | 51 → 14  | 19 → 7        |
+| Following, 20 accounts          | 21 → 13  | 8 → 12        |
+| Following, 85 accounts          | 22 → 17  | past the cap  |
+| A game with 40 tagged posts     | 500 → 19 | 167 → 6       |
+| A game with 8,333, past the cap | 52 → 53  | 7 → 8         |
+
+**JIT.** Keep the compiler off (`pgconf.jit=off`, [operations](operations.md#cloudflare-deployment)). It starts at an estimated cost of 100,000, and our estimates pass that on queries that run for milliseconds: with 50,000 accounts, compiling took 211 of the 241 ms of a user search and 258 of the 288 ms of the `@` suggestions, and 13 of the 14 ms of a short page of replies. The feeds took the same time with it on or off. **Tested.**
+
+**Tests.** `createPgTestDatabase()` copies one migrated template per test file and refuses a non-`_test` name or non-local host. Names carry a mark made from the checkout's path, because worktrees share one local server; `pnpm db:test:setup` drops only its own checkout's. Use two real connections for every "two at once" case. Count trips by wrapping the execution method, not by counting statements: a D1 `batch` is one trip, while a Postgres transaction is `BEGIN` + each statement + `COMMIT`. The API suites use a plain pool, so they count `BEGIN` as a trip that the Workers' request database saves. That pool goes through a local PgBouncer in transaction mode, so code that relies on session state fails there first.
 
 ## Copying the data
 
@@ -211,7 +231,8 @@ Fold the bound query through the same function too — never in JavaScript again
 - **One table for all jobs:** their retry rules differ.
 - **Stored like counts:** one busy row would slow writes, and no slow count was found.
 - **Feed ranking in SQL:** more risk, little gain.
-- **Hashtag column and new badge key:** useful, but easy to add later.
+- **A hashtag column or table:** `post_hashtags_idx` answers the same question with nothing to keep in step.
+- **New badge key:** useful, but easy to add later.
 
 ## Checked since
 

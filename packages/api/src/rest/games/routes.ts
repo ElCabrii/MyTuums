@@ -4,14 +4,11 @@ import { AppError } from "../../errors.js";
 import { getGameBySlug, listGameFavorites, listGames, setGameFavorite } from "../../games.js";
 import { RATE_LIMITS } from "../../rate-limit.js";
 import {
+  member,
+  memberGates,
   noNulInput,
   publicRateLimit,
   publicReadGates,
-  rateLimit,
-  refuseBanned,
-  requireLegalConsent,
-  requireOnboarding,
-  requireSignedIn,
   type RestEnv,
 } from "../middleware.js";
 import {
@@ -25,23 +22,9 @@ import {
 import { wireFavoriteGame, wireFavoriteResult, wireGameCard, wireGamePage } from "./wire.js";
 
 export function registerGameRoutes(app: OpenAPIHono<RestEnv>) {
-  const protectedRead = [
-    requireSignedIn(),
-    refuseBanned(),
-    requireLegalConsent(),
-    requireOnboarding(),
-    rateLimit(RATE_LIMITS.read),
-    noNulInput(),
-  ];
+  const protectedRead = memberGates(RATE_LIMITS.read);
 
-  const protectedWrites = [
-    requireSignedIn(),
-    refuseBanned(),
-    requireLegalConsent(),
-    requireOnboarding(),
-    rateLimit(RATE_LIMITS.favoriteGame),
-    noNulInput(),
-  ];
+  const protectedWrites = memberGates(RATE_LIMITS.favoriteGame);
 
   app.openapi(
     {
@@ -75,8 +58,7 @@ export function registerGameRoutes(app: OpenAPIHono<RestEnv>) {
   );
 
   app.openapi({ ...meFavoriteGamesRoute, middleware: protectedRead }, async (c) => {
-    const user = c.get("user");
-    if (!user) throw new AppError("UNAUTHORIZED");
+    const user = member(c);
     if (!user.username) throw new AppError("FORBIDDEN", { message: ONBOARDING_REQUIRED_MESSAGE });
     const { cursor } = c.req.valid("query");
     const page = await listGameFavorites(c.get("services").db, {
@@ -88,8 +70,7 @@ export function registerGameRoutes(app: OpenAPIHono<RestEnv>) {
   });
 
   app.openapi({ ...userFavoriteGamesRoute, middleware: protectedRead }, async (c) => {
-    const user = c.get("user");
-    if (!user) throw new AppError("UNAUTHORIZED");
+    const user = member(c);
     const { username } = c.req.valid("param");
     const { cursor } = c.req.valid("query");
     const page = await listGameFavorites(c.get("services").db, {
@@ -101,16 +82,14 @@ export function registerGameRoutes(app: OpenAPIHono<RestEnv>) {
   });
 
   app.openapi({ ...setFavoriteRoute, middleware: protectedWrites }, async (c) => {
-    const user = c.get("user");
-    if (!user) throw new AppError("UNAUTHORIZED");
+    const user = member(c);
     const { slug } = c.req.valid("param");
     const result = await setGameFavorite(c.get("services").db, slug, user.id, true);
     return c.json(wireFavoriteResult(result), 200);
   });
 
   app.openapi({ ...unsetFavoriteRoute, middleware: protectedWrites }, async (c) => {
-    const user = c.get("user");
-    if (!user) throw new AppError("UNAUTHORIZED");
+    const user = member(c);
     const { slug } = c.req.valid("param");
     const result = await setGameFavorite(c.get("services").db, slug, user.id, false);
     return c.json(wireFavoriteResult(result), 200);

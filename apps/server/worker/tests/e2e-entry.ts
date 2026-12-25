@@ -5,6 +5,7 @@ import {
   createAppealTokenSigner,
   createR2Storage,
   createStreamService,
+  type ApiServices,
 } from "@my-tuums/api/cloudflare-app";
 import { createDistributedRateLimiter } from "@my-tuums/api/distributed-rate-limit";
 import { createMessageNotifier } from "@my-tuums/api/message-events";
@@ -37,6 +38,7 @@ interface Env {
   ACCESS_TOKEN: string;
   STREAM: StreamBinding;
   VIDEO_WORKFLOW: Workflow<{ entityId: string }>;
+  GAMING_API: ApiServices["gaming"];
 }
 
 // Each browser test starts with fresh API budgets; the real limiter still runs inside it.
@@ -81,6 +83,7 @@ async function application(env: Env) {
     messageNotifier: createMessageNotifier(env.MESSAGE_HUB),
     videoWorkflow: env.VIDEO_WORKFLOW,
     stream,
+    gaming: env.GAMING_API,
     linkTransport: {
       lookup: () => Promise.reject(new Error("External previews are unavailable in this fixture.")),
       fetch: () => Promise.reject(new Error("External previews are unavailable in this fixture.")),

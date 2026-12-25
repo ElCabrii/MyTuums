@@ -3,6 +3,7 @@ import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import {
   createTestQueryClient,
+  makeAuthor,
   makeModerationCase,
   makeModerationCaseDetail,
   makePostPreview,
@@ -147,6 +148,29 @@ describe("QueueView", () => {
     // The ellipsis is the client's, drawn only because the server said it
     // truncated — the excerpt itself never carries one.
     expect(screen.getByText(/a very long body the server cut…/)).toBeInTheDocument();
+  });
+
+  // Wave 11A: on one line, their direction would also move the handle and the dash.
+  it("lets the name, the excerpt and the appeal each choose their own direction", async () => {
+    const queryClient = createTestQueryClient();
+    const [name, excerpt, appeal] = ["ليلى الفارسي", "שלום @alice", "لم أكتب هذا!"];
+    queryFixtures(queryClient).moderation.queue([
+      {
+        items: [
+          makeModerationCase({
+            preview: makePostPreview({ excerpt, truncated: true, author: makeAuthor({ name }) }),
+            appeals: [{ id: "appeal-1", reason: appeal, createdAt: new Date() }],
+          }),
+        ],
+        nextCursor: null,
+      },
+    ]);
+    await renderWithProviders(<QueueView />, { queryClient, signedInAs: { role: "moderator" } });
+
+    for (const text of [name, `${excerpt}…`, appeal]) {
+      expect(await screen.findByText(text)).toHaveAttribute("dir", "auto");
+    }
+    expect(screen.getByText("—")).not.toHaveAttribute("dir");
   });
 
   it("drops the excerpt segment entirely for an image-only post whose content is ''", async () => {

@@ -10,13 +10,13 @@ import {
   VIDEO_MAX_DURATION_SECONDS,
 } from "@my-tuums/api/constants";
 import type { SearchTypeahead } from "@/lib/api-types";
-import { getGetApiV1SearchTypeaheadQueryKey } from "@/api/generated/api";
+import { typeaheadQueryOptions } from "@/atoms/search";
 import type { VideoPreflightVerdict } from "@/lib/video-preflight";
 import { makeUserSummary } from "@/test/factories";
 import { renderWithProviders } from "@/test/render";
 import { ComposerForm } from "@/components/composer-form";
 import { installTestPostAttachment } from "@/lib/media";
-import { videoDraftAtomFamily } from "@/atoms/video-upload";
+import { clearVideoDraft, videoDraftAtomFamily } from "@/atoms/video-upload";
 import { m } from "@/paraglide/messages.js";
 
 /**
@@ -110,7 +110,7 @@ describe("ComposerForm", () => {
     expect(onSubmit).toHaveBeenCalledWith("hello");
   });
 
-  // The same cross-field rule `post.create` enforces (issue #202): text,
+  // The same cross-field rule `POST /api/v1/posts` enforces (issue #202): text,
   // images, or both — never neither. A blank body is submittable only while
   // at least one validated attachment rides along, and the body arrives as "".
   it("enables submit for a whitespace-only body once a validated attachment rides along", async () => {
@@ -214,7 +214,7 @@ describe("ComposerForm", () => {
         mentionScope: "mention-keyboard",
       })
     ).queryClient;
-    queryClient.setQueryData(getGetApiV1SearchTypeaheadQueryKey({ q: "al" }), payload);
+    queryClient.setQueryData(typeaheadQueryOptions("al").queryKey, payload);
 
     const textarea = screen.getByRole<HTMLTextAreaElement>("textbox");
     fireEvent.change(textarea, {
@@ -262,7 +262,7 @@ describe("ComposerForm", () => {
       onValueChange,
       mentionScope: "mention-arrows-tab",
     });
-    rendered.queryClient.setQueryData(getGetApiV1SearchTypeaheadQueryKey({ q: "al" }), payload);
+    rendered.queryClient.setQueryData(typeaheadQueryOptions("al").queryKey, payload);
 
     const textarea = screen.getByRole<HTMLTextAreaElement>("textbox");
     fireEvent.change(textarea, {
@@ -297,7 +297,7 @@ describe("ComposerForm", () => {
       posts: [],
     };
     const rendered = await renderComposer({ value: "@al", mentionScope: "mention-anchor" });
-    rendered.queryClient.setQueryData(getGetApiV1SearchTypeaheadQueryKey({ q: "al" }), payload);
+    rendered.queryClient.setQueryData(typeaheadQueryOptions("al").queryKey, payload);
 
     const textarea = screen.getByRole<HTMLTextAreaElement>("textbox");
     fireEvent.change(textarea, { target: { value: "@al", selectionStart: 3, selectionEnd: 3 } });
@@ -327,7 +327,7 @@ describe("ComposerForm", () => {
       posts: [],
     };
     const rendered = await renderComposer({ value: "@al", mentionScope: "mention-escape" });
-    rendered.queryClient.setQueryData(getGetApiV1SearchTypeaheadQueryKey({ q: "al" }), payload);
+    rendered.queryClient.setQueryData(typeaheadQueryOptions("al").queryKey, payload);
 
     const textarea = screen.getByRole<HTMLTextAreaElement>("textbox");
     fireEvent.change(textarea, { target: { value: "@al", selectionStart: 3, selectionEnd: 3 } });
@@ -346,7 +346,7 @@ describe("ComposerForm", () => {
         mentionScope: "mention-empty",
       })
     ).queryClient;
-    queryClient.setQueryData(getGetApiV1SearchTypeaheadQueryKey({ q: "zz" }), {
+    queryClient.setQueryData(typeaheadQueryOptions("zz").queryKey, {
       users: [],
       games: [],
       posts: [],
@@ -526,6 +526,106 @@ describe("ComposerForm", () => {
     });
   });
 
+  /** Picks images whose processing the test ends: `finish` the current one, or watch its `signal`. */
+  async function pickSlowImages(...names: string[]) {
+    let current: { signal: AbortSignal; finish: () => void } | undefined;
+    installTestPostAttachment(
+      (file: File, signal: AbortSignal) =>
+        new Promise<File>((resolve, reject) => {
+          current = { signal, finish: () => resolve(file) };
+          signal.addEventListener("abort", () => reject(new Error("aborted")));
+        }),
+    );
+    const onAttachmentsChange = vi.fn();
+    const composer = await renderComposer({
+      value: "hello",
+      onAttachmentsChange,
+      attachments: [],
+    });
+    const files = names.map((name) => new File([VALID_PNG_BYTES], name, { type: "image/png" }));
+    fireEvent.change(await openMediaPicker(), { target: { files } });
+    const next = () =>
+      waitFor(() => {
+        const taken = current;
+        if (!taken) throw new Error("not processing yet");
+        current = undefined;
+        return taken;
+      });
+    return { ...composer, files, onAttachmentsChange, next };
+  }
+
+  it("says which image it is preparing, and falls silent once they are attached", async () => {
+    const { files, onAttachmentsChange, next } = await pickSlowImages("a.png", "b.png");
+    const status = screen.getByRole("status");
+    expect(status).toHaveTextContent(m.post_images_preparing({ position: "1", total: "2" }));
+
+    (await next()).finish();
+    const second = await next();
+    expect(status).toHaveTextContent(m.post_images_preparing({ position: "2", total: "2" }));
+    second.finish();
+
+    await waitFor(() => expect(status).toBeEmptyDOMElement());
+    expect(onAttachmentsChange).toHaveBeenCalledWith([
+      expect.objectContaining({ file: files[0] }),
+      expect.objectContaining({ file: files[1] }),
+    ]);
+  });
+
+  it("stops preparing on cancel, and takes another image right away", async () => {
+    const { onAttachmentsChange, next } = await pickSlowImages("slow.png");
+    expect(screen.getByRole("status")).toHaveTextContent(m.post_image_preparing());
+    const { signal } = await next();
+
+    await userEvent.setup().click(screen.getByRole("button", { name: m.common_cancel() }));
+
+    expect(signal.aborted).toBe(true);
+    expect(screen.getByRole("status")).toBeEmptyDOMElement();
+    const other = new File([VALID_PNG_BYTES], "other.png", { type: "image/png" });
+    fireEvent.change(await openMediaPicker(), { target: { files: [other] } });
+    (await next()).finish();
+    await waitFor(() =>
+      expect(onAttachmentsChange.mock.calls).toEqual([
+        [[expect.objectContaining({ file: other })]],
+      ]),
+    );
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("stops preparing images when it closes with their draft, as a quote does", async () => {
+    const { next, unmount } = await pickSlowImages("late.png");
+    const { signal } = await next();
+
+    clearVideoDraft("composer");
+    unmount();
+
+    expect(signal.aborted).toBe(true);
+  });
+
+  it("drops images still being prepared when their draft is discarded", async () => {
+    const { onAttachmentsChange, next } = await pickSlowImages("late.png");
+    const { finish } = await next();
+
+    clearVideoDraft("composer");
+    finish();
+    await waitFor(() => expect(screen.getByRole("button", { name: "Post" })).toBeEnabled());
+    expect(onAttachmentsChange).not.toHaveBeenCalled();
+  });
+
+  it("still attaches images to a draft kept by leaving the page", async () => {
+    const { files, onAttachmentsChange, next, unmount } = await pickSlowImages("kept.png");
+    const { signal, finish } = await next();
+
+    unmount();
+    expect(signal.aborted).toBe(false);
+    finish();
+
+    await waitFor(() =>
+      expect(onAttachmentsChange).toHaveBeenCalledWith([
+        expect.objectContaining({ file: files[0] }),
+      ]),
+    );
+  });
+
   it("rejects malformed and declared-type-mismatched image bytes", async () => {
     const onAttachmentsChange = vi.fn();
     await renderComposer({ value: "hello", onAttachmentsChange, attachments: [] });
@@ -657,7 +757,7 @@ describe("ComposerForm game tags (issue #314, Q4)", () => {
       posts: [],
     };
     const onValueChange = vi.fn();
-    // The typeahead procedure is session-gated, so its query stays idle
+    // The typeahead route is session-gated, so its query stays idle
     // until the session is ready (issue #353) — render signed in.
     const rendered = await renderComposer(
       {
@@ -667,7 +767,7 @@ describe("ComposerForm game tags (issue #314, Q4)", () => {
       },
       true,
     );
-    rendered.queryClient.setQueryData(getGetApiV1SearchTypeaheadQueryKey({ q: "w" }), payload);
+    rendered.queryClient.setQueryData(typeaheadQueryOptions("w").queryKey, payload);
 
     const textarea = screen.getByRole<HTMLTextAreaElement>("textbox");
     // The caret at index 10 sits after `#w`; the hashtag token is the text
@@ -695,7 +795,7 @@ describe("ComposerForm game tags (issue #314, Q4)", () => {
       posts: [],
     };
     const rendered = await renderComposer({ value: "@wow", mentionScope: "game-tag-mention" });
-    rendered.queryClient.setQueryData(getGetApiV1SearchTypeaheadQueryKey({ q: "wow" }), payload);
+    rendered.queryClient.setQueryData(typeaheadQueryOptions("wow").queryKey, payload);
 
     const textarea = screen.getByRole<HTMLTextAreaElement>("textbox");
     fireEvent.change(textarea, { target: { value: "@wow", selectionStart: 4, selectionEnd: 4 } });

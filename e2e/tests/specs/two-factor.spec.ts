@@ -38,9 +38,8 @@ async function signUpFresh(page: import("@playwright/test").Page, prefix: string
 
   // requireEmailVerification (packages/auth): sign-up creates the account and
   // sends the verification link but issues NO session, so the person lands on
-  // /verify-email rather than /welcome (issue #172). The post-signup two-factor
-  // offer is gone on the password path — a documented tradeoff; 2FA is enrolled
-  // from settings in these specs, which is the path that remains.
+  // /verify-email (issue #172). Two-factor is offered only in settings, so these
+  // specs enrol there.
   await expect(page).toHaveURL(/\/verify-email$/);
 
   // Complete verification by visiting the link a real email would carry:

@@ -6,9 +6,9 @@ import { publishMessageEvent, type MessageNotifier } from "./message-events.js";
 import { bannedOf, blockedBetween, deactivated, deactivatedOf } from "./visibility.js";
 
 /**
- * The message surface's shared predicates, mirroring `../messages.ts` and
- * `../message-groups.ts`: group membership, the request-visibility rule, the
- * per-inviter budgets, and the one group-member projection.
+ * What `./messages.ts` and `./message-groups.ts` share: group membership, the
+ * request-visibility rule, the per-inviter budgets, the one group-member
+ * projection and who hears of a change.
  */
 
 /** The conversation row's other direct participant, whichever side the viewer is on. */
@@ -106,6 +106,20 @@ export function groupMembersSelection() {
   ), '[]'::jsonb)`;
 }
 
+/** Tell these members' hubs that a conversation moved. Best effort, after the commit. */
+export async function publishToMembers(
+  context: { messageNotifier: MessageNotifier | null },
+  userIds: readonly string[],
+  conversationId: string,
+  kind: "message" | "conversation",
+) {
+  await Promise.all(
+    userIds.map((userId) =>
+      publishMessageEvent(context.messageNotifier, userId, { kind, conversationId }),
+    ),
+  );
+}
+
 /**
  * Tell the current members' hubs that a conversation moved, and for a
  * "conversation" change the invited too: they see its name. Whoever left, was
@@ -130,10 +144,11 @@ export async function notifyConversation(
           ),
         ),
       );
-    await Promise.all(
-      participants.map(({ userId }) =>
-        publishMessageEvent(context.messageNotifier, userId, { kind, conversationId }),
-      ),
+    await publishToMembers(
+      context,
+      participants.map(({ userId }) => userId),
+      conversationId,
+      kind,
     );
   } catch {
     // Best effort after commit; reconnect/focus recovers.

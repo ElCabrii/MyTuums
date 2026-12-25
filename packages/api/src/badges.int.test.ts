@@ -25,9 +25,9 @@ import { followUser } from "./follow-lifecycle.js";
 /**
  * The badge system's integration pins (issue #308), over the three surfaces
  * that own the behavior: the auth sign-up path (join-badge stamping),
- * `user.follow` and `post.like` (tiered stamping, which upgrades — one row
- * per family, raised to the next tier by the crossing that earns it), and
- * `user.byUsername` (display set + the suspended stub's redaction). The
+ * follows and likes (tiered stamping, which upgrades — one row per family,
+ * raised to the next tier by the crossing that earns it), and the profile
+ * read (display set + the suspended stub's redaction). The
  * catalog itself — ids, thresholds, tier selection, canonical order — is
  * unit-pinned in badges-catalog.test.ts; these tests pin the database behavior
  * around it.
@@ -305,7 +305,7 @@ describe("founder badge grant (issue #308)", () => {
 
     // Three candidates compete for the two remaining slots.
     // (The prefixes stay short of the 20-char handle bound with the uuid
-    // suffix appended — `user.byUsername` validates its input.)
+    // suffix appended — `getProfileByUsername` validates its input.)
     const partnerTwo = await seedSubjectUser(`foundertwo${randomUUID().slice(0, 8)}`);
     const partnerThree = await seedSubjectUser(`founderthree${randomUUID().slice(0, 7)}`);
     const contender = await seedSubjectUser(`contender${randomUUID().slice(0, 8)}`);

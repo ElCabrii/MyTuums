@@ -5,6 +5,7 @@ import {
   diversifyScores,
   extractRankHashtagKeys,
   rankBucketedNow,
+  rankFeaturesOf,
   scorePost,
   type RankFeatures,
 } from "./feed-rank.js";
@@ -87,6 +88,47 @@ describe("scorePost", () => {
   });
 });
 
+describe("rankFeaturesOf", () => {
+  const now = new Date("2026-10-01T12:00:00.000Z");
+  const games = new Set(["doom", "hades", "celeste"]);
+  const fan = {
+    authorLikeCounts: new Map(),
+    authorRepostCounts: new Map(),
+    favoriteGameKeys: games,
+    replyTopicKeys: games,
+    likedTopicKeys: games,
+    repostedTopicKeys: games,
+    hasAnyFollow: true,
+    followedIds: null,
+  };
+  /** What a post written this hour scores for a fan of all three games. */
+  const score = (content: string, followed = false) => {
+    const candidate = {
+      postId: "post",
+      authorId: "author",
+      content,
+      createdAt: now,
+      reposterId: null,
+      eventAt: now,
+      followed,
+      likeCount: 0,
+      repostCount: 0,
+      replyCount: 0,
+    };
+    return scorePost(rankFeaturesOf(candidate, fan, "viewer", now));
+  };
+
+  it("adds nothing for tags past the fifth, so a stuffed post stays under a fresh followed one", () => {
+    const stuffed = score("#one #two #three #four #five #doom #hades #celeste");
+    expect(stuffed).toBe(score("no tags"));
+    expect(stuffed).toBeLessThan(score("no tags", true));
+  });
+
+  it("counts five different tags, however often one repeats", () => {
+    expect(score("#one #One #ONE #two #three #four #doom")).toBe(score("#doom"));
+  });
+});
+
 describe("extractRankHashtagKeys", () => {
   it("extracts client-linkified tags, lowercased and deduplicated", () => {
     expect(extractRankHashtagKeys(["Playing #DOOM all weekend #doom"])).toEqual(["doom"]);
@@ -136,7 +178,6 @@ describe("diversifyScores", () => {
     const diversified = diversifyScores(ordered, {
       authorOf: (item) => item.author,
       scoreOf: (item) => item.score,
-      keyOf: (item) => item.id,
     });
     expect(diversified.map((item) => item.id)).toEqual(["a1", "b1", "a2"]);
   });
@@ -146,19 +187,17 @@ describe("diversifyScores", () => {
     const diversified = diversifyScores(ordered, {
       authorOf: (item) => item.author,
       scoreOf: (item) => item.score,
-      keyOf: (item) => item.id,
     });
     expect(diversified).toHaveLength(10);
   });
 
-  it("breaks penalized ties deterministically by key", () => {
+  it("keeps the order it was given for equal scores, whatever the ids", () => {
     const ordered = [entry("b", "a", 10), entry("a", "b", 10)];
     const diversified = diversifyScores(ordered, {
       authorOf: (item) => item.author,
       scoreOf: (item) => item.score,
-      keyOf: (item) => item.id,
     });
-    expect(diversified.map((item) => item.id)).toEqual(["a", "b"]);
+    expect(diversified.map((item) => item.id)).toEqual(["b", "a"]);
   });
 });
 

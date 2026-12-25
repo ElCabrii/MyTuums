@@ -39,7 +39,6 @@ describe("post publication", () => {
       authorId: author.id,
       content: "Reply",
       parentId: parent.id,
-      parentAuthorId: recipient.id,
       quotedPostId: null,
       isPrivate: false,
       attachments: [],
@@ -53,7 +52,6 @@ describe("post publication", () => {
       authorId: recipient.id,
       content: "Self reply",
       parentId: parent.id,
-      parentAuthorId: recipient.id,
       quotedPostId: null,
       isPrivate: false,
       attachments: [],
@@ -85,8 +83,6 @@ describe("post publication", () => {
           content: "Late",
           parentId: field === "parentId" ? target.id : null,
           quotedPostId: field === "quotedPostId" ? target.id : null,
-          parentAuthorId: field === "parentId" ? targetAuthor.id : undefined,
-          quotedAuthorId: field === "quotedPostId" ? targetAuthor.id : undefined,
           isPrivate: false,
           attachments: [],
         }),
@@ -96,7 +92,7 @@ describe("post publication", () => {
     },
   );
 
-  it("rolls back attachments and the post when a later notice cannot commit", async () => {
+  it("rolls back the post and keeps the upload claim when an attachment is refused", async () => {
     const author = await createTestUser();
     const postId = crypto.randomUUID();
     const prepared = preparePostAttachments(author.id, postId, [
@@ -114,12 +110,12 @@ describe("post publication", () => {
         content: "Atomic failure",
         parentId: null,
         quotedPostId: null,
-        quotedAuthorId: "deleted-recipient",
         isPrivate: false,
-        attachments: postAttachmentRows(prepared),
+        // The table refuses a width of 0, after the claim was already consumed.
+        attachments: postAttachmentRows(prepared).map((row) => ({ ...row, width: 0 })),
         imageUpload: true,
       }),
-    ).rejects.toThrow();
+    ).rejects.toMatchObject({ cause: { constraint: "post_attachment_dimensions" } });
     expect(await db.select().from(post).where(eq(post.id, postId))).toEqual([]);
     expect(await db.select().from(postAttachment).where(eq(postAttachment.postId, postId))).toEqual(
       [],

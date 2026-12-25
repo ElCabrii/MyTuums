@@ -78,7 +78,7 @@ describe("toggleRepostAtomFamily", () => {
     expect(patched?.repostCount).toBe(5);
   });
 
-  it("rolls back a rejected mutation — mutation-level onError, same contract as like", async () => {
+  it("rolls back a rejected mutation — mutation-level callback, same contract as like", async () => {
     const { store, queryClient } = freshStoreWithPost(
       makePost({ id: "post-1", viewerHasReposted: false, repostCount: 4 }),
     );

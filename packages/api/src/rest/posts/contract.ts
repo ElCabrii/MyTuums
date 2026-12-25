@@ -1,4 +1,5 @@
 import { createRoute, z } from "@hono/zod-openapi";
+import type { ValidationTargets } from "hono";
 import {
   CURSOR_ID_MAX_LENGTH,
   POST_ATTACHMENT_MAX_COUNT,
@@ -136,6 +137,7 @@ const linkCardSchema = z.object({
   title: z.string(),
   description: z.string().nullable(),
   imageUrl: z.string().nullable(),
+  fetchedAt: isoDateTime,
 });
 export const linkCardResultSchema = z.object({ card: linkCardSchema.nullable() });
 
@@ -202,21 +204,35 @@ const rankRead = page
     error: "A ranked page requires a cursor or snapshot id.",
   });
 
-const createForm = z
-  .strictObject({
-    ...createPostFields,
-    attachments: z
-      .preprocess((value) => (value instanceof File ? [value] : value), postFiles)
-      .default([])
-      .openapi({
-        type: "array",
-        items: { type: "string", format: "binary" },
-        maxItems: POST_ATTACHMENT_MAX_COUNT,
-        description: "Ordered files, each sent as a separate attachments part.",
-      }),
-    isPrivate: booleanText.optional(),
-  })
-  .superRefine(checkPostCreate);
+/**
+ * Reads an empty text part as an absent one, except for `text`, the part people
+ * write. Kotlin's generated client sends an empty part for every unset option.
+ * Without a form, the OpenAPI generator is asking whether one is required.
+ */
+export const withoutEmptyParts =
+  (text: string) => (form: ValidationTargets["form"] | null | undefined) =>
+    Object.fromEntries(
+      Object.entries(form ?? {}).filter(([name, part]) => part !== "" || name === text),
+    );
+
+const createForm = z.preprocess(
+  withoutEmptyParts("content"),
+  z
+    .strictObject({
+      ...createPostFields,
+      attachments: z
+        .preprocess((value) => (value instanceof File ? [value] : value), postFiles)
+        .default([])
+        .openapi({
+          type: "array",
+          items: { type: "string", format: "binary" },
+          maxItems: POST_ATTACHMENT_MAX_COUNT,
+          description: "Ordered files, each sent as a separate attachments part.",
+        }),
+      isPrivate: booleanText.optional(),
+    })
+    .superRefine(checkPostCreate),
+);
 
 const tags = ["posts"];
 const readErrors = {

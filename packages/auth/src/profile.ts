@@ -23,10 +23,10 @@ import {
   containsNullCharacter,
   isBioWithinLimit,
   isLocalePreference,
-  isNameWithinLimit,
   isThemePreference,
   LOCALE_PREFERENCE_INVALID_MESSAGE,
   NAME_TOO_LONG_MESSAGE,
+  nameRuleViolation,
   NULL_CHARACTER_MESSAGE,
   THEME_PREFERENCE_INVALID_MESSAGE,
   truncateName,
@@ -35,7 +35,7 @@ import {
 /** Message for any attempt to set an image field by hand — uploads are the only legitimate writer. */
 export const MANAGED_IMAGE_MESSAGE = "Profile images are set by uploading a file.";
 
-type BetterAuthFieldValue = string | number | boolean | Date | object | null | undefined;
+export type BetterAuthFieldValue = string | number | boolean | Date | object | null | undefined;
 
 export interface ProfileFieldWrite {
   name?: BetterAuthFieldValue;
@@ -55,7 +55,8 @@ export interface ProfileFieldWrite {
 const isBlank = <Value>(value: Value): boolean =>
   value === undefined || value === null || value === "";
 
-function stringFieldValue<Value>(value: Value): string | null {
+/** The text of a string, or null for anything else, without a runtime `typeof` branch. */
+export function stringFieldValue<Value>(value: Value): string | null {
   return Object.prototype.toString.call(value) === "[object String]"
     ? String.prototype.valueOf.call(value)
     : null;
@@ -158,9 +159,8 @@ export function validateProfileFieldsHook(user: ProfileFieldWrite): Promise<void
 
   if (!isBlank(user.name)) {
     const name = stringFieldValue(user.name);
-    if (name === null || !isNameWithinLimit(name)) {
-      throw new APIError("BAD_REQUEST", { message: NAME_TOO_LONG_MESSAGE });
-    }
+    const violation = name === null ? NAME_TOO_LONG_MESSAGE : nameRuleViolation(name);
+    if (violation !== null) throw new APIError("BAD_REQUEST", { message: violation });
   }
 
   assertNoClientImageWrite(user.image);

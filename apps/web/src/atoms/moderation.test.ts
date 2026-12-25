@@ -20,6 +20,7 @@ import {
   threadQueryKeyPrefix,
 } from "@/lib/query-definitions";
 import {
+  appealReasonAtom,
   appealReviewFamily,
   banUserAtom,
   blockedUsersAtom,
@@ -28,6 +29,7 @@ import {
   caseRemoveReasonAtom,
   clearModerationFamilies,
   reportAtom,
+  reportReasonAtom,
   resolveAtom,
   roleSelectAtom,
   setRoleDialogAtom,
@@ -115,7 +117,7 @@ describe("blockedUsersAtom", () => {
     singletonStore.get(unblockAtom).mutate({ userId: "blocked-1" });
 
     // The success sweep must hit the list's own key — the spy pattern from
-    // reply-composer.test.ts's post.list/post.thread assertions. Unblocking
+    // reply-composer.test.ts's post-list and thread assertions. Unblocking
     // clears the row server-side, so the mounted list has to refetch rather
     // than be patched (the same reason every viewer-scoped cache is swept).
     await vi.waitFor(() =>
@@ -261,11 +263,13 @@ describe("moderation action cache sweeps", () => {
 });
 
 describe("clearModerationFamilies", () => {
-  it("closes the open dialogs and empties the drafts and team search, so the next staff member starts clean", () => {
+  it("closes the open dialogs and empties the drafts and team search, so the next person starts clean", () => {
     singletonStore.set(caseDialogAtom, { targetType: "post", targetId: "post-1" });
     singletonStore.set(setRoleDialogAtom, { userId: "u1", handle: "kim", currentRole: "user" });
     singletonStore.set(caseRemoveReasonAtom, "half-typed reason");
     singletonStore.set(caseBanReasonAtom, "another draft");
+    singletonStore.set(reportReasonAtom, "harassment");
+    singletonStore.set(appealReasonAtom, "why I think the removal was wrong");
     singletonStore.set(roleSelectAtom, "moderator");
     singletonStore.set(setTeamSearchAtom, "kim");
 
@@ -275,6 +279,8 @@ describe("clearModerationFamilies", () => {
     expect(singletonStore.get(setRoleDialogAtom)).toBeNull();
     expect(singletonStore.get(caseRemoveReasonAtom)).toBe("");
     expect(singletonStore.get(caseBanReasonAtom)).toBe("");
+    expect(singletonStore.get(reportReasonAtom)).toBe("");
+    expect(singletonStore.get(appealReasonAtom)).toBe("");
     expect(singletonStore.get(roleSelectAtom)).toBe("");
     expect(singletonStore.get(teamSearchInputAtom)).toBe("");
   });

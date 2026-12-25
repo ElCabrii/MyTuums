@@ -75,17 +75,15 @@ export async function createPost(
     throw new AppError("BAD_REQUEST", { message: NULL_CHARACTER_MESSAGE });
   }
   const { db } = services;
-  // Hidden targets look nonexistent; removed ones stay replyable/quotable.
-  const parent = input.parentId
-    ? await resolvePostTarget(db, author.id, input.parentId)
-    : undefined;
-  if (input.parentId && !parent) {
+  // Hidden targets look nonexistent; removed ones stay replyable/quotable. Publication
+  // refuses them under its own locks, so asking first only spares a useless upload.
+  const uploads = input.attachments.length > 0 || Boolean(input.videoId);
+  const missing = async (postId: string | undefined) =>
+    uploads && postId !== undefined && !(await resolvePostTarget(db, author.id, postId));
+  if (await missing(input.parentId)) {
     throw new AppError("NOT_FOUND", { message: "The post you replied to no longer exists." });
   }
-  const quoted = input.quotedPostId
-    ? await resolvePostTarget(db, author.id, input.quotedPostId)
-    : undefined;
-  if (input.quotedPostId && !quoted) {
+  if (await missing(input.quotedPostId)) {
     throw new AppError("NOT_FOUND", { message: "The post you quoted no longer exists." });
   }
 
@@ -166,8 +164,6 @@ export async function createPost(
     quotedPostId: input.quotedPostId ?? null,
     isPrivate,
     attachments: postAttachmentRows(prepared),
-    parentAuthorId: parent?.authorId ?? undefined,
-    quotedAuthorId: quoted?.authorId ?? undefined,
     imageUpload: storage !== null,
   });
 

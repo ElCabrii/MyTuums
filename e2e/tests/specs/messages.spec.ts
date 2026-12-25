@@ -22,6 +22,19 @@ async function unreadOnMail(page: Page): Promise<number> {
   return match ? Number(match[1]) : 0;
 }
 
+/**
+ * Checks that no message is left to read. The badge also shows no number before
+ * its count has loaded, so the server's own count has to reach zero first.
+ */
+async function expectNoUnreadMail(page: Page): Promise<void> {
+  await expect
+    .poll(async () => (await page.request.get("/api/v1/messages/unread-count")).text(), {
+      timeout: 10_000,
+    })
+    .toContain('"unreadCount":0');
+  await expect.poll(() => unreadOnMail(page), { timeout: 10_000 }).toBe(0);
+}
+
 test.describe("messages", () => {
   test("mobile scrolling keeps the composer against navigation and its single line centered", async ({
     page,
@@ -98,6 +111,84 @@ test.describe("messages", () => {
       .toBeLessThanOrEqual(1);
   });
 
+  // Regression: older messages scrolled the whole page out of its frame, loading
+  // them moved what was being read, and each send dropped the phone's keyboard.
+  test("a long thread scrolls in its own pane, keeps its place and keeps the composer focused", async ({
+    page,
+    db,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const friend = await db.createUser(uniqueUser("scroll"));
+    // Ten more than the newest page of twenty.
+    const id = await db.seedConversation(friend.id, await db.getUserId(ALICE.username), 30);
+    await page.goto(`/messages/${id}`);
+
+    const thread = page.locator("section");
+    const pageScroll = () =>
+      page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight);
+    await expect(thread.getByText("Message 30 of 30")).toBeInViewport();
+    expect(await pageScroll()).toBeLessThanOrEqual(0);
+
+    const loadOlder = thread.getByRole("button", { name: "Load older messages" });
+    const wasOldest = thread.getByText("Message 11 of 30");
+    await loadOlder.scrollIntoViewIfNeeded();
+    const before = await wasOldest.boundingBox();
+    if (!before) throw new Error("The oldest loaded message has no layout box");
+    await loadOlder.click();
+    await expect(thread.getByText("Message 1 of 30")).toBeAttached();
+    const after = await wasOldest.boundingBox();
+    expect(after?.y).toBeCloseTo(before.y, 0);
+
+    const composer = page.getByRole("textbox", { name: "Write a message" });
+    const sendButton = page.getByRole("button", { name: "Send", exact: true });
+    for (const [body, send] of [
+      ["Sent with Enter", () => composer.press("Enter")],
+      ["Sent with the button", () => sendButton.click()],
+    ] as const) {
+      await composer.fill(body);
+      await send();
+      await expect(thread.getByText(body)).toBeInViewport();
+      await expect(composer).toHaveValue("");
+      await expect(composer).toBeFocused();
+    }
+    expect(await pageScroll()).toBeLessThanOrEqual(0);
+  });
+
+  // Only a browser drops focus from a button that is switched off, or knows which of
+  // the desktop and touch controls it shows. Both once sent focus to the top of the page.
+  test("deleting a message asks first and keeps the keyboard's place, refused or not", async ({
+    page,
+    db,
+  }) => {
+    const friend = await db.createUser(uniqueUser("regret"));
+    const id = await db.seedConversation(friend.id, await db.getUserId(ALICE.username), 3);
+    await page.goto(`/messages/${id}`);
+    // Alice wrote the last one.
+    const row = page.locator("[data-slot='message-row']").last();
+    const opener = row.getByRole("button", { name: "Delete message" });
+    const dialog = page.getByRole("dialog", { name: "Delete this message?" });
+    const confirm = dialog.getByRole("button", { name: "Delete", exact: true });
+
+    await page.route("**/api/v1/messages/*", (route) =>
+      route.request().method() === "DELETE" ? route.abort() : route.fallback(),
+    );
+    await opener.press("Enter");
+    await confirm.press("Enter");
+    await expect(dialog.getByRole("alert")).toBeVisible();
+    await expect(confirm).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(opener).toBeFocused();
+    await expect(row).toContainText("Message 3 of 3");
+
+    await page.unroute("**/api/v1/messages/*");
+    await opener.press("Enter");
+    await confirm.press("Enter");
+    await expect(row).toHaveText("Message deleted");
+    await expect(row).toBeFocused();
+    await page.reload();
+    await expect(row).toHaveText("Message deleted");
+  });
+
   test("a first message lands as a request, accepting moves it to the inbox, and the reply arrives live", async ({
     page,
     bobPage,
@@ -127,13 +218,16 @@ test.describe("messages", () => {
     // Scoped to the thread pane: the conversation list's preview row carries
     // the same words, and an unscoped getByText would match both.
     await expect(bobPage.locator("section").getByText(firstMessage)).toBeVisible();
+    // Regression: the move dropped the focus, and with it whatever was typed next.
+    await expect(bobPage.getByRole("textbox", { name: "Write a message" })).toBeFocused();
 
     // Alice's side: a request, not an inbox row — her mail badge stays flat
     // while the requests entry carries its own count.
     await page.goto("/messages");
-    await expect(page.getByText("Message requests")).toBeVisible();
-    await expect.poll(async () => unreadOnMail(page), { timeout: 10_000 }).toBe(0);
+    // Both counts come in one answer: once the request shows, no number on the
+    // badge means zero.
     await expect(page.getByRole("link", { name: /Message requests.*1/ })).toBeVisible();
+    expect(await unreadOnMail(page)).toBe(0);
 
     await page.getByRole("link", { name: /Message requests/ }).click();
     await expect(page).toHaveURL(/\/messages\/requests$/);
@@ -157,13 +251,13 @@ test.describe("messages", () => {
     await expect(bobPage.locator("section").getByText(reply)).toBeVisible({
       timeout: 10_000,
     });
-    await expect.poll(async () => unreadOnMail(bobPage), { timeout: 10_000 }).toBe(0);
+    await expectNoUnreadMail(bobPage);
 
     // Recovery without the push: a reload of alice's thread keeps the
     // exchange, and her badge stays flat — she read it by opening it.
     await page.reload();
     await expect(page.locator("section").getByText(reply)).toBeVisible();
-    await expect.poll(async () => unreadOnMail(page), { timeout: 10_000 }).toBe(0);
+    await expectNoUnreadMail(page);
   });
 });
 

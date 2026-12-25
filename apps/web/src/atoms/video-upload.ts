@@ -1,6 +1,6 @@
 import { atom, type PrimitiveAtom } from "jotai";
 import { atomFamily } from "jotai-family";
-import { z } from "zod";
+import * as z from "zod/mini";
 import { VIDEO_INPUT_TYPES, VIDEO_MAX_BYTES } from "@my-tuums/api/constants";
 import { cancelVideoUpload } from "@/api/generated/api";
 import { reportClientError } from "@/lib/monitoring";
@@ -29,6 +29,19 @@ export const videoDraftAtomFamily = atomFamily<string, PrimitiveAtom<VideoDraft 
 
 export type VideoSelectionVerdict =
   { accepted: true } | { accepted: false; reason: VideoPreflightRejection };
+
+/**
+ * Which draft a scope currently holds. Inspecting a video or re-encoding images
+ * takes seconds, and the draft they were picked for can be discarded meanwhile:
+ * its dialog closed, its owner signed out. Navigation keeps both.
+ */
+const draftTokenAtomFamily = atomFamily<string, PrimitiveAtom<symbol>>(() => atom(Symbol()));
+
+/** Call it before staging media; the answer says whether that draft still stands. */
+export function draftGuard(scope: string): () => boolean {
+  const token = store.get(draftTokenAtomFamily(scope));
+  return () => store.get(draftTokenAtomFamily(scope)) === token;
+}
 
 const MAX_ATTEMPTS = 3;
 
@@ -125,7 +138,10 @@ export const selectVideoAtomFamily = atomFamily((scope: string) =>
       if (!VIDEO_INPUT_TYPES.some((type) => type === file.type)) {
         return { accepted: false, reason: "type" };
       }
+      const isSameDraft = draftGuard(scope);
       const verdict = await verify(file);
+      // Dropped, not refused: the composer that asked is gone.
+      if (!isSameDraft()) return { accepted: true };
       if (!verdict.ok) return { accepted: false, reason: verdict.reason };
       const previous = get(videoDraftAtomFamily(scope));
       previous?.controller.abort();
@@ -149,6 +165,7 @@ export function clearVideoDraft(scope: string, cancel = false): void {
   const draft = store.get(videoDraftAtomFamily(scope));
   draft?.controller.abort();
   store.set(videoDraftAtomFamily(scope), null);
+  store.set(draftTokenAtomFamily(scope), Symbol());
   if (cancel && draft?.videoId) cancelSession(draft.videoId);
 }
 
@@ -160,4 +177,6 @@ export function clearVideoUploadFamilies(): void {
   for (const scope of resumeVideoUploadAtomFamily.getParams())
     resumeVideoUploadAtomFamily.remove(scope);
   for (const scope of selectVideoAtomFamily.getParams()) selectVideoAtomFamily.remove(scope);
+  // A removed scope reads as a new draft, whether or not it ever held a video.
+  for (const scope of draftTokenAtomFamily.getParams()) draftTokenAtomFamily.remove(scope);
 }

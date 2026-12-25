@@ -16,7 +16,8 @@ import {
 import { and, eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { FEED_RANK_POOL_LIMIT, RANK_SNAPSHOT_INVALID_MESSAGE } from "./constants.js";
-import { upsertGames, type StagedGameRow } from "./games-sync.js";
+import type { StagedGameRow } from "./games-sync.js";
+import { upsertGames } from "./testing/games.js";
 import {
   anonContext,
   contextFor,
@@ -79,6 +80,7 @@ async function makePost(
 let viewer: TestUser;
 let cold: TestUser;
 let followed: TestUser;
+let followedReposter: TestUser;
 let strangerB: TestUser;
 let strangerC: TestUser;
 let strangerD: TestUser;
@@ -116,19 +118,16 @@ let pLikeSeedPost = "";
 
 beforeAll(async () => {
   await truncateAll();
-  await upsertGames(
-    db,
-    [
-      seedGame({ igdbId: 51, slug: "doom", hashtagKey: "doom", name: "DOOM" }),
-      seedGame({ igdbId: 52, slug: "hades", hashtagKey: "hades", name: "Hades" }),
-      seedGame({ igdbId: 53, slug: "celeste", hashtagKey: "celeste", name: "Celeste" }),
-    ],
-    new Date(),
-  );
+  await upsertGames(db, [
+    seedGame({ igdbId: 51, slug: "doom", hashtagKey: "doom", name: "DOOM" }),
+    seedGame({ igdbId: 52, slug: "hades", hashtagKey: "hades", name: "Hades" }),
+    seedGame({ igdbId: 53, slug: "celeste", hashtagKey: "celeste", name: "Celeste" }),
+  ]);
 
   viewer = await createTestUser();
   cold = await createTestUser();
   followed = await createTestUser();
+  followedReposter = await createTestUser();
   strangerB = await createTestUser();
   strangerC = await createTestUser();
   strangerD = await createTestUser();
@@ -145,7 +144,11 @@ beforeAll(async () => {
   ancientAuthor = await createTestUser();
   privateReposter = await createTestUser();
 
-  await db.insert(follow).values({ followerId: viewer.id, followingId: followed.id });
+  await db
+    .insert(follow)
+    .values(
+      [followed, followedReposter].map(({ id }) => ({ followerId: viewer.id, followingId: id })),
+    );
   await db.insert(gameFavorite).values({ gameId: 51, userId: viewer.id });
 
   pDoomOld = await makePost(strangerB.id, "#doom forever", 30);
@@ -185,8 +188,9 @@ beforeAll(async () => {
   await db.update(user).set({ isPrivate: true }).where(eq(user.id, privateReposter.id));
   await db.insert(postRepost).values({ postId: pPlainNew, userId: privateReposter.id });
 
-  // The bookmark tie: same instant, controlled tiebreak ids — the stranger's
-  // smaller id wins the tie, unless bookmarks secretly scored.
+  // The bookmark tie: two posts four hours old. The stranger's comes first,
+  // being the later insert (or, in the same millisecond, the smaller id),
+  // unless bookmarks secretly scored.
   const bookmarkSeed = await makePost(bookmarkAuthor.id, "seed bookmark post", 70);
   pBookmarkAuthorNew = await makePost(bookmarkAuthor.id, "more from s2", 4, {
     id: "22222222-2222-2222-8222-222222222222",
@@ -210,8 +214,8 @@ beforeAll(async () => {
   await db.insert(postLike).values({ postId: root, userId: viewer.id });
   await db.insert(postLike).values({ postId: pHades, userId: viewer.id });
   await db.insert(postBookmark).values({ postId: bookmarkSeed, userId: viewer.id });
-  // A self-repost (dual-arm dedup case) and a stranger amplification.
-  await db.insert(postRepost).values({ postId: pFollowOld, userId: followed.id });
+  // A followed author's post (dual-arm dedup case) and a stranger's, both amplified.
+  await db.insert(postRepost).values({ postId: pFollowOld, userId: followedReposter.id });
   await db.insert(postRepost).values({ postId: pDoomOld, userId: followed.id });
   await db.insert(followRequest).values({ requesterId: viewer.id, targetId: requestedAuthor.id });
 });
@@ -266,7 +270,7 @@ describe("ranked global (For you)", () => {
     const positions = new Map(page.items.map((item, index) => [item.id, index]));
     // The followed post carries follow plus like-author affinity; the
     // newcomer's two-topic match plus freshness still wins. (pFollowOld is
-    // excluded as the comparator: its self-repost refreshes its event.)
+    // excluded as the comparator: its repost refreshes its event.)
     expect(positions.get(pLikedTopicNew)).toBeLessThan(
       positions.get(pLikeSeedPost) ?? Number.MAX_SAFE_INTEGER,
     );
@@ -405,15 +409,16 @@ describe("ranked global (For you)", () => {
     const reader = await createTestUser();
     const author = await createTestUser();
     const q = `pagination-${reader.id}`;
-    for (let i = 0; i < 6; i += 1) await makePost(author.id, `${q} ${i}`, i + 1);
+    for (let i = 0; i < 12; i += 1) await makePost(author.id, `${q} ${i}`, i + 1);
     const first = await api.post.list(rankedContext(reader), {
       feed: "global",
       ranked: true,
       q,
-      limit: 6,
+      limit: 12,
     });
-    expect(first.items).toHaveLength(6);
-    for (const item of first.items.slice(0, 3)) {
+    expect(first.items).toHaveLength(12);
+    // More than the first read of a page of 2 covers, so it takes a second one.
+    for (const item of first.items.slice(0, 9)) {
       await db.update(post).set({ isPrivate: true }).where(eq(post.id, item.id));
     }
     const resumed = await api.post.list(rankedContext(reader), {
@@ -424,7 +429,7 @@ describe("ranked global (For you)", () => {
       snapshotId: first.ranking?.snapshotId,
     });
     expect(resumed.items.map((item) => item.id)).toEqual(
-      first.items.slice(3, 5).map((item) => item.id),
+      first.items.slice(9, 11).map((item) => item.id),
     );
     expect(resumed.nextCursor).not.toBeNull();
     const last = await api.post.list(rankedContext(reader), {
@@ -434,7 +439,7 @@ describe("ranked global (For you)", () => {
       limit: 2,
       cursor: resumed.nextCursor ?? undefined,
     });
-    expect(last.items.map((item) => item.id)).toEqual(first.items.slice(5).map((item) => item.id));
+    expect(last.items.map((item) => item.id)).toEqual(first.items.slice(11).map((item) => item.id));
     expect(last.nextCursor).toBeNull();
   });
 
@@ -467,9 +472,9 @@ describe("ranked Following", () => {
     expect(ids).toContain(pDoomOld);
     expect(ids).not.toContain(pPlainNew);
     expect(ids).not.toContain(pHades);
-    // The self-repost deduplicates to one event, attributed to the reposter.
+    // Authored and reposted inside Following: one event, attributed to the reposter.
     const followEvent = page.items.find((item) => item.id === pFollowOld);
-    expect(followEvent?.repostedBy?.id).toBe(followed.id);
+    expect(followEvent?.repostedBy?.id).toBe(followedReposter.id);
     // The stranger's original arrives only as the followed repost event.
     expect(page.items.find((item) => item.id === pDoomOld)?.repostedBy?.id).toBe(followed.id);
     // Following carries no suggestions by design: its candidates are the
@@ -485,12 +490,12 @@ describe("ranked Following", () => {
     });
     const snapshotId = first.ranking?.snapshotId;
     const before = first.items.find((item) => item.id === pFollowOld);
-    expect(before?.repostedBy?.id).toBe(followed.id);
+    expect(before?.repostedBy?.id).toBe(followedReposter.id);
     const position = first.items.findIndex((item) => item.id === pFollowOld);
 
     await db
       .delete(postRepost)
-      .where(and(eq(postRepost.postId, pFollowOld), eq(postRepost.userId, followed.id)));
+      .where(and(eq(postRepost.postId, pFollowOld), eq(postRepost.userId, followedReposter.id)));
     try {
       const resumed = await api.post.list(rankedContext(viewer), {
         feed: "following",
@@ -504,7 +509,7 @@ describe("ranked Following", () => {
       expect(resumed.items[position]?.id).toBe(pFollowOld);
       expect(resumed.items[position]?.repostedBy).toBeNull();
     } finally {
-      await db.insert(postRepost).values({ postId: pFollowOld, userId: followed.id });
+      await db.insert(postRepost).values({ postId: pFollowOld, userId: followedReposter.id });
     }
   });
 });

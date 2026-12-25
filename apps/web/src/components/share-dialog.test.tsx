@@ -70,6 +70,17 @@ describe("ShareDialog", () => {
     await waitFor(() => expect(writeText).toHaveBeenCalledWith(`${SITE_ORIGIN}/post/share-me`));
   });
 
+  // Wave 11A: only the feed laid out Arabic and Hebrew right to left.
+  it("lets the author's name and the text each choose their own direction", async () => {
+    const store = createStore();
+    const author = makeAuthor({ name: "ليلى الفارسي" });
+    store.set(shareDialogAtom, makePost({ content: "שלום @alice", author }));
+    await renderWithProviders(<ShareDialog />, { store });
+
+    expect(await screen.findByText("ليلى الفارسي")).toHaveAttribute("dir", "auto");
+    expect(screen.getByText("שלום @alice")).toHaveAttribute("dir", "auto");
+  });
+
   it("stays open after a copy — the URL stays readable and re-copiable", async () => {
     const store = createStore();
     const post = makePost({ id: "twice" });

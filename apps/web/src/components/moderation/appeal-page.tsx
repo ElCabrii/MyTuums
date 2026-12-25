@@ -4,6 +4,7 @@ import { Link, getRouteApi } from "@tanstack/react-router";
 import { RestApiError } from "@/api/rest-client";
 import { APPEAL_REASON_MAX_LENGTH, APPEAL_REASON_MIN_LENGTH } from "@my-tuums/api/constants";
 import {
+  appealCheckFamily,
   appealOpenAtom,
   appealPreviewFamily,
   appealReasonAtom,
@@ -56,10 +57,13 @@ function AppealPreview({ token, postId }: { token?: string; postId?: string }) {
   if (!post) return null;
 
   return (
-    <div className="border-border/60 bg-muted/30 space-y-2 rounded-lg border p-3 text-left">
+    <div className="border-border/60 bg-muted/30 space-y-2 rounded-lg border p-3 text-start">
       <p className="text-muted-foreground text-xs font-medium">{m.appeal_preview_title()}</p>
       {post.content ? (
-        <p className="text-foreground/90 text-sm leading-relaxed break-words whitespace-pre-line">
+        <p
+          dir="auto"
+          className="text-foreground/90 text-sm leading-relaxed break-words whitespace-pre-line"
+        >
           {post.content}
         </p>
       ) : (
@@ -78,6 +82,7 @@ function AppealPreview({ token, postId }: { token?: string; postId?: string }) {
 /** The data-backed half of the appeal page — keyed per identifier by its parent. */
 function AppealCard({ token, postId }: { token?: string; postId?: string }) {
   const isSignedIn = useAtomValue(isSignedInAtom);
+  const check = useAtomValue(appealCheckFamily(encodeAppealKey({ token, postId })));
   const appealOpen = useAtomValue(appealOpenAtom);
   const [reason, setReason] = useAtom(appealReasonAtom);
   // Clears the draft once a submission succeeds — see `resetAppealReasonEffect`.
@@ -92,14 +97,18 @@ function AppealCard({ token, postId }: { token?: string; postId?: string }) {
     vars = { postId, reason: trimmed };
   }
 
+  // The check only ever speaks for the link. A check that failed for another
+  // reason (offline, maintenance, a spent budget) must not block an appeal.
+  const refusal =
+    check.error instanceof RestApiError && check.error.code === "BAD_REQUEST" ? check.error : null;
   // An invalid link or a missing login cannot be fixed by submitting again, so
   // those replace the form; any other failure keeps it, with the reason typed.
-  const failure = appealOpen.isError ? appealOpen.error : null;
+  const failure = appealOpen.isError ? appealOpen.error : refusal;
   const failureEndsAppeal =
     failure instanceof RestApiError &&
     (failure.code === "BAD_REQUEST" || failure.code === "UNAUTHORIZED");
 
-  // The four card states, as positive-form branches — the same chain the
+  // The five card states, as positive-form branches — the same chain the
   // route rendered as nested ternaries, minus the readability tax.
   let cardContent: ReactNode;
   if (hasIdentifier && appealOpen.isSuccess) {
@@ -121,16 +130,23 @@ function AppealCard({ token, postId }: { token?: string; postId?: string }) {
           {failure instanceof RestApiError && failure.code === "UNAUTHORIZED" && !isSignedIn ? (
             <>
               {m.appeal_sign_in()}{" "}
-              <Link
-                to="/login"
-                className="text-link hover:text-link/80 underline underline-offset-2"
-              >
+              <Link to="/login" className="text-link underline underline-offset-2">
                 {m.auth_log_in()}
               </Link>
             </>
           ) : (
             localizeApiError(failure, m.appeal_error_body())
           )}
+        </p>
+      </>
+    );
+  } else if (hasIdentifier && (check.isPending || check.isFetching)) {
+    // Fetching counts too: coming back to a link shows its last answer until the new one.
+    cardContent = (
+      <>
+        <h1 className="text-xl font-bold tracking-tight">{m.appeal_title()}</h1>
+        <p role="status" className="text-muted-foreground text-sm">
+          {m.appeal_checking()}
         </p>
       </>
     );
@@ -153,6 +169,7 @@ function AppealCard({ token, postId }: { token?: string; postId?: string }) {
           </label>
           <Textarea
             id="appeal-reason"
+            dir="auto"
             value={reason}
             onChange={(event) => setReason(event.target.value)}
             maxLength={APPEAL_REASON_MAX_LENGTH}
@@ -163,7 +180,8 @@ function AppealCard({ token, postId }: { token?: string; postId?: string }) {
         </div>
         <Button
           className="w-full"
-          disabled={!vars || trimmed.length < APPEAL_REASON_MIN_LENGTH || appealOpen.isPending}
+          // Counted as the server counts its minimum: one emoji is one character, not two.
+          disabled={!vars || [...trimmed].length < APPEAL_REASON_MIN_LENGTH || appealOpen.isPending}
           onClick={() => vars && appealOpen.mutate(vars)}
         >
           {appealOpen.isPending ? m.appeal_submitting() : m.appeal_submit()}

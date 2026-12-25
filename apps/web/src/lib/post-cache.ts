@@ -26,11 +26,11 @@ export const POST_CACHE_KEYS = [
   searchPostsQueryKeyPrefix,
 ];
 
-/** Every cached `post.list` entry as [queryKey, data] — the read unit for {@link readCachedPost}. */
+/** Every cached post-list entry as [queryKey, data] — the read unit for {@link readCachedPost}. */
 type CachedFeeds = [readonly unknown[], InfiniteData<PostListPage> | undefined][];
-/** Every cached `post.thread` entry as [queryKey, data] — the read unit for {@link readCachedPost}. */
+/** Every cached thread entry as [queryKey, data] — the read unit for {@link readCachedPost}. */
 type CachedThreads = [readonly unknown[], Thread | undefined][];
-/** Every cached `search.posts` entry as [queryKey, data] — the read unit for {@link readCachedPost}. */
+/** Every cached post-search entry as [queryKey, data] — the read unit for {@link readCachedPost}. */
 type CachedSearchPosts = [readonly unknown[], InfiniteData<SearchPostsPage> | undefined][];
 
 /**
@@ -52,7 +52,7 @@ export type PostSnapshotScope = "like" | "bookmark" | "repost";
  * it can be undone.
  *
  * Scoped to a single id on purpose: likes on two different posts are
- * genuinely concurrent (see the `scope` note in `atoms/like.ts`), so a
+ * genuinely concurrent (see `atoms/optimistic-toggle.ts`), so a
  * failed like on post A must not replay cached state that post B's mutation
  * — or confirmation — has since written into the same feed/thread/search
  * entries. The snapshot is therefore just A's own row, and
@@ -152,14 +152,14 @@ export function readCachedPost(queryClient: QueryClient, postId: string): Post |
  * A post is cached in three structurally different shapes, and every helper here
  * has to cover all of them:
  *
- * - `post.list` — paginated `InfiniteData`, one entry per (feed, author,
+ * - Post lists — paginated `InfiniteData`, one entry per (feed, author,
  *   parent, filters) combination. A post can be in several at once: the home
  *   timeline, its author's profile feed, the reply list under whatever it
  *   replies to, and any filtered Discover view (`q`, `gameSlug`) it matches.
- * - `post.thread` — a flat `{ post, ancestors }` object, one entry per open
+ * - Threads — a flat `{ post, ancestors }` object, one entry per open
  *   permalink. The focused post lives here, and so does every ancestor above
  *   it.
- * - `search.posts` — the same paginated `InfiniteData` shape as `post.list`,
+ * - Post searches — the same paginated `InfiniteData` shape as post lists,
  *   one entry per query. A search result is a real, cached home for a post
  *   that may exist in no feed and no thread.
  *
@@ -200,7 +200,7 @@ export function updatePostEverywhere(
       : cached,
   );
 
-  // `search.posts` is a third home for the paginated shape: its items are the
+  // Post search is a third home for the paginated shape: its items are the
   // same `Post` rows, so a like on one must patch it here too or the button
   // would sit stale until the results were refetched.
   queryClient.setQueriesData<InfiniteData<SearchPostsPage>>(
@@ -223,7 +223,7 @@ export function updatePostEverywhere(
  * half of a confirmed un-bookmark, so the saved list updates on click instead
  * of on the next unrelated refetch.
  *
- * Targets ONLY that feed's cache: the key narrows the shared `post.list`
+ * Targets ONLY that feed's cache: the key narrows the shared post-list
  * prefix by the `feed: "bookmarks"` input discriminator, so the post's rows
  * in the home timeline, profile feeds, reply lists, threads and search
  * results all stay — an un-bookmark is not a deletion, and those surfaces
@@ -234,8 +234,8 @@ export function updatePostEverywhere(
  * still sits untouched on each page — cursors were computed from page
  * boundaries, never from the rows the client happens to hold, so a shorter
  * page cannot make a later "Load more" skip or repeat. The bookmarks feed
- * never carries inline continuations (the server refuses `feed: "bookmarks"`
- * combined with the reply scoping inputs), so `items` is the whole page.
+ * never carries inline continuations (`GET /api/v1/me/bookmarks` takes no
+ * reply scoping), so `items` is the whole page.
  */
 export function removePostFromBookmarksFeed(queryClient: QueryClient, postId: string): void {
   queryClient.setQueriesData<InfiniteData<PostListPage>>(
@@ -260,7 +260,7 @@ export function removePostFromBookmarksFeed(queryClient: QueryClient, postId: st
  * rediscovered shorter (issue #127). Cancellation is initiated (fire-and-forget)
  * before the snapshot; the snapshot and patch then run synchronously with no
  * `await` between them, so no refetch can land between the read and the write
- * to poison the rollback. Returns the snapshot for `onError` to feed
+ * to poison the rollback. Returns the snapshot to feed
  * {@link restorePosts} — `undefined` when the post was cached nowhere (then
  * the patch is a no-op and there is nothing to undo). `owns` records which
  * mutation family the patch belongs to, so the rollback below stays

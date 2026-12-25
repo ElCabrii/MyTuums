@@ -14,7 +14,8 @@ import {
 import { restRequest } from "../testing/rest.js";
 import { api } from "../testing/api.js";
 import { searchPosts, searchTypeahead, searchUsers } from "../search.js";
-import { upsertGames, type StagedGameRow } from "../games-sync.js";
+import type { StagedGameRow } from "../games-sync.js";
+import { upsertGames } from "../testing/games.js";
 import { RATE_LIMITS, type RateLimiter } from "../rate-limit.js";
 import { createRateLimiter } from "../testing/rate-limiter.js";
 import {
@@ -173,18 +174,14 @@ describe("REST equals the search service", () => {
       { username: `${tag}alpha`, createdAt: new Date("2026-01-01T00:00:00.000Z") },
       { username: `${tag}beta`, createdAt: new Date("2026-01-02T00:00:00.000Z") },
     ]);
-    await upsertGames(
-      db,
-      [
-        seedGame({
-          igdbId: 920_001,
-          slug: `${tag}-game`,
-          hashtagKey: `${tag}game`,
-          name: `${tag} Quest`,
-        }),
-      ],
-      new Date(),
-    );
+    await upsertGames(db, [
+      seedGame({
+        igdbId: 920_001,
+        slug: `${tag}-game`,
+        hashtagKey: `${tag}game`,
+        name: `${tag} Quest`,
+      }),
+    ]);
 
     const { response, body } = await restJson(`/api/v1/search/typeahead?q=${tag}`, viewer);
     expect(response.status).toBe(200);
@@ -227,18 +224,14 @@ describe("REST equals the search service", () => {
     const author = await createTestUser();
     const tag = uniqueTag();
     const base = Date.UTC(2026, 0, 1);
-    await upsertGames(
-      db,
-      [
-        seedGame({
-          igdbId: 920_002,
-          slug: `${tag}-game`,
-          hashtagKey: `${tag}game`,
-          name: `${tag} Quest`,
-        }),
-      ],
-      new Date(),
-    );
+    await upsertGames(db, [
+      seedGame({
+        igdbId: 920_002,
+        slug: `${tag}-game`,
+        hashtagKey: `${tag}game`,
+        name: `${tag} Quest`,
+      }),
+    ]);
     for (let i = 0; i < 5; i += 1) {
       await seedPost(author.id, `${tag} loves #${tag}game`, new Date(base + i * 17));
     }

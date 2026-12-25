@@ -42,7 +42,8 @@ import { PostAttachmentGrid } from "@/components/post-attachment-grid";
 import { PostTimestamps } from "@/components/post-timestamps";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { cn } from "cn";
 import {
   Card,
   CardAction,
@@ -76,9 +77,11 @@ import { Textarea } from "@/components/ui/textarea";
 import { reasonBadgeVariant, reasonLabel, roleLabel } from "@/components/moderation/labels";
 import { LoadErrorAlert } from "@/components/load-error-alert";
 import { UserAvatar } from "@/components/user-avatar";
-import { formatDateTime, formatJoinDate, formatRelativeTime } from "@/lib/format";
+import { RelativeTime } from "@/components/relative-time";
+import { formatDateTime, formatJoinDate } from "@/lib/format";
 import type { ModerationCaseDetail } from "@/lib/api-types";
 import { lostToError } from "@/lib/load-error";
+import { messagePreview } from "@/lib/message-preview";
 import { handleOf } from "@/lib/user";
 import { localizeApiError } from "@/lib/api-error-message";
 import { m } from "@/paraglide/messages.js";
@@ -209,6 +212,7 @@ function CaseBody({ detail }: { detail: ModerationCaseDetail }) {
 
       <ReportsSection
         reports={detail.reports}
+        target={detail.target}
         targetEditedAt={targetPost?.editedAt ?? null}
         currentContent={targetPost?.content ?? null}
       />
@@ -225,6 +229,19 @@ function CaseBody({ detail }: { detail: ModerationCaseDetail }) {
     </div>
   );
 }
+
+/** Wraps rather than truncates: a moderator has to see exactly whose case this is. */
+function TargetName({ name, handle }: { name?: string | null; handle: string | null }) {
+  return (
+    <span className="min-w-0 wrap-anywhere">
+      <span dir="auto">{name || m.user_unknown()}</span>
+      {handle && <span className="text-muted-foreground text-xs font-normal"> @{handle}</span>}
+    </span>
+  );
+}
+
+/** A phone has no room for the card's link beside the name: it goes below. */
+const STACKED_ON_PHONES = "max-sm:flex max-sm:flex-col";
 
 /**
  * The message being moderated (issue #408): the live row when it survives
@@ -258,17 +275,12 @@ function TargetMessageCard({
               <MailQuestion className="size-4" />
             </span>
           )}
-          <span className="truncate">{target.sender?.name || m.user_unknown()}</span>
-          {senderHandle && (
-            <span className="text-muted-foreground truncate text-xs font-normal">
-              @{senderHandle}
-            </span>
-          )}
+          <TargetName name={target.sender?.name} handle={senderHandle} />
         </CardTitle>
         <CardDescription className="flex flex-wrap items-center gap-1.5">
           {target.message && (
             <span className="text-xs" title={formatDateTime(target.message.createdAt, locale)}>
-              {formatRelativeTime(target.message.createdAt, locale, m.post_just_now())}
+              <RelativeTime date={target.message.createdAt} />
             </span>
           )}
           {target.message?.deletedAt && (
@@ -278,7 +290,10 @@ function TargetMessageCard({
       </CardHeader>
       <CardContent className="space-y-3">
         {target.message ? (
-          <p className="text-foreground/90 text-sm leading-relaxed break-words whitespace-pre-line">
+          <p
+            dir="auto"
+            className="text-foreground/90 text-sm leading-relaxed break-words whitespace-pre-line"
+          >
             {target.message.body}
           </p>
         ) : (
@@ -302,7 +317,7 @@ function TargetMessageCard({
                   {row.senderHandle ? `@${row.senderHandle}` : m.user_unknown()}
                   {": "}
                 </span>
-                {row.body}
+                <span dir="auto">{row.body}</span>
                 {"attachments" in row && (
                   <MessageAttachments attachments={row.attachments} mine={false} />
                 )}
@@ -325,7 +340,7 @@ function TargetPostCard({
 
   return (
     <Card size="sm">
-      <CardHeader>
+      <CardHeader className={STACKED_ON_PHONES}>
         <CardTitle className="flex min-w-0 items-center gap-2">
           <UserAvatar
             user={target.author}
@@ -333,12 +348,7 @@ function TargetPostCard({
             className="size-8"
             fallbackClassName="text-xs"
           />
-          <span className="truncate">{target.author.name || m.user_unknown()}</span>
-          {authorHandle && (
-            <span className="text-muted-foreground truncate text-xs font-normal">
-              @{authorHandle}
-            </span>
-          )}
+          <TargetName name={target.author.name} handle={authorHandle} />
         </CardTitle>
         <CardDescription className="flex flex-wrap items-center gap-1.5">
           {/* The shared timestamp + "Edited" marker, so the case view says a
@@ -354,29 +364,23 @@ function TargetPostCard({
         <CardAction>
           {/* A new tab, not a navigation: reading the post in context must not
               cost the moderator the case they are half-way through. */}
-          <Button
-            variant="ghost"
-            size="xs"
-            nativeButton={false}
-            render={
-              <Link
-                to="/post/$postId"
-                params={{ postId: target.id }}
-                target="_blank"
-                rel="noreferrer"
-              />
-            }
+          <Link
+            to="/post/$postId"
+            params={{ postId: target.id }}
+            target="_blank"
+            rel="noreferrer"
+            className={cn(buttonVariants({ variant: "ghost", size: "xs" }))}
           >
             <ExternalLink />
             {m.moderation_case_open_post()}
-          </Button>
+          </Link>
         </CardAction>
       </CardHeader>
       <CardContent className="space-y-3">
         {/* An image-only post carries `content: ""` (issue #202); omitting the
             paragraph keeps the card free of a blank block above the grid. */}
         {target.content && (
-          <p className="text-sm break-words whitespace-pre-line">
+          <p dir="auto" className="text-sm break-words whitespace-pre-line">
             <LinkedText text={target.content} />
           </p>
         )}
@@ -413,7 +417,7 @@ function TargetPostCard({
                 className="size-6"
                 fallbackClassName="text-[10px]"
               />
-              <span className="truncate text-sm font-medium">
+              <span dir="auto" className="truncate text-sm font-medium">
                 {target.quoted.author.name || m.user_unknown()}
               </span>
               {handleOf(target.quoted.author) && (
@@ -423,7 +427,7 @@ function TargetPostCard({
               )}
             </div>
             {target.quoted.content && (
-              <p className="text-sm break-words whitespace-pre-line">
+              <p dir="auto" className="text-sm break-words whitespace-pre-line">
                 <LinkedText text={target.quoted.content} />
               </p>
             )}
@@ -500,7 +504,7 @@ function EditHistorySection({
             size="xs"
           >
             <ItemContent className="space-y-0.5">
-              <p className="text-sm break-words whitespace-pre-line">
+              <p dir="auto" className="text-sm break-words whitespace-pre-line">
                 <LinkedText text={version.content} />
               </p>
               <ItemTitle>
@@ -508,9 +512,10 @@ function EditHistorySection({
                   className="text-muted-foreground text-xs font-normal"
                   title={formatDateTime(version.createdAt, locale)}
                 >
-                  {m.moderation_case_edit_history_replaced({
-                    time: formatRelativeTime(version.createdAt, locale, m.post_just_now()),
-                  })}
+                  <RelativeTime
+                    date={version.createdAt}
+                    sentence={(time) => m.moderation_case_edit_history_replaced({ time })}
+                  />
                 </span>
               </ItemTitle>
             </ItemContent>
@@ -537,7 +542,7 @@ function TargetUserCard({
 
   return (
     <Card size="sm">
-      <CardHeader>
+      <CardHeader className={STACKED_ON_PHONES}>
         <CardTitle className="flex min-w-0 items-center gap-2">
           <UserAvatar
             user={target}
@@ -545,12 +550,7 @@ function TargetUserCard({
             className="size-8"
             fallbackClassName="text-xs"
           />
-          <span className="truncate">{target.name || m.user_unknown()}</span>
-          {userHandle && (
-            <span className="text-muted-foreground truncate text-xs font-normal">
-              @{userHandle}
-            </span>
-          )}
+          <TargetName name={target.name} handle={userHandle} />
         </CardTitle>
         <CardDescription className="flex flex-wrap items-center gap-1.5">
           <Badge variant="outline">{roleLabel(target.role ?? "user")}</Badge>
@@ -574,28 +574,22 @@ function TargetUserCard({
         </CardDescription>
         {userHandle && (
           <CardAction>
-            <Button
-              variant="ghost"
-              size="xs"
-              nativeButton={false}
-              render={
-                <Link
-                  to="/@{$username}"
-                  params={{ username: userHandle }}
-                  target="_blank"
-                  rel="noreferrer"
-                />
-              }
+            <Link
+              to="/@{$username}"
+              params={{ username: userHandle }}
+              target="_blank"
+              rel="noreferrer"
+              className={cn(buttonVariants({ variant: "ghost", size: "xs" }))}
             >
               <ExternalLink />
               {m.moderation_case_view_profile()}
-            </Button>
+            </Link>
           </CardAction>
         )}
       </CardHeader>
       <CardContent className="space-y-3">
         {target.bio && (
-          <p className="text-muted-foreground text-sm break-words whitespace-pre-line">
+          <p dir="auto" className="text-muted-foreground text-sm break-words whitespace-pre-line">
             <LinkedText text={target.bio} />
           </p>
         )}
@@ -620,15 +614,19 @@ function TargetUserCard({
  * whenever it differs from what currently stands — the reporter's own
  * evidence, not a reconstruction from the edit history's timestamps —
  * beside an "edited after this report" badge when the last edit landed
- * after the report was filed. User-target reports carry no snapshot and
- * no edit axis, so neither renders there.
+ * after the report was filed. A message report always quotes the reported
+ * message: each reporter sent a copy, and the card above shows only the newest.
+ * User-target reports carry no snapshot and no edit axis, so neither renders
+ * there.
  */
 function ReportsSection({
   reports,
+  target,
   targetEditedAt,
   currentContent,
 }: {
   reports: ModerationCaseDetail["reports"];
+  target: ModerationCaseDetail["target"];
   targetEditedAt: Date | null;
   currentContent: string | null;
 }) {
@@ -663,7 +661,7 @@ function ReportsSection({
                       className="text-muted-foreground text-xs font-normal"
                       title={formatDateTime(report.createdAt, locale)}
                     >
-                      {formatRelativeTime(report.createdAt, locale, m.post_just_now())}
+                      <RelativeTime date={report.createdAt} />
                     </span>
                     {targetEditedAt && targetEditedAt > report.createdAt && (
                       <Badge variant="secondary">
@@ -676,14 +674,11 @@ function ReportsSection({
                       live text: an unedited post needs no quote — the content
                       card above already says exactly what was reported. */}
                   {report.snapshotContent !== null && report.snapshotContent !== currentContent && (
-                    <div>
-                      <p className="text-muted-foreground text-xs font-medium">
-                        {m.moderation_case_report_snapshot_title()}
-                      </p>
-                      <p className="text-sm break-words whitespace-pre-line">
-                        <LinkedText text={report.snapshotContent} />
-                      </p>
-                    </div>
+                    <ReportQuote
+                      words={report.snapshotContent}
+                      reporterId={report.reporterId}
+                      target={target}
+                    />
                   )}
                 </ItemContent>
                 {report.resolvedAt && (
@@ -702,6 +697,45 @@ function ReportsSection({
         )}
       </CardContent>
     </Card>
+  );
+}
+
+/**
+ * What one report was raised against. A message sent without words is quoted as
+ * the media that reporter's copy holds, or not at all once both were erased.
+ */
+function ReportQuote({
+  words,
+  reporterId,
+  target,
+}: {
+  words: string;
+  reporterId: string;
+  target: ModerationCaseDetail["target"];
+}) {
+  const copy =
+    target.kind === "message"
+      ? target.evidence.find((entry) => entry.reporterId === reporterId)?.snapshot
+      : undefined;
+  // The reported message is the last of its copy; copies of version 1 list no media.
+  const media = copy?.version === 2 ? copy.messages.at(-1)?.attachments[0] : undefined;
+  if (target.kind === "message" && !words && !media) return null;
+
+  return (
+    <div>
+      <p className="text-muted-foreground text-xs font-medium">
+        {m.moderation_case_report_snapshot_title()}
+      </p>
+      <p dir="auto" className="text-sm break-words whitespace-pre-line">
+        {!words && media ? (
+          <span className="text-muted-foreground italic">
+            {messagePreview({ body: words, mediaKind: media.kind })}
+          </span>
+        ) : (
+          <LinkedText text={words} />
+        )}
+      </p>
+    </div>
   );
 }
 
@@ -740,12 +774,14 @@ function AppealSection({ appeal }: { appeal: ModerationCaseDetail["appeals"][num
         )}
       </CardHeader>
       <CardContent className="space-y-3">
-        <p className="text-sm break-words whitespace-pre-line">{appeal.reason}</p>
+        <p dir="auto" className="text-sm break-words whitespace-pre-line">
+          {appeal.reason}
+        </p>
         <p
           className="text-muted-foreground text-xs"
           title={formatDateTime(appeal.createdAt, locale)}
         >
-          {formatRelativeTime(appeal.createdAt, locale, m.post_just_now())}
+          <RelativeTime date={appeal.createdAt} />
         </p>
         {isOpen && (
           <>
@@ -878,15 +914,22 @@ function PostActions({
 
   if (target.removedAt) {
     return (
-      <Button
-        variant="outline"
-        className="w-full"
-        disabled={restorePost.isPending}
-        onClick={() => restorePost.mutate({ postId: target.id })}
-      >
-        <Undo2 />
-        {m.moderation_restore_post()}
-      </Button>
+      <div className="space-y-2">
+        {restorePost.isError && (
+          <FieldError>
+            {localizeApiError(restorePost.error, m.moderation_restore_error())}
+          </FieldError>
+        )}
+        <Button
+          variant="outline"
+          className="w-full"
+          disabled={restorePost.isPending}
+          onClick={() => restorePost.mutate({ postId: target.id })}
+        >
+          <Undo2 />
+          {m.moderation_restore_post()}
+        </Button>
+      </div>
     );
   }
 
@@ -925,8 +968,8 @@ function PostActions({
 /**
  * Suspend, ban (staff), or lift whatever the account is already under.
  *
- * The lift is staff-only, matching `unbanUser`'s `staffProcedure` gate
- * server-side (`packages/api/src/moderation.ts`) — the same reasoning as Ban
+ * The lift is staff-only, matching the unban route's own gate
+ * (`packages/api/src/rest/moderation/routes.ts`) — the same reasoning as Ban
  * below: a moderator who saw the button would have it 403 on click.
  */
 function UserActions({
@@ -946,15 +989,25 @@ function UserActions({
   if (target.banned) {
     if (!isStaff) return null;
     return (
-      <Button
-        variant="outline"
-        className="w-full"
-        disabled={unbanUser.isPending}
-        onClick={() => unbanUser.mutate({ userId: target.id })}
-      >
-        <Undo2 />
-        {target.banExpires ? m.moderation_unsuspend() : m.moderation_unban()}
-      </Button>
+      <div className="space-y-2">
+        {unbanUser.isError && (
+          <FieldError>
+            {localizeApiError(
+              unbanUser.error,
+              target.banExpires ? m.moderation_unsuspend_error() : m.moderation_unban_error(),
+            )}
+          </FieldError>
+        )}
+        <Button
+          variant="outline"
+          className="w-full"
+          disabled={unbanUser.isPending}
+          onClick={() => unbanUser.mutate({ userId: target.id })}
+        >
+          <Undo2 />
+          {target.banExpires ? m.moderation_unsuspend() : m.moderation_unban()}
+        </Button>
+      </div>
     );
   }
 

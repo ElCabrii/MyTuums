@@ -16,10 +16,6 @@ import { m } from "@/paraglide/messages.js";
  * QR code that simply will not scan — cannot otherwise finish setup, because
  * the QR image is the only place the shared secret appears.
  *
- * One component used by both enrolment surfaces (the settings card and the
- * `/welcome` offer) so the two cannot drift, which is the same reason those
- * two already share the enrolment atoms.
- *
  * Collapsed by default and never rendered outside the active `verify` step:
  * the secret IS the second factor, so it should not sit on screen for the
  * majority who scanned the code. It lives only in `twoFactorSetupAtom` (in

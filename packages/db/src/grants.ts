@@ -28,8 +28,8 @@ export interface AppGrantOptions {
 
 /**
  * Idempotent: every statement grants or revokes to a final state, so a second
- * run changes nothing. Grants cover exactly what a request needs — tables,
- * sequences, functions (including the search fold) — and never the `drizzle`
+ * run changes nothing. Grants cover exactly what a request needs — connecting,
+ * tables, sequences, functions (including the search fold) — and never the `drizzle`
  * ledger schema or write access to the read-only environment marker.
  */
 export async function applyAppGrants(
@@ -46,6 +46,19 @@ export async function applyAppGrants(
 
   await client.query("begin");
   try {
+    // Explicit, so the login still connects once PUBLIC loses CONNECT.
+    const current = await client.query<{ name: string }>("select current_database() as name");
+    await client.query(`grant connect on database ${quote(current.rows[0].name)} to ${role}`);
+    // A login that may not grant CONNECT only gets a warning, so check the result.
+    const connect = await client.query<{ allowed: boolean }>(
+      "select has_database_privilege($1, current_database(), 'CONNECT') as allowed",
+      [options.appRole],
+    );
+    if (!connect.rows[0].allowed) {
+      throw new Error(
+        `The app role ${options.appRole} cannot connect to this database; its owner must grant CONNECT.`,
+      );
+    }
     await client.query(`revoke create on schema public from ${role}`);
     await client.query(`grant usage on schema public to ${role}`);
     await client.query(

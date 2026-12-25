@@ -3,6 +3,7 @@ import {
   reportDialogAtom,
   blockDialogAtom,
   deletePostDialogAtom,
+  deleteMessageDialogAtom,
   editPostDialogAtom,
   quoteDialogAtom,
 } from "@/atoms/dialog-targets";
@@ -19,6 +20,11 @@ const BlockDialog = lazy(() =>
 const DeletePostDialog = lazy(() =>
   import("@/components/delete-post-dialog").then((mod) => ({ default: mod.DeletePostDialog })),
 );
+const DeleteMessageDialog = lazy(() =>
+  import("@/components/delete-message-dialog").then((mod) => ({
+    default: mod.DeleteMessageDialog,
+  })),
+);
 const EditPostDialog = lazy(() =>
   import("@/components/edit-post-dialog").then((mod) => ({ default: mod.EditPostDialog })),
 );
@@ -33,6 +39,7 @@ const defaultDialogs = {
   ReportDialog,
   BlockDialog,
   DeletePostDialog,
+  DeleteMessageDialog,
   EditPostDialog,
   QuoteDialog,
   ShareDialog,
@@ -44,8 +51,15 @@ export function GlobalDialogs({
 }: {
   dialogs?: { [Name in keyof typeof defaultDialogs]: ComponentType };
 }) {
-  const { ReportDialog, BlockDialog, DeletePostDialog, EditPostDialog, QuoteDialog, ShareDialog } =
-    dialogs;
+  const {
+    ReportDialog,
+    BlockDialog,
+    DeletePostDialog,
+    DeleteMessageDialog,
+    EditPostDialog,
+    QuoteDialog,
+    ShareDialog,
+  } = dialogs;
 
   return (
     <>
@@ -57,6 +71,9 @@ export function GlobalDialogs({
       </RequestedDialog>
       <RequestedDialog target={deletePostDialogAtom}>
         <DeletePostDialog />
+      </RequestedDialog>
+      <RequestedDialog target={deleteMessageDialogAtom}>
+        <DeleteMessageDialog />
       </RequestedDialog>
       <RequestedDialog target={editPostDialogAtom}>
         <EditPostDialog />

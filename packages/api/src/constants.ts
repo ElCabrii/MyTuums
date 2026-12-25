@@ -11,6 +11,20 @@
 export const POST_MAX_LENGTH = 500;
 
 /**
+ * Text cut to `maxLength` characters, its ellipsis included. The server's page titles and
+ * the web app's both use this, so they cut a post at the same place. It counts code points:
+ * an emoji is one character, and `slice` on the string itself could leave half of it.
+ */
+export function truncateText(value: string, maxLength: number): string {
+  const characters = [...value];
+  if (characters.length <= maxLength) return value;
+  return `${characters
+    .slice(0, maxLength - 1)
+    .join("")
+    .trimEnd()}…`;
+}
+
+/**
  * Initial post-media scope. The same limits apply to top-level posts and
  * replies because both are rows in `post` and share one composer contract.
  * Attachments are stored as the validated bytes the web app re-encoded for
@@ -25,22 +39,22 @@ export const POST_ATTACHMENT_MAX_WIDTH = 4096;
 export const POST_ATTACHMENT_MAX_HEIGHT = 4096;
 export const POST_ATTACHMENT_MAX_MEGAPIXELS = 50;
 
-/** Default and maximum page sizes for `post.list`. */
+/** Default and maximum page sizes for `listPosts`. */
 export const POST_PAGE_SIZE = 20;
 export const POST_PAGE_SIZE_MAX = 50;
 
-/** Default and maximum page sizes for `user.followers` / `user.following`. */
+/** Default and maximum page sizes for `listFollowers` / `listFollowing`. */
 export const FOLLOW_PAGE_SIZE = 20;
 export const FOLLOW_PAGE_SIZE_MAX = 50;
 
 /** Maximum length of a search query, in characters, after trimming. */
 export const SEARCH_QUERY_MAX_LENGTH = 100;
 
-/** Default and maximum page sizes for `search.users` / `search.posts`. */
+/** Default and maximum page sizes for `searchUsers` / `searchPosts`. */
 export const SEARCH_PAGE_SIZE = 20;
 export const SEARCH_PAGE_SIZE_MAX = 50;
 
-/** Default and maximum page sizes for `moderation.queue` / `moderation.auditLog`. */
+/** Default and maximum page sizes for `listModerationQueue` / `listAuditLog`. */
 export const MODERATION_PAGE_SIZE = 20;
 export const MODERATION_PAGE_SIZE_MAX = 50;
 
@@ -60,7 +74,7 @@ export const GAME_SLUG_MAX_LENGTH = 120;
  */
 export const GAME_FAVORITES_PAGE_SIZE = 12;
 
-/** Default and maximum page sizes for `notification.list`. */
+/** Default and maximum page sizes for `GET /api/v1/notifications`. */
 export const NOTIFICATION_PAGE_SIZE = 20;
 export const NOTIFICATION_PAGE_SIZE_MAX = 50;
 
@@ -145,7 +159,7 @@ export const MESSAGE_PAGE_SIZE = 20;
 export const MESSAGE_PAGE_SIZE_MAX = 50;
 
 /**
- * The `post.list` ranked feeds' snapshot horizon (issue #305): a frozen
+ * The ranked feeds' snapshot horizon (issue #305): a frozen
  * ordering stays servable this long, then resumes are refused and the client
  * builds a fresh one. Short enough that a feed never reads stale for long,
  * long enough that paging through it never restarts mid-scroll.
@@ -185,6 +199,13 @@ export const FEED_RANK_POOL_LIMIT = 500;
  * decade-old account costs the same as a new one.
  */
 export const FEED_RANK_HISTORY_LIMIT = 200;
+
+/**
+ * How many different tags scoring reads per post, first ones first, so stuffing
+ * more games into a post reaches no more of their fans. Search and the game
+ * filter still see every tag.
+ */
+export const FEED_RANK_TAGS_PER_POST = 5;
 
 /** How far up a reply chain the topic walk follows `parent_id` per reply. */
 export const FEED_RANK_THREAD_WALK_MAX_DEPTH = 25;
@@ -268,7 +289,7 @@ export const CURSOR_ID_MAX_LENGTH = 128;
 export const MODERATION_NOTE_MAX_LENGTH = 1000;
 
 /**
- * How many superseded versions of a post's text `moderation.case` returns,
+ * How many superseded versions of a post's text `getModerationCase` returns,
  * newest first. The cap keeps one author's edit spree from turning the case
  * dialog into an unbounded list; the report snapshots (`report.snapshot_content`)
  * carry the evidence beyond it, so cutting there loses no load-bearing fact.
@@ -329,7 +350,7 @@ export const APPEALABLE_ACTIONS =
  *
  * The codes ARE the contract: they are checked into the `report` table's
  * check constraint (packages/db/src/schema/app.ts), accepted verbatim by
- * `moderation.report`'s discriminated union, and translated at render time
+ * `reportInput`'s discriminated union, and translated at render time
  * by the web app's message catalogue — renaming one lands in all three
  * places or the check constraint and the union stop agreeing.
  */
@@ -350,15 +371,15 @@ export const APPEAL_REASON_MIN_LENGTH = 10;
 export const APPEAL_REASON_MAX_LENGTH = 2000;
 
 /**
- * Bounds for `moderation.suspendUser`'s duration, in seconds: one hour to one
- * year. Permanence is what `moderation.banUser` is for — a suspension always
+ * Bounds for `suspendUser`'s duration, in seconds: one hour to one
+ * year. Permanence is what `banUser` is for — a suspension always
  * ends, by clock or by moderator.
  */
 export const SUSPENSION_MIN_SECONDS = 60 * 60;
 export const SUSPENSION_MAX_SECONDS = 365 * 24 * 60 * 60;
 
 /**
- * How far up a reply chain `post.thread` will walk to build the ancestor
+ * How far up a reply chain `getThread` will walk to build the ancestor
  * context above the focused post.
  *
  * It is a recursion depth limit first and a UI decision second: the CTE that
@@ -477,9 +498,9 @@ export const IMAGE_LIMITS = {
  * The largest original, in pixels, this app will store.
  *
  * The byte cap does not bound this: a 20000x20000 flat-colour PNG is ~200 KB
- * and 400 megapixels, and originals are served back from a public `/media/`
- * path — unbounded, one is a decompression bomb aimed at whoever visits the
- * profile. Checked against header bytes, so it costs nothing to enforce.
+ * and 400 megapixels. Only its owner can fetch an original, but the web app
+ * decodes it again to recrop an old avatar — unbounded, one is a decompression
+ * bomb. Checked against header bytes, so it costs nothing to enforce.
  */
 export const MAX_IMAGE_MEGAPIXELS = 50;
 
@@ -729,7 +750,7 @@ export const SIGNED_OUT_PATHS = new Set<string>([
  * `/post/` is here because post permalinks are the app's public surface
  * (0.4.0): a thread page renders for a signed-out visitor — the focused post,
  * its ancestors and its replies through the anonymous read modes of
- * `post.thread`/`post.list` — with interaction controls hidden until they
+ * `getThread`/`listPosts` — with interaction controls hidden until they
  * sign in. Post-level privacy beyond the existing visibility rules is
  * deliberately out of scope until 0.5.0; the same visibility that hides a
  * post from a signed-in viewer (tombstones, bans, blocks) hides it from an
@@ -875,3 +896,6 @@ export const VIDEO_INPUT_TYPES = ["video/mp4", "video/quicktime", "video/webm"] 
 /** Small private groups keep membership and live delivery bounded. */
 export const GROUP_MEMBER_LIMIT = 10;
 export const GROUP_NAME_MAX_LENGTH = 80;
+
+/** Accounts one person may link per gaming provider. */
+export const GAMING_LINKS_PER_PROVIDER = 3;

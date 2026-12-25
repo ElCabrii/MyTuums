@@ -200,6 +200,8 @@ function createConnection(connectionString: string, options: RequestDatabaseOpti
     // asking, even when the server never answers.
     query_timeout: queryTimeoutMillis,
     application_name: options.applicationName,
+    // Lets a transaction's BEGIN and its first statement share one round trip.
+    pipeline: true,
   });
   // A lost connection also emits "error", which would crash the process. Queries still reject.
   client.on("error", () => {});
@@ -208,7 +210,20 @@ function createConnection(connectionString: string, options: RequestDatabaseOpti
   let opening: Promise<void> | undefined;
   let closed = false;
   let busy = false;
+  /** A BEGIN not sent yet: it leaves in one write with the statement after it. */
+  let begin: Parameters<pg.Client["query"]> | undefined;
 
+  const send = async (...args: Parameters<pg.Client["query"]>) => {
+    if (!begin) return Promise.resolve(client.query(...args));
+    const { stream } = client.connection;
+    stream.cork();
+    const begun = Promise.resolve(client.query(...begin));
+    const answered = Promise.resolve(client.query(...args));
+    stream.uncork();
+    begin = undefined;
+    const [, result] = await Promise.all([begun, answered]);
+    return result;
+  };
   const open = async () => {
     try {
       await client.connect();
@@ -222,11 +237,16 @@ function createConnection(connectionString: string, options: RequestDatabaseOpti
   };
   const runQuery = async (...args: Parameters<pg.Client["query"]>) => {
     if (closed) throw new Error("This request's database is already closed.");
+    // Before a BEGIN is held, or it would carry off a query still waiting for this.
     await (opening ??= open());
+    if (queryOperation(args[0]) === "begin") {
+      begin = args;
+      return undefined;
+    }
     try {
       // The overload set types a spread call as the callback form; at
       // runtime Drizzle always awaits the returned promise.
-      return await Promise.resolve(client.query(...args));
+      return await send(...args);
     } catch (error) {
       const code = error instanceof Error ? queryTimeoutCode(queryFailure(error)) : undefined;
       if (code === undefined) throw error;

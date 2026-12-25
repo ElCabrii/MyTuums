@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import { Check, KeyRound, Loader2 } from "lucide-react";
 import { authPendingAtom } from "@/atoms/auth";
+import { linkedAccountsAtom } from "@/atoms/linked-accounts";
 import {
   changePasswordAtom,
   confirmNewPasswordAtom,
@@ -11,6 +12,7 @@ import {
   passwordChangedAtom,
   resetPasswordChangeAtom,
 } from "@/atoms/account";
+import { LoadErrorAlert } from "@/components/load-error-alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Section } from "@/components/settings/section";
@@ -27,6 +29,7 @@ import { m } from "@/paraglide/messages.js";
  * section below already issues, so this costs nothing extra.
  */
 export function PasswordSection() {
+  const accounts = useAtomValue(linkedAccountsAtom);
   const hasPassword = useAtomValue(hasPasswordAtom);
   const [current, setCurrent] = useAtom(currentPasswordAtom);
   const [next, setNext] = useAtom(newPasswordAtom);
@@ -38,10 +41,26 @@ export function PasswordSection() {
   const reset = useSetAtom(resetPasswordChangeAtom);
   useEffect(() => reset, [reset]);
 
+  // Kept while a retry runs, so the section does not vanish under the person's hands.
+  if (hasPassword === undefined && accounts.errorUpdateCount > 0) {
+    return (
+      <Section
+        title={m.settings_password_title()}
+        description={m.settings_password_description()}
+        icon={<KeyRound className="h-5 w-5" />}
+      >
+        {accounts.isPending ? (
+          <p className="text-muted-foreground text-xs">{m.settings_linked_loading()}</p>
+        ) : (
+          <LoadErrorAlert message={m.settings_linked_error()} query={accounts} />
+        )}
+      </Section>
+    );
+  }
   // `undefined` while the accounts query is in flight. Rendering nothing rather
   // than the form avoids showing a password form to an OAuth user for a beat
   // and then snatching it away.
-  if (hasPassword !== true) return null;
+  if (!hasPassword) return null;
 
   return (
     <Section

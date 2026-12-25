@@ -19,6 +19,7 @@ import {
   suggestionRows,
   type SuggestionRow as SuggestionRowData,
 } from "@/lib/search-suggestions";
+import { isComposing } from "@/lib/ime";
 import { handleOf } from "@/lib/user";
 import { cn } from "cn";
 import { m } from "@/paraglide/messages.js";
@@ -134,7 +135,9 @@ function SuggestionRow({
           fallbackClassName="text-xs font-bold bg-primary text-primary-foreground"
         />
         <span className="min-w-0">
-          <span className="text-foreground block truncate text-sm font-medium">{displayName}</span>
+          <span dir="auto" className="text-foreground block truncate text-left text-sm font-medium">
+            {displayName}
+          </span>
           <span className="text-muted-foreground block truncate text-xs">@{handle}</span>
         </span>
       </Link>
@@ -146,7 +149,9 @@ function SuggestionRow({
           className="h-8 w-8 shrink-0"
           fallbackClassName="text-xs font-bold bg-primary text-primary-foreground"
         />
-        <span className="text-foreground block truncate text-sm font-medium">{displayName}</span>
+        <span dir="auto" className="text-foreground block truncate text-left text-sm font-medium">
+          {displayName}
+        </span>
       </div>
     );
   }
@@ -315,11 +320,16 @@ function SearchField({
             aria-activedescendant={
               open && highlight >= 0 ? `search-suggestion-${highlight}` : undefined
             }
-            // `pr-9` clears room for the custom ✕. The browser's own search
-            // cancel is hidden: it is unstylable (the native glyph shows up
-            // in accent color and answers the cursor with a default arrow),
-            // so the app draws the button it can style instead.
-            className="w-full pr-9 pl-9 [&::-webkit-search-cancel-button]:hidden"
+            // `pr-9` clears room for the custom ✕, which an empty field does
+            // not show and a narrow phone needs for the placeholder. The
+            // browser's own search cancel is hidden: it is unstylable (the
+            // native glyph shows up in accent color and answers the cursor
+            // with a default arrow), so the app draws the button it can style
+            // instead.
+            className={cn(
+              "w-full pl-9 [&::-webkit-search-cancel-button]:hidden",
+              value !== "" && "pr-9",
+            )}
             value={value}
             onChange={(event) => onValueChange(event.target.value)}
             onFocus={onFocus}
@@ -438,7 +448,9 @@ export function SearchBox() {
     // reaches the input and multi-word queries cannot be typed. The escape
     // hatch stops the library's handler the same way `handleTriggerClick`
     // does for clicks; no preventDefault of our own, so insertion proceeds.
-    if (event.key === " ") {
+    // While an input method is composing, every key is its own: the library
+    // would take its Enter for a press too.
+    if (event.key === " " || isComposing(event)) {
       // SAFETY: base-ui merges its trigger keydown handler onto the synthetic
       // event; this optional field is the documented escape hatch (see comment above).
       (event as BaseUiMergedEvent).preventBaseUIHandler?.();

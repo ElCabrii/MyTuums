@@ -19,7 +19,7 @@ import { listGameFavorites } from "./games.js";
 /**
  * The two logins the plan asks for, on local roles shaped like PlanetScale's:
  * no superuser, a migration login that owns every table, and an app login that
- * reads and writes rows only. The app runs real API procedures through its own
+ * reads and writes rows only. The app runs real API services through its own
  * connection, so a missing grant is a test failure rather than a production 500.
  */
 let database: PgTestDatabase;

@@ -113,28 +113,31 @@ Package-level database commands: `pnpm --filter @my-tuums/db db:check`,
 `deploy:preview --target=preview|production`, the one deployment implementation (CI
 runs it; the operator fallback is in [operations](docs/operations.md#cloudflare-deployment)).
 
-Maintenance commands (`db:promote`, `db:grant:founder`, `games:*`,
-`reconcile:media`, `prune:notifications`) default to the local Postgres database and R2; hosted use
-names `--remote --environment=preview|production`. See
+Maintenance commands: `games:*` and `reconcile:media` default to the local Postgres
+database and R2, and hosted use names `--remote --environment=preview|production`.
+`db:promote`, `db:grant:founder` and `prune:notifications` always need
+`--environment` and refuse `--remote`. See
 [operations](docs/operations.md#maintenance).
 
 ## Repository layout
 
-| Path                     | What lives there                                                                     |
-| ------------------------ | ------------------------------------------------------------------------------------ |
-| `apps/web`               | the SPA: file routes in `src/routes`, Jotai state in `src/atoms`, i18n in `messages` |
-| `apps/server`            | the application Worker (auth, API, media, SPA assets), Durable Objects, dev tooling  |
-| `apps/jobs`              | the jobs Worker: minute Cron, Workflows (video, game sync, maintenance)              |
-| `apps/link-fetcher`      | the private Worker + Container that fetches link-preview targets                     |
-| `apps/branding`          | the public landing site served at `about.mytuums.com`                                |
-| `packages/api`           | REST API routes, business rules, moderation, media, rate limiting, browser push      |
-| `packages/auth`          | the single better-auth instance and its providers, email and hooks                   |
-| `packages/db`            | Drizzle schema, committed Postgres migrations, maintenance and deploy CLIs           |
-| `packages/observability` | what may be logged to Cloudflare, shared by every Worker and the browser             |
-| `e2e`                    | the Playwright suite                                                                 |
-| `docs`                   | architecture, product, operations, security, videos, browser notifications           |
-| `scripts`                | repository tooling (`check-docs.ts`, `create-push-keys.ts`)                          |
-| `tools/oxlint`           | vendored repository-local Oxlint plugins                                             |
+| Path                       | What lives there                                                                     |
+| -------------------------- | ------------------------------------------------------------------------------------ |
+| `apps/web`                 | the SPA: file routes in `src/routes`, Jotai state in `src/atoms`, i18n in `messages` |
+| `apps/server`              | the application Worker (auth, API, media, SPA assets), Durable Objects, dev tooling  |
+| `apps/jobs`                | the jobs Worker: minute Cron, Workflows (video, game sync, maintenance)              |
+| `apps/link-fetcher`        | the private Worker + Container that fetches link-preview targets                     |
+| `apps/branding`            | the public landing site served at `about.mytuums.com`                                |
+| `packages/api`             | REST API routes, business rules, moderation, media, rate limiting, browser push      |
+| `packages/auth`            | the single better-auth instance and its providers, email and hooks                   |
+| `packages/db`              | Drizzle schema, committed Postgres migrations, maintenance and deploy CLIs           |
+| `packages/observability`   | what may be logged to Cloudflare, shared by every Worker and the browser             |
+| `packages/gaming-contract` | the vendored RPC contract with the private MyTuums-Gaming service                    |
+| `e2e`                      | the Playwright suite                                                                 |
+| `docs`                     | architecture, product, operations, security, videos, browser notifications           |
+| `scripts`                  | repository tooling (`check-docs.ts`, `create-push-keys.ts`)                          |
+| `tools/oxlint`             | vendored repository-local Oxlint plugins                                             |
+| `.agents/skills`           | vendored guides for coding agents, listed in `SOURCES.md` beside them                |
 
 Every application and package directory carries its own `CONTEXT.md` — the
 authoritative map, boundaries, invariants, and verification guidance for that area.

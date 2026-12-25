@@ -43,11 +43,12 @@ it("ships no provider SDK, image or HTTP library inside the Worker bundle", () =
   ).toEqual([]);
 });
 
-it("opens for /health and closes after the answer", async () => {
+it("opens for /health, names the deployed release, and closes after the answer", async () => {
   const response = await worker.fetch("/health");
   expect(response.status).toBe(200);
-  expect(await response.json()).toEqual({ status: "ok" });
+  expect(await response.json()).toEqual({ status: "ok", release: "0.10.7+f273c208" });
   expect(await worker.settleWorkerConnections()).toBe(0);
+  expect(await (await worker.fetch("/live")).json()).toEqual({ status: "ok" });
 });
 
 it("opens for a signed-in API read, answers, and closes", async () => {

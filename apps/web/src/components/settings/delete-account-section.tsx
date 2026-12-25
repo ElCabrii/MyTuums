@@ -1,7 +1,5 @@
-import { useLocation, useNavigate } from "@tanstack/react-router";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import { Loader2, Trash2 } from "lucide-react";
-import { signOutAtom } from "@/atoms/auth";
 import {
   confirmationMatches,
   deleteAccountAtom,
@@ -17,7 +15,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { reportClientError } from "@/lib/monitoring";
+import { useSignInAgain } from "@/hooks/use-sign-in-again";
 import { m } from "@/paraglide/messages.js";
 import { getLocale } from "@/paraglide/runtime.js";
 
@@ -58,23 +56,10 @@ function DeleteAccountDialog() {
   const blockedByRole = useAtomValue(deleteAccountBlockedByRoleAtom);
   const viewer = useAtomValue(viewerAtom);
   const handle = useAtomValue(viewerHandleAtom);
-  const signOut = useSetAtom(signOutAtom);
-  const navigate = useNavigate();
-  const here = useLocation({ select: (location) => location.href });
+  const signInAgain = useSignInAgain();
 
   const target = handle ?? viewer?.email ?? "";
   const done = deletion.isSuccess;
-
-  // Back through the normal login (every method), which returns to this page
-  // with a brand-new session.
-  const signInAgain = async () => {
-    try {
-      await signOut();
-      void navigate({ to: "/login", search: { redirect: here } });
-    } catch (error) {
-      reportClientError({ area: "auth", action: "sign_out_failed", error });
-    }
-  };
 
   const close = (next: boolean) => {
     // Dismissing mid-request would reset the mutation and hide the outcome.
@@ -121,7 +106,7 @@ function DeleteAccountDialog() {
             <div className="space-y-4">
               <p className="text-muted-foreground text-xs">
                 {m.settings_delete_kept()}{" "}
-                <a className="text-primary underline" href="/privacy">
+                <a className="text-link underline" href="/privacy">
                   {m.settings_delete_privacy_link()}
                 </a>
               </p>
@@ -157,7 +142,6 @@ function DeleteAccountDialog() {
                     </Label>
                     <Input
                       id="delete-account-confirmation"
-                      aria-label={m.settings_delete_confirm_label()}
                       autoComplete="off"
                       autoCapitalize="none"
                       spellCheck={false}
@@ -170,7 +154,7 @@ function DeleteAccountDialog() {
                       {m.common_something_went_wrong()}
                     </p>
                   )}
-                  <div className="flex gap-3">
+                  <div className="flex flex-wrap gap-3">
                     <Button
                       variant="outline"
                       className="flex-1 rounded-full"

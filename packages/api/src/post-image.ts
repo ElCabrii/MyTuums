@@ -13,6 +13,8 @@ import {
   isStructurallyValidPostImage,
 } from "./post-image-validation.js";
 
+export { gifFrameSummary, gifWithinLimits };
+
 /** The reason codes shared by profile and post-image upload validation. */
 export type ImageRejection = "type" | "size" | "content";
 
@@ -89,13 +91,31 @@ export function isAllowedImageType(value: string): value is AllowedImageType {
 }
 
 /**
+ * The largest file of a type the composer reads. It shrinks a still to
+ * `POST_ATTACHMENT_MAX_BYTES`, so a big phone photo may start above that; a GIF is
+ * posted as it is.
+ */
+export function pickedImageMaxBytes(type: string): number {
+  return type === "image/gif" ? POST_ATTACHMENT_MAX_BYTES : 25 * 1024 * 1024;
+}
+
+/**
  * Validates one post attachment from its actual bytes. The declared type is
  * checked against both the allowlist and the file signature; dimensions come
  * from the image header rather than a client-provided field.
+ *
+ * `picked` is for the composer, which re-encodes a still after this check: the file
+ * may then be larger, longer on a side, or a JPEG with data after its end. Never set
+ * it for bytes that will be stored.
  */
-export function acceptPostImage(bytes: Uint8Array, declaredType: string): PostImageAcceptance {
+export function acceptPostImage(
+  bytes: Uint8Array,
+  declaredType: string,
+  { picked = false }: { picked?: boolean } = {},
+): PostImageAcceptance {
   if (!isAllowedImageType(declaredType)) return { ok: false, reason: "type" };
-  if (bytes.byteLength === 0 || bytes.byteLength > POST_ATTACHMENT_MAX_BYTES) {
+  const maxBytes = picked ? pickedImageMaxBytes(declaredType) : POST_ATTACHMENT_MAX_BYTES;
+  if (bytes.byteLength === 0 || bytes.byteLength > maxBytes) {
     return { ok: false, reason: "size" };
   }
 
@@ -110,7 +130,7 @@ export function acceptPostImage(bytes: Uint8Array, declaredType: string): PostIm
     const summary = gifFrameSummary(bytes);
     if (!summary) return { ok: false, reason: "content" };
     if (!gifWithinLimits(summary)) return { ok: false, reason: "size" };
-  } else if (!isStructurallyValidPostImage(bytes, sniffed)) {
+  } else if (!isStructurallyValidPostImage(bytes, sniffed, { trailingData: picked })) {
     return { ok: false, reason: "content" };
   }
 
@@ -118,9 +138,10 @@ export function acceptPostImage(bytes: Uint8Array, declaredType: string): PostIm
   if (!dimensions || dimensions.width <= 0 || dimensions.height <= 0) {
     return { ok: false, reason: "content" };
   }
+  const sideTooLong =
+    dimensions.width > POST_ATTACHMENT_MAX_WIDTH || dimensions.height > POST_ATTACHMENT_MAX_HEIGHT;
   if (
-    dimensions.width > POST_ATTACHMENT_MAX_WIDTH ||
-    dimensions.height > POST_ATTACHMENT_MAX_HEIGHT ||
+    (sideTooLong && !picked) ||
     dimensions.width * dimensions.height > POST_ATTACHMENT_MAX_MEGAPIXELS * 1_000_000
   ) {
     return { ok: false, reason: "size" };

@@ -11,6 +11,8 @@ const { values } = parseArgs({
     "dry-run": { type: "boolean", default: false },
     // No default: without it the deploy keeps the live mode and stops during a freeze.
     maintenance: { type: "string" },
+    // Deploys a commit that is no longer the branch's latest on GitHub. CI never passes it.
+    "allow-rollback": { type: "boolean", default: false },
   },
 });
 if (values.database !== undefined) {
@@ -22,7 +24,12 @@ if (values.database !== undefined) {
 const maintenance = z.enum(MAINTENANCE_MODES).optional().parse(values.maintenance);
 const target = z.enum(["preview", "production"]).parse(values.target);
 try {
-  await runPgDeploy({ target, dryRun: values["dry-run"] === true, maintenance });
+  await runPgDeploy({
+    target,
+    dryRun: values["dry-run"] === true,
+    maintenance,
+    allowRollback: values["allow-rollback"] === true,
+  });
 } catch (error) {
   console.error(
     error instanceof Error ? error.message : "Deployment failed; nothing else was run.",

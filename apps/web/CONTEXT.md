@@ -20,26 +20,27 @@ app's build from the same origin.
 
 ## Change map
 
-| Intent                                                      | Primary                                                                                                                                          | Also touch                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
-| ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Add a page                                                  | `src/routes/<name>.tsx` (thin wrapper)                                                                                                           | the page body in `src/components/`; the signed-out allowlist (`isSignedOutPath`) if it must work signed out; a stub in `src/test/route-tree.tsx` (checked by the canonical inventory test in `route-tree.test.ts`)                                                                                                                                                                                                                                                                                                                                      |
-| Add client state                                            | `src/atoms/<concern>.ts`                                                                                                                         | its `.test.ts` sibling                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| Read server data                                            | a new `atomWithQuery` / `atomWithInfiniteQuery` in `src/atoms/`                                                                                  | `src/lib/query-definitions.ts`; `src/lib/api-types.ts` for response types                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
-| Change a REST-backed surface (every API area)               | `src/lib/query-definitions.ts` + the atom                                                                                                        | `orval.config.ts`, then `pnpm --filter @my-tuums/web api:generate` after `pnpm openapi:generate`; `src/api/rest-client.ts` owns cookies and `RestApiError`                                                                                                                                                                                                                                                                                                                                                                                              |
-| Add a mutation with optimism                                | `src/atoms/<concern>.ts`                                                                                                                         | use `beginFollowPatch` / `beginPostPatch` in `src/lib/follow-cache.ts` / `post-cache.ts` — they own their cache inventory, cancellation and snapshot; roll back via `restoreFollowCaches` / `restorePosts`                                                                                                                                                                                                                                                                                                                                              |
-| Add a UI component                                          | `pnpm --filter @my-tuums/web exec shadcn add <component>`                                                                                        | never hand-write into `src/components/ui`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
-| Change where personal data is stored or who processes it    | `messages/*.json` `legal_privacy_sharing_*`, `legal_privacy_transfers_*`, `legal_notice_s3_*` and `legal_privacy_updated`                        | name the processor, its DPA and the hosting entity in both locales in the same PR                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
-| Add or change copy                                          | `messages/en.json`, `messages/fr.json`                                                                                                           | recompile; never touch `src/paraglide`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| Router-touching behaviour                                   | `src/hooks/`                                                                                                                                     | never an atom — see the invariants                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
-| Change an auth flow page                                    | `src/routes/` + `src/atoms/auth.ts`                                                                                                              | `src/lib/auth-validation.ts` (form policy only — the rules live in `@my-tuums/auth/rules`)                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
-| Change the legal consent gate                               | `src/atoms/legal-consent.ts`, `src/components/legal-consent-dialog.tsx`                                                                          | `LEGAL_VERSION` in `@my-tuums/auth/rules`; `e2e/support/users.ts` seeds consent for every fixture                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
-| Add release notes                                           | `changelog/`                                                                                                                                     | `src/build/changelog.ts` compiles the current version; `src/components/changelog-dialog.tsx` owns display                                                                                                                                                                                                                                                                                                                                                                                                                                               |
-| Add a moderation surface                                    | `src/atoms/moderation.ts`, `src/components/moderation/`                                                                                          | `src/hooks/use-require-role.ts`; `src/lib/query-definitions.ts` and `src/api/rest-dates.ts` for its REST reads                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| Change a public route's crawler head                        | `apps/server/src/public-heads.ts` (server half), this app's `index.html` marker block                                                            | keep the title/description copy in step with `src/lib/document-head.ts` and `messages/en.json`                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| Change the notifications surface                            | `src/atoms/notifications.ts`, `src/components/notifications-page.tsx`                                                                            | the unread badge on the header bell (`src/components/header.tsx`); the per-type copy in `messages/`                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| Change private messages                                     | `src/atoms/messages.ts`, `src/components/messages-page.tsx`, `src/components/message-thread.tsx`, `src/components/message-requests-page.tsx`     | the thread families sweep in `src/atoms/session-teardown.ts`; the subscription in `src/hooks/use-message-events.ts` (invalidation-only — payloads stay in the Postgres-backed REST routes; dates revive in `src/api/rest-dates.ts`; every (re)connection refreshes all message queries, each event refreshes only its conversation's thread plus the lists it can change, and a stream closed by an HTTP error is recreated after 5 s, doubling to at most 5 minutes, with the backoff reset on a successful open); the badge on the header mail action |
-| Change a ranked feed (order, refresh, suggestions, prompts) | `src/components/ranked-feed.tsx`, `src/components/who-to-follow.tsx`, `src/atoms/post-feed.ts` (snapshot pinning, `refreshRankedFeedAtomFamily`) | `src/lib/ranking.ts` (the `ranking` readers, the expiry matcher); `src/lib/query-definitions.ts` (`isRankableFeedParams`, the ranked key segment); `src/lib/follow-cache.ts` (suggestion-row sweeps)                                                                                                                                                                                                                                                                                                                                                    |
-| Change the badge surfaces                                   | `src/components/profile-badges.tsx`                                                                                                              | the catalog ids/tiers come from `@my-tuums/api/badges` (never restated); the localized names in `messages/` are keyed by badge id                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| Intent                                                      | Primary                                                                                                                                                    | Also touch                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| ----------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Add a page                                                  | `src/routes/<name>.tsx` (thin wrapper)                                                                                                                     | the page body in `src/components/`; the signed-out allowlist (`isSignedOutPath`) if it must work signed out; a stub in `src/test/route-tree.tsx` (checked by the canonical inventory test in `route-tree.test.ts`)                                                                                                                                                                                                                                                                                                                                      |
+| Add client state                                            | `src/atoms/<concern>.ts`                                                                                                                                   | its `.test.ts` sibling                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| Read server data                                            | a new `atomWithQuery` / `atomWithInfiniteQuery` in `src/atoms/`                                                                                            | `src/lib/query-definitions.ts`; `src/lib/api-types.ts` for response types                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| Change a REST-backed surface (every API area)               | `src/lib/query-definitions.ts` + the atom                                                                                                                  | `orval.config.ts`, then `pnpm --filter @my-tuums/web api:generate` after `pnpm openapi:generate`; `src/api/rest-client.ts` owns cookies and `RestApiError`                                                                                                                                                                                                                                                                                                                                                                                              |
+| Add a mutation with optimism                                | `src/atoms/<concern>.ts`                                                                                                                                   | use `beginFollowPatch` / `beginPostPatch` in `src/lib/follow-cache.ts` / `post-cache.ts` — they own their cache inventory, cancellation and snapshot; roll back via `restoreFollowCaches` / `restorePosts`                                                                                                                                                                                                                                                                                                                                              |
+| Add a UI component                                          | `pnpm --filter @my-tuums/web exec shadcn add <component>`                                                                                                  | never hand-write into `src/components/ui`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| Change where personal data is stored or who processes it    | `messages/*.json` `legal_privacy_sharing_*`, `legal_privacy_transfers_*`, `legal_notice_s3_*` and `legal_privacy_updated`                                  | name the processor, its DPA and the hosting entity in both locales in the same PR                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| Add or change copy                                          | `messages/en.json`, `messages/fr.json`                                                                                                                     | recompile; never touch `src/paraglide`. Names and free text a person wrote go in as `\u2068{value}\u2069`, so Arabic and Hebrew keep their order inside the sentence. On an element of their own they take `dir="auto"`, plus `text-left` on one line of a list row or `w-fit` on several, or Arabic text jumps to the row's far side                                                                                                                                                                                                                   |
+| Router-touching behaviour                                   | `src/hooks/`                                                                                                                                               | never an atom — see the invariants                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| Change an auth flow page                                    | `src/routes/` + `src/atoms/auth.ts`                                                                                                                        | `src/lib/auth-validation.ts` (form policy only — the rules live in `@my-tuums/auth/rules`)                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| Change the legal consent gate                               | `src/atoms/legal-consent.ts`, `src/components/legal-consent-dialog.tsx`                                                                                    | `LEGAL_VERSION` in `@my-tuums/auth/rules`; `e2e/support/users.ts` seeds consent for every fixture                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| Add release notes                                           | `changelog/`                                                                                                                                               | `src/build/changelog.ts` compiles the current version; `src/components/changelog-dialog.tsx` owns display                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| Add a moderation surface                                    | `src/atoms/moderation.ts`, `src/components/moderation/`                                                                                                    | `src/hooks/use-require-role.ts`; `src/lib/query-definitions.ts` and `src/api/rest-dates.ts` for its REST reads                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| Change a public route's crawler head                        | `apps/server/src/public-heads.ts` (server half), this app's `index.html` marker block                                                                      | keep the title/description copy in step with `src/lib/document-head.ts` and `messages/en.json`                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| Change the notifications surface                            | `src/atoms/notifications.ts`, `src/components/notifications-page.tsx`                                                                                      | the unread badge on the header bell (`src/components/header.tsx`); the per-type copy in `messages/`                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| Change private messages                                     | `src/atoms/messages.ts`, `src/components/messages-page.tsx`, `src/components/message-thread.tsx`, `src/components/message-requests-page.tsx`               | the thread families sweep in `src/atoms/session-teardown.ts`; the subscription in `src/hooks/use-message-events.ts` (invalidation-only — payloads stay in the Postgres-backed REST routes; dates revive in `src/api/rest-dates.ts`; every (re)connection refreshes all message queries, each event refreshes only its conversation's thread plus the lists it can change, and a stream closed by an HTTP error is recreated after 5 s, doubling to at most 5 minutes, with the backoff reset on a successful open); the badge on the header mail action |
+| Change a ranked feed (order, refresh, suggestions, prompts) | `src/components/ranked-feed.tsx`, `src/components/who-to-follow.tsx`, `src/atoms/post-feed.ts` (snapshot pinning, `refreshRankedFeedAtomFamily`)           | `src/lib/ranking.ts` (the `ranking` readers, the expiry matcher); `src/lib/query-definitions.ts` (`isRankableFeedParams`, the ranked key segment); `src/lib/follow-cache.ts` (suggestion-row sweeps)                                                                                                                                                                                                                                                                                                                                                    |
+| Change linked gaming accounts                               | `src/atoms/gaming.ts`, `src/components/settings/gaming-accounts-section.tsx`, `src/components/steam-callback-page.tsx`, `src/components/steam-library.tsx` | `src/lib/gaming-error.ts` (one sentence per `details.reason`); the consent text (`settings_gaming_consent`) with `GAMING_CONSENT_VERSION` in `packages/api/src/gaming-accounts.ts`; `legal_privacy_*steam*` in both locales                                                                                                                                                                                                                                                                                                                             |
+| Change the badge surfaces                                   | `src/components/profile-badges.tsx`                                                                                                                        | the catalog ids/tiers come from `@my-tuums/api/badges` (never restated); the localized names in `messages/` are keyed by badge id                                                                                                                                                                                                                                                                                                                                                                                                                       |
 
 ## Invariants
 
@@ -57,7 +58,10 @@ app's build from the same origin.
   can hit the same refusal: their atoms store the `SESSION_NOT_FRESH` code in
   `authErrorAtom` (`authErrorTextOf`), and the settings banner shows the same
   action. The settings tab lives in the URL (`/settings/account?tab=security`,
-  Account is the plain default), so that sign-in returns to the tab it left.
+  Account is the plain default), so that sign-in returns to the tab it left. A
+  tab mounts on its first visit and then stays, so a half-typed form survives a
+  switch. Closing the browser's passkey prompt is not an error: the client passes
+  on WebAuthn's own codes, which `isPasskeyPromptDismissed` reads.
 
 - **Account deletion lives in Settings → Account.** `delete-account-section.tsx`
   is the danger-zone card and its dialog (typed handle, or the email before a
@@ -69,6 +73,18 @@ app's build from the same origin.
   staff member or admin sees "Hand back your moderation role first" instead of
   the form (known from the role, or from the server's refusal). The wording is in
   `messages/` (`settings_delete_*`, `account_deletion_cancelled`).
+
+- **A Steam sign-in links nothing until the person confirms their handle.**
+  `/settings/gaming/callback/steam` reads the query from `window.location`, not
+  from the router (whose codec drops a repeated key), and removes it from the
+  address bar at once. It then names the signed-in `@handle` and waits for
+  Confirm, because a session planted by a sibling subdomain could otherwise
+  receive the account. The proof lives only in that component: a reload starts
+  over from Settings. Consent is per link and never touches `LEGAL_VERSION`.
+- **The Steam tab never holds up a profile.** `SteamSwitch` in
+  `src/components/profile-posts.tsx` reads `userGamingAtomFamily` on its own and
+  renders nothing while it loads, fails or is empty; the library is a lazy chunk.
+  A game's picture is `coverMediaPath` or the local placeholder, never a Steam URL.
 
 - **Composers share one media picker.** `src/components/composer-media-dialog.tsx`
   opens from Add media; `src/components/composer-form.tsx` accepts either images
@@ -90,7 +106,7 @@ app's build from the same origin.
   duration, orientation-aware dimensions and the encoded frame rate before
   `selectVideoAtomFamily` writes any draft or invokes the upload transport —
   a refusal creates no server record, contacts no provider, and surfaces one
-  specific localized reason (composer-form owns the reason→copy map). The
+  specific localized reason (`videoRejectionMessage`, beside the checks). The
   frame rate comes from `src/lib/video-frame-rate.ts`, a bounded MP4/MOV/WebM
   container parser lazy-imported so page startup pays neither its bundle nor
   its parsing cost; `HTMLVideoElement.loadedmetadata` supplies duration and
@@ -133,16 +149,59 @@ app's build from the same origin.
 
 - **Dialogs use `src/components/dialog-content.tsx`**, not the generated
   `DialogContent`, whose close button is named "Close" in every language. Lint
-  refuses the generated one.
+  refuses the generated one. `ResponsiveDialogContent` adds the scrolling: a
+  `DialogHeader` that is its direct child stays put with the close button, and
+  the rest scrolls. Widen one with `sm:max-w-*`: the generated `sm:max-w-md`
+  outranks a plain `max-w-*`.
+- **A dialog waits for its request before it closes, unless the request is
+  paused** (`isPending && !isPaused`). Offline the answer may never come, and the
+  dialog would trap its reader. The request is still sent on reconnection.
 - **Global action dialogs load on first request.** `src/components/global-dialogs.tsx`
-  hosts the single Report/Block/Delete/Edit/Quote/Share instances. It observes
-  lightweight identities in `src/atoms/dialog-targets.ts` and `src/atoms/share-dialog.ts`
+  hosts the single Report/Block/Delete post/Delete message/Edit/Quote/Share
+  instances. It observes lightweight identities in `src/atoms/dialog-targets.ts`
+  and `src/atoms/share-dialog.ts`
   without importing mutations or dialog implementations. Each lazy wrapper stays
   mounted after its first request so the dialog retains ownership of closing,
   focus restoration, and body/mutation cleanup. Consent, changelog, and analytics
   controllers remain unconditional; service-worker precaching is independent of
   this React loading policy.
 
+- **The first download is five scripts, and the signed-in shell is not one of
+  them.** `src/components/signed-in-shell.tsx` is one lazy chunk: the header, the
+  phone navigation, the toasts, the message event stream and the "deletion was
+  cancelled" notice. `__root.tsx` keeps the header's height free while it loads
+  (`--header-height` in `src/index.css`: change it with the header). The chunk
+  groups are in `vite.config.ts`. Browser code imports `zod/mini`; lint refuses
+  `zod`. After a change to imports or groups, build and run
+  `grep -o modulepreload apps/web/dist/index.html | wc -l`: it should say 4.
+- **Signed-out pages never download the signed-in shell.** One import from its
+  chunk brings all of it, so what the two have in common is in the `shared`
+  group (icons and the dropdown menu have their own). When something is missing
+  there, `signed-out-chunks-plugin.ts` fails the build and names the pages and
+  the modules: add them to `shared`, or load the code on demand. Code that only
+  signed-in people use on such a page goes through `signedInChunk`
+  (`src/hooks/use-signed-in-chunk.ts`), as the shell and the thread's reply box
+  do: a device that has had a session fetches it beside `/get-session`. The
+  reply box's placeholder is as tall as an empty `ReplyComposer`: change them
+  together.
+- **Home asks for its feed early.** `src/routes/index.tsx` holds `homeFeedAtom`
+  while the page's code downloads, and the page shares its request. Do not
+  preload `/api/auth/get-session` in `index.html` as well: Safari never hands
+  the answer to `fetch` (WebKit bug 236009), so each load would look the session
+  up twice. Nor make the two match with `no-cors`: Safari then also hands it to
+  the next page, which would show an old session.
+- **A link fetches its page's code when it is pointed at, focused or touched**
+  (`defaultPreload` in `src/main.tsx`). Most of those pages are never opened, so
+  a route's `loader` must not ask for data when it is given `preload`.
+- **Video players load with the first video.** Render `LazyVideoPlayer`
+  (`src/components/lazy-video-player.tsx`), whose placeholder is as tall as the
+  player. Change its control-bar heights when the player's control bar changes.
+- **Never change a date that came from the API.** `src/api/rest-dates.ts` gives
+  equal timestamps one shared `Date`, so a refetch that repeats a row returns the
+  same row and the memoised post cards and message rows skip it. Make a copy
+  before calling a setter. Those rows no longer re-render with every refetch, so
+  a relative time ("3 minutes ago") goes through `RelativeTime` or
+  `PostTimestamps`, which follow `minuteAtom`; formatted in a row it would freeze.
 - **One Jotai store, one QueryClient, one router.** `src/lib/store.ts` is
   hydrated with `queryClientAtom` at module scope, never through
   `useHydrateAtoms` — that only applies on a component's first render, so any
@@ -202,19 +261,23 @@ app's build from the same origin.
   replaces the content. Otherwise the content stays with `LoadErrorAlert`
   beside it. The alert takes the query: its retry repeats the request that
   failed, and a retry that succeeds moves keyboard focus to the new content.
+- **A button repeated in every row says which row.** Spread `rowAction`
+  (`src/lib/row-action.ts`) on it, or a screen reader hears "Unblock" ten times.
+  A `role="status"` region must be in the page before its text arrives.
 - **A failed API call never shows the server's English.** `localizeApiError`
   (`src/lib/api-error-message.ts`) picks the sentence: a translation of a known
   refusal, else what the error code says, else the page's own fallback. Better
   Auth's messages go through `localizeAuthError` instead.
-- **Like and follow serialise per entity.** One `scope` id per entity,
-  per-entity intent atoms drop superseded responses, and rollback rides on
-  mutation-level `onError` — per-call callbacks never fire for write-only
-  atoms read with `useSetAtom`. `src/atoms/repost.ts` is the same contract again
-  (the file points back at `src/atoms/like.ts` for the reasoning), with one
-  addition: success in either direction invalidates the post-list queries,
-  because a repost is a feed _event_ whose position is server-ordered — a new
-  one lands at the top of the home feeds, and an unrepost removes one from
-  them.
+- **The five toggles share `src/atoms/optimistic-toggle.ts`**: like, repost,
+  bookmark, follow and favorite game. Clicks on one entity share a `scope`, so
+  they are sent one at a time, in order. Nothing is reconciled or undone while a
+  newer click waits; refused clicks are then undone, newest first, to the last
+  state the server confirmed. That happens in a mutation-level `onSettled`:
+  per-call callbacks never fire for write-only atoms read with `useSetAtom`. A
+  repost (`src/atoms/repost.ts`) also invalidates the post-list queries, in
+  either direction, because it is a feed _event_ whose position is
+  server-ordered — a new one lands at the top of the home feeds, and an unrepost
+  removes one from them.
 - **A confirmed bookmark refreshes the saved list.** Cancel any older bookmarks
   read before invalidating that feed, including an unfinished first load:
   navigation can reach the saved page while the write is still pending.
@@ -229,10 +292,12 @@ app's build from the same origin.
   decides whether the same-origin Zaraz client may emit sanitised SPA page views;
   `analyticsConsentAtom` owns the six-month per-device choice. When
   `VITE_GOOGLE_ANALYTICS` is not `enabled` there is no banner, storage write,
-  or page view. The production zone injects the runtime, but its GA4 action has
-  no automatic trigger; only the controller's `MyTuumsPageview` event can run
-  it after app consent. The GA4 measurement ID lives only in the zone's Zaraz
-  tool configuration.
+  or page view. The open banner publishes the room it takes
+  (`--analytics-banner-space`), which `src/index.css` adds to the page's scroll
+  padding and end, so no focused control stays behind it. The production zone
+  injects the runtime, but its GA4 action has no automatic trigger; only the
+  controller's `MyTuumsPageview` event can run it after app consent. The GA4
+  measurement ID lives only in the zone's Zaraz tool configuration.
 - **Unexpected failures go through `src/lib/monitoring.ts`, not `console.error`.**
   It posts fixed names, a status, an error's class and a route template to the
   same-origin `/monitoring`; no SDK and no third party.
@@ -289,7 +354,7 @@ app's build from the same origin.
 - **Callback URLs given to better-auth must be absolute**
   (`window.location.origin`). A relative one resolves against the API origin
   and dead-ends in dev.
-- **`updateUser` goes through the auth client, never a server procedure.**
+- **`updateUser` goes through the auth client, never an `/api/v1` route.**
   `packages/auth`'s database hooks are the single enforcement point for
   user-field rules.
 - **Never edit `src/components/ui`.** Those are upstream shadcn primitives;
@@ -311,13 +376,17 @@ app's build from the same origin.
   Twitter mirrors.
 - **`isSignedOutPath` decides whether any of this is externally visible.**
   The route heads are client-rendered, so only a JS-rendering browser sees
-  them live; every main content route except `/post/$postId` (`/`,
-  `/discover`, `/search`, `/@{username}`, `/moderation`, `/settings/account`)
-  is outside the signed-out allowlist, so the server 302s every signed-out
-  fetcher — search engines and non-JS unfurlers included — to `/login before
-any of it could be served. Post permalinks are the public exception
-(0.4.0): the shell reaches an anonymous fetcher with a server-injected
-head (`apps/server/src/public-heads.ts`substitutes the`[data-app-fallback]`block inside the`app-head-fallback-start/end`markers), and the thread renders through the anonymous thread, reply and continuation routes with the action bar replaced by a sign-in link.
+  them live; every main content route except `/post/$postId`, `/games` and
+  `/games/$slug` (`/`, `/discover`, `/search`, `/@{username}`, `/moderation`,
+  `/settings/account`) is outside the signed-out allowlist, so the server 302s
+  every signed-out fetcher — search engines and non-JS unfurlers included — to
+  `/login` before any of it could be served. Post permalinks (0.4.0) and the game
+  directory are the public exceptions: the shell reaches an anonymous fetcher
+  with a server-injected head (`packages/api/src/public-head-transform.ts`
+  replaces the `[data-app-fallback]` tags between the `app-head-fallback-start`
+  and `app-head-fallback-end` markers). The thread then renders through the
+  anonymous thread, reply and continuation routes with the action bar replaced by
+  a sign-in link, and the game pages through the public `/api/v1/games` reads.
 - **`src/index.css` owns scrollbars globally.** Its Firefox properties and
   WebKit pseudo-elements style the viewport and every nested overflow surface
   from the existing theme variables, so components should not introduce their
@@ -339,6 +408,9 @@ head (`apps/server/src/public-heads.ts`substitutes the`[data-app-fallback]`block
   `pnpm openapi:generate`. `src/api/rest-dates.ts` is the one place the post
   and message payloads' ISO dates become `Date`s, so caches and components
   keep the `Date` shapes the components read.
+- **Generated query keys go through `untagged`** (`src/lib/query-definitions.ts`)
+  when the query caches something other than the raw answer: Orval types a key by
+  the raw REST body, while these caches hold pages with revived dates.
 - **Message query keys are the generated REST keys.** The inbox is
   `/api/v1/conversations`, requests `/api/v1/message-requests`, the badge
   `/api/v1/messages/unread-count`, a thread `/api/v1/conversations/<id>/messages`.
@@ -353,7 +425,7 @@ head (`apps/server/src/public-heads.ts`substitutes the`[data-app-fallback]`block
 - **Moderation, blocks, reports and appeals are REST (plan 005 area 7).** The
   queue, case, audit log, team roster, user lookup, the blocked list and every
   action (report, block/unblock, remove/restore, resolve, suspend, ban, unban,
-  set role, appeal open/preview/review) go through the generated client. Their
+  set role, appeal check/open/preview/review) go through the generated client. Their
   query options live in `src/lib/query-definitions.ts`, and the cache prefixes
   the action sweeps invalidate (`moderationQueueKeyPrefix`, `moderationCaseKeyPrefix`,
   `moderationAuditLogKeyPrefix`, `moderationTeamKeyPrefix`,
@@ -366,16 +438,18 @@ head (`apps/server/src/public-heads.ts`substitutes the`[data-app-fallback]`block
   cast. The mutation atoms in `src/atoms/moderation.ts` keep their old variable
   shapes (`{ postId, reason }`) and map them to path and body in `mutationFn`.
   Failures are `RestApiError`s: the appeal page reads `status`/`code` from one
-  (`BAD_REQUEST` → invalid link, `UNAUTHORIZED` → sign-in prompt). Component
+  (`BAD_REQUEST` → invalid link, `UNAUTHORIZED` → sign-in prompt); from the check
+  that runs before the form, only `BAD_REQUEST` counts. Component
   tests stub the surface with `src/test/moderation-rest.ts` (one `vi.fn` per
   route, called with the pathname, query and parsed body). The audit log's
-  `details` names five typed fields; the UI reads none of them.
+  `details` names five typed fields; the log shows all but `reporterCount`.
 - **A link preview card belongs to its URL, not to the viewer (issue #260).**
   `PostCard` asks `firstLinkUrl` (exported by `linked-text.tsx`, the same
   scanner that renders the inline links) for the first URL only, and
   `linkCardAtom` (`src/atoms/link-card.ts`) asks per URL — a public cached `GET
-/link-cards`, then, for a signed-in viewer's miss only, `POST /link-cards` to have
-  the page fetched (the viewer state rides in the key) — is
+/link-cards`, then, for a signed-in viewer only, `POST /link-cards` to have the
+  page fetched: on a miss, or behind a card over a week old (`fetchedAt`), which
+  stays if that fails (the viewer state rides in the key) — is
   deliberately absent from the sign-out sweep, because no field in a card is
   viewer-relative. `PostLinkCard` renders nothing for a pending, failed or
   card-less URL: the plain inline link is the whole fallback. A redacted post
@@ -440,15 +514,17 @@ head (`apps/server/src/public-heads.ts`substitutes the`[data-app-fallback]`block
 
 ## Dependencies and boundaries
 
-- Import exactly eight runtime workspace modules and no others:
+- Import exactly nine runtime workspace modules and no others:
   `@my-tuums/api/constants`, `@my-tuums/api/badges`,
   `@my-tuums/api/dimensions`, `@my-tuums/api/post-image`,
-  `@my-tuums/api/roles`, `@my-tuums/api/rest/schema` (the error schema the
-  REST client parses), `@my-tuums/auth/rules` and `@my-tuums/observability`.
-  All eight must stay free of
+  `@my-tuums/api/roles`, `@my-tuums/api/rest/codes` (the error codes the REST
+  client accepts), `@my-tuums/auth/rules`, `@my-tuums/auth/native` (the native
+  sign-in page's request check) and `@my-tuums/observability`.
+  All nine must stay free of
   `@my-tuums/db`, which
-  throws at module load in a browser. The production bundle contains the
-  eight and nothing else from the packages. Production builds have no source
+  throws at module load in a browser. The production bundle contains nothing
+  else from the packages, and not `api/badges` either while only its types are
+  used. Production builds have no source
   maps; to confirm it after a change, build with `--sourcemap` and check the
   maps' `sources`.
 - **`src/lib/auth-validation.ts` is a form adapter, not a rule book.** The
@@ -599,19 +675,38 @@ mobile browser chrome is visible and detaches the composer from the fixed
 navigation. The navigation reservation includes its border and safe-area inset;
 message lists contain overscroll, while thread headers and composers do not
 shrink. The composer centers a single text line and grows up to its height cap.
+The list is `relative`, or each bubble's visually hidden button would be placed
+against the page and stretch it.
 
-Below the `md` breakpoint, a half-second touch hold on a message opens its
-actions dialog; deletion still requires a separate tap. Movement, scrolling,
+`MessageScroll` stays at the newest message while the reader is there or has
+just sent one, also when a video or the composer changes height, and keeps the
+message being read in place when older ones load. A message pulls it down once,
+as it is sent: it can stay pending long after its sender has scrolled up.
+
+A first message moves from `/messages/new/…` to its new thread, which has a
+composer of its own. `composerFocusAtom` hands it the focus in the commit that
+removes the old one, so nothing typed meanwhile is lost.
+
+At any width, a half-second touch hold on a message opens its actions dialog;
+deletion still requires a separate tap, then a confirmation. Movement, scrolling,
 cancellation and early release cancel the hold. Media controls and links keep
-their normal interactions. Mobile has no invisible action column; desktop keeps
-hover/focus controls. `message-hold-actions.tsx` owns the gesture and an
-accessible button alternative. The native-touch browser regression lives in
+their normal interactions. The action column with hover/focus controls exists only from the
+`md` breakpoint up and with a pointer that can hover; a phone or tablet has no
+invisible one. `message-hold-actions.tsx` owns the gesture and an accessible
+button alternative. The native-touch browser regression lives in
 `e2e/tests/specs/message-hold.spec.ts`.
+
+`delete-message-dialog.tsx` confirms a deletion. The row turns into "Message
+deleted" as soon as the request leaves, and its button goes with it, so once a
+deletion was attempted the dialog returns focus to the row. A refusal shows in the
+dialog, or as a toast when the dialog was closed while the request waited offline.
 
 `src/components/message-thread.tsx` owns the recipient-scoped composer: up to
 four images, one voice message, or one video, optionally with text. Image
 acceptance/re-encoding, the media picker and Stream upload atoms are shared
-with posts. A selected video blocks sending until upload completes.
+with posts. A selected video blocks sending until upload completes. Leaving a
+conversation aborts the images still being prepared; the post composers abort them
+only once their draft is discarded, because navigation keeps it.
 `src/lib/voice-recorder.ts` owns microphone capture, cancellation (including a
 late permission grant), the five-minute limit and track release. Stop during
 pending microphone permission cancels capture and releases any late grant. Preview

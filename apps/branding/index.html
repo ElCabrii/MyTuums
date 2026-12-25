@@ -14,10 +14,10 @@
          IS the document a crawler sees, so these are not fallbacks behind a
          JS-rendered head — keep the tagline in step with apps/web/messages
          (issue #280) and the copy in messages/. English-only, like the app's
-         index.html: Paraglide lives in the bundle and cannot reach this
-         markup; the language is cookie-chosen on this single URL, so per-URL
-         hreflang pairs cannot exist — og:locale carries the alternates
-         instead. -->
+         index.html: Paraglide lives in the bundle, where src/main.tsx
+         translates the title and the description alone. The language is
+         cookie-chosen on this single URL, so per-URL hreflang pairs cannot
+         exist — og:locale carries the alternates instead. -->
     <meta property="og:title" content="MyTuums — The social media, for gamers" />
     <meta property="og:description" content="The social media, for gamers." />
     <meta property="og:type" content="website" />

@@ -318,6 +318,22 @@ const NEW_TABLES = {
     reason:
       "native app sign-in: a one-minute, single-use authorization code stored as a hash and bound to the PKCE challenge and redirect (docs/native-auth.md)",
   },
+  user_gaming_account: {
+    columns:
+      "link_id, user_id, provider, display_name, visibility, show_ranks, show_library, show_matches, public_stats_profile, revision, consented_at, consent_version, created_at",
+    reason: "a linked gaming account: the owner's consent and who may see what",
+  },
+  gaming_link_attempt: {
+    columns:
+      "link_id, user_id, session_id, provider, state_hash, provider_code_verifier, status, expires_at, commit_before",
+    reason: "a gaming provider sign-in that has not finished, bound to the login that began it",
+  },
+  gaming_sync_intent: {
+    columns:
+      "link_id, desired_state, revision, payload, attempts, next_attempt_at, lease_until, created_at",
+    reason:
+      "the state MyTuums-Gaming must reach for a link; no foreign key, so an unlink outlives its account",
+  },
   // `__drizzle_migrations` lives in the `drizzle` schema, not public.
 } satisfies Record<string, { columns: string; reason: string }>;
 
@@ -355,7 +371,7 @@ const actualColumns = async (): Promise<Map<string, Set<string>>> => {
 void test("every D1 table and column is kept, changed or dropped on purpose", async () => {
   const actual = await actualColumns();
   assert.equal(Object.keys(D1_TABLES).length, 43);
-  assert.equal(actual.size, 41);
+  assert.equal(actual.size, 44);
 
   for (const [d1Table, { columns, audit }] of d1Entries) {
     const d1Columns = list(columns);

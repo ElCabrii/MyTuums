@@ -1,5 +1,4 @@
 import type {
-  GetApiV1Me200,
   GetApiV1MeFollowRequests200,
   GetApiV1MeFollowRequests200ItemsItem,
   GetApiV1Notifications200,
@@ -77,18 +76,6 @@ export type LinkCard = NonNullable<GetLinkCard200Card>;
  * notification, account, profile, follow, feed and thread query maps its
  * payload through here before it reaches the cache.
  */
-
-/** The caller's own account with every nullable date revived (plan 005 step 3). */
-export type Me = Omit<
-  GetApiV1Me200,
-  "createdAt" | "updatedAt" | "banExpires" | "dateOfBirth" | "legalAcceptedAt"
-> & {
-  createdAt: Date;
-  updatedAt: Date;
-  banExpires: Date | null;
-  dateOfBirth: Date | null;
-  legalAcceptedAt: Date | null;
-};
 
 /** One profile with its `createdAt` revived. */
 export type ProfileData = Omit<GetApiV1UsersUsername200, "createdAt"> & { createdAt: Date };
@@ -184,8 +171,21 @@ export type MessageThread = Omit<ListThread200, "items" | "lastReadAt"> & {
 /** A stored message as `POST /api/v1/messages` returns it. */
 export type SentMessage = Omit<SendMessage200, "createdAt"> & { createdAt: Date };
 
+/**
+ * Equal timestamps share one `Date`, so a refetch that repeats a row leaves it
+ * untouched and `memo` can skip it: React Query's structural sharing counts
+ * every new `Date` as a change. Nothing may mutate these dates.
+ */
+const dates = new Map<string, Date>();
+
 function toDate(iso: string): Date {
-  return new Date(iso);
+  const known = dates.get(iso);
+  if (known) return known;
+  // Starting over only costs one full render.
+  if (dates.size >= 10_000) dates.clear();
+  const date = new Date(iso);
+  dates.set(iso, date);
+  return date;
 }
 
 function hydrateUser(user: GetApiV1SearchUsers200ItemsItem): SearchUser {
@@ -237,17 +237,6 @@ export function hydrateThread(thread: GetPostThread200): Thread {
     ...thread,
     post: hydrateFeedPost(thread.post),
     ancestors: thread.ancestors.map(hydrateFeedPost),
-  };
-}
-
-export function hydrateMe(me: GetApiV1Me200): Me {
-  return {
-    ...me,
-    createdAt: toDate(me.createdAt),
-    updatedAt: toDate(me.updatedAt),
-    banExpires: me.banExpires === null ? null : toDate(me.banExpires),
-    dateOfBirth: me.dateOfBirth === null ? null : toDate(me.dateOfBirth),
-    legalAcceptedAt: me.legalAcceptedAt === null ? null : toDate(me.legalAcceptedAt),
   };
 }
 

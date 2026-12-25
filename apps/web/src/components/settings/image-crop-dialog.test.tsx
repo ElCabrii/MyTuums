@@ -124,11 +124,6 @@ describe("ImageCropDialog", () => {
       '[aria-hidden="true"].rounded-full',
     );
     expect(visibleArea).toHaveStyle({ width: "100%", height: "100%" });
-    expect(screen.getByRole("dialog")).toHaveClass(
-      "max-h-[calc(100dvh-2rem)]",
-      "overflow-y-auto",
-      "[&>*]:shrink-0",
-    );
   });
 
   it("shows the whole banner source and outlines the actual crop selection", async () => {
@@ -167,11 +162,6 @@ describe("ImageCropDialog", () => {
       left: "0%",
       top: `${(266 / 1200) * 100}%`,
     });
-    expect(screen.getByRole("dialog")).toHaveClass(
-      "max-h-[calc(100dvh-2rem)]",
-      "overflow-y-auto",
-      "[&>*]:shrink-0",
-    );
   });
 
   it("cancels without applying a crop", async () => {
@@ -327,6 +317,107 @@ describe("ImageCropDialog", () => {
     fireEvent.wheel(frame!, { deltaY: 100 });
     await user.click(screen.getByRole("button", { name: m.settings_image_crop_apply() }));
     expect(onApply.mock.calls.at(-1)?.[0].scale).toBe(1);
+  });
+
+  it("pans and zooms from the keyboard, and leaves the browser its own shortcuts", async () => {
+    stubDecode(800, 800);
+    const onApply = vi.fn<(crop: Crop) => void>();
+    await renderWithProviders(
+      <ImageCropDialog kind="avatar" file={file()} onApply={onApply} onCancel={vi.fn()} />,
+    );
+    const user = userEvent.setup();
+    const apply = screen.getByRole("button", { name: m.settings_image_crop_apply() });
+    await waitFor(() => expect(apply).toBeEnabled());
+    act(() => screen.getByRole("application", { name: m.settings_avatar_label() }).focus());
+
+    // The picture follows the arrows, so the crop window moves the other way.
+    await user.keyboard("+++{ArrowRight}{ArrowDown}{ArrowDown}");
+    await user.click(apply);
+    const crop = onApply.mock.calls.at(-1)![0];
+    expect(crop.scale).toBeCloseTo(1.331, 5);
+    expect(crop.x).toBeCloseTo(0.5 - 0.05 / 1.331, 2);
+    expect(crop.y).toBeCloseTo(0.5 - 0.1 / 1.331, 2);
+
+    act(() => screen.getByRole("application").focus());
+    await user.keyboard("{Control>}-{/Control}{Alt>}{ArrowLeft}{/Alt}");
+    await user.click(apply);
+    expect(onApply).toHaveBeenLastCalledWith(crop);
+
+    act(() => screen.getByRole("application").focus());
+    await user.keyboard("----");
+    await user.click(apply);
+    expect(onApply).toHaveBeenLastCalledWith({ x: 0.5, y: 0.5, scale: 1 });
+  });
+
+  it("zooms with two fingers around what they hold, then drags with the one that stays", async () => {
+    const animationFrame = stubAnimationFrame();
+    stubDecode(800, 800);
+    stubFrameSize(400, 400);
+    const onApply = vi.fn<(crop: Crop) => void>();
+    await renderWithProviders(
+      <ImageCropDialog kind="avatar" file={file()} onApply={onApply} onCancel={vi.fn()} />,
+    );
+    const apply = screen.getByRole("button", { name: m.settings_image_crop_apply() });
+    await waitFor(() => expect(apply).toBeEnabled());
+    const crop = () => {
+      act(() => animationFrame.flush());
+      fireEvent.click(apply);
+      return onApply.mock.calls.at(-1)![0];
+    };
+    const frame = screen.getByRole("application");
+    const finger = (pointerId: number, clientX: number) => ({ pointerId, clientX, clientY: 200 });
+
+    // Three quarters along the picture is under x = 300, halfway between them.
+    fireEvent.pointerDown(frame, finger(1, 250));
+    fireEvent.pointerDown(frame, finger(2, 350));
+    fireEvent.pointerMove(frame, finger(1, 200));
+    fireEvent.pointerMove(frame, finger(2, 400));
+    const pinched = crop();
+    expect(pinched.scale).toBeCloseTo(2, 5);
+    // It still is: the window is half the picture now, and 300 half of its half.
+    expect(pinched.x + 0.25 / 2).toBeCloseTo(0.75, 5);
+    expect(pinched.y).toBeCloseTo(0.5, 5);
+
+    fireEvent.pointerUp(frame, finger(1, 200));
+    expect(crop()).toEqual(pinched);
+    fireEvent.pointerMove(frame, finger(2, 440));
+    const dragged = crop();
+    expect(dragged.scale).toBe(pinched.scale);
+    expect(dragged.x).toBeCloseTo(pinched.x - 40 / 400 / 2, 5);
+  });
+
+  it("zooms with the buttons, which keep the focus at either end of the range", async () => {
+    stubDecode(800, 800);
+    const onApply = vi.fn<(crop: Crop) => void>();
+    await renderWithProviders(
+      <ImageCropDialog kind="avatar" file={file()} onApply={onApply} onCancel={vi.fn()} />,
+    );
+    const user = userEvent.setup();
+    const apply = screen.getByRole("button", { name: m.settings_image_crop_apply() });
+    await waitFor(() => expect(apply).toBeEnabled());
+    const scale = () => {
+      fireEvent.click(apply);
+      return onApply.mock.calls.at(-1)![0].scale;
+    };
+    const zoomIn = screen.getByRole("button", { name: m.settings_image_crop_zoom_in() });
+    const zoomOut = screen.getByRole("button", { name: m.settings_image_crop_zoom_out() });
+    expect(zoomOut).toHaveAttribute("aria-disabled", "true");
+
+    await user.click(zoomIn);
+    expect(scale()).toBeCloseTo(1.1, 5);
+    await user.click(zoomOut);
+    expect(scale()).toBe(1);
+    expect(zoomOut).toHaveAttribute("aria-disabled", "true");
+    expect(zoomOut).toHaveFocus();
+
+    await user.tripleClick(zoomIn);
+    expect(scale()).toBeCloseTo(1.331, 5);
+
+    // Three steps up and three down land a rounding error above the minimum,
+    // which used to leave the button enabled with nothing left to zoom out.
+    await user.tripleClick(zoomOut);
+    expect(scale()).toBeCloseTo(1, 5);
+    expect(zoomOut).toHaveAttribute("aria-disabled", "true");
   });
 
   it("keeps a mid-drag wheel zoom: the next move pans at the zoom on screen", async () => {

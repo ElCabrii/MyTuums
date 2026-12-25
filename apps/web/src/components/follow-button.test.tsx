@@ -61,7 +61,7 @@ describe("FollowButton", () => {
     expect(button).not.toBeDisabled();
   });
 
-  it("labels the following state as Unfollow (via aria-label) and invokes the toggle on click", async () => {
+  it("keeps its name and is pressed when following, and invokes the toggle on click", async () => {
     // The atom reads the current follow state from the cache, not the prop —
     // seed a profile that says "already following" so the toggle resolves to
     // unfollow, matching what the label claims.
@@ -88,7 +88,7 @@ describe("FollowButton", () => {
       signedInAs: { id: "viewer-1", name: "Viewer" },
     });
 
-    const button = screen.getByRole("button", { name: m.follow_unfollow() });
+    const button = screen.getByRole("button", { name: m.follow_action() });
     expect(button).toHaveAttribute("aria-pressed", "true");
 
     const user = userEvent.setup();

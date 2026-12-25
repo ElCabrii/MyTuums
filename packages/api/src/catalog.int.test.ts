@@ -14,7 +14,8 @@ import {
   releaseGameCatalog,
 } from "./game-catalog.js";
 import { beginMediaUpload, cleanupMediaIntents } from "./media-intents.js";
-import { upsertGames, type StagedGameRow } from "./games-sync.js";
+import type { StagedGameRow } from "./games-sync.js";
+import { upsertGames } from "./testing/games.js";
 
 /**
  * The catalog publisher's behaviour on Postgres: the lease clock, the
@@ -110,7 +111,7 @@ it("fences a lost run by running_id even when a retry has the same syncedAt", as
 });
 
 it("refuses a dropped game, a changed hashtag, and the wrong row count", async () => {
-  await upsertGames(db, [row({ igdbId: 1 })], new Date());
+  await upsertGames(db, [row({ igdbId: 1 })]);
   const before = await db.select().from(game);
 
   for (const [staged, expected] of [
@@ -132,11 +133,9 @@ it("refuses a dropped game, a changed hashtag, and the wrong row count", async (
 });
 
 it("refuses a new or changed cover with no live upload record", async () => {
-  await upsertGames(
-    db,
-    [row({ igdbId: 1, coverMediaPath: "/media/old.jpg", coverImageId: "old" })],
-    new Date(),
-  );
+  await upsertGames(db, [
+    row({ igdbId: 1, coverMediaPath: "/media/old.jpg", coverImageId: "old" }),
+  ]);
 
   for (const readyAt of [undefined, new Date(0)] as const) {
     const runningId = await beginGameCatalog(db, new Date());
@@ -263,7 +262,7 @@ it("rejects duplicate or superseded schedules at lease acquisition", async () =>
 });
 
 it("rolls back every row when a mid-publish write fails", async () => {
-  await upsertGames(db, [row({ igdbId: 1, name: "Original" })], new Date());
+  await upsertGames(db, [row({ igdbId: 1, name: "Original" })]);
   const before = await db.select().from(game);
   const runningId = await beginGameCatalog(db, new Date());
   await pg.pool.query(`create function reject_game_test() returns trigger language plpgsql as $$
@@ -294,7 +293,7 @@ it("keeps live favourites and the original creation time through a refresh", asy
   await pg.pool.query(
     `insert into "user" (id, name, email, email_verified) values ('fav-user', 'F', 'fav@example.test', true)`,
   );
-  await upsertGames(db, [row({ igdbId: 1, name: "Original" })], new Date());
+  await upsertGames(db, [row({ igdbId: 1, name: "Original" })]);
   await pg.pool.query("update game set created_at = $1 where igdb_id = 1", [createdAt]);
   await pg.pool.query("insert into game_favorite (game_id, user_id) values (1, 'fav-user')");
 
@@ -328,8 +327,32 @@ it("grants one lease to concurrent starters and clears an expired one", async ()
   await releaseGameCatalog(db, next);
 });
 
+it("hands slugs from one game to another, whichever of the two is written first", async () => {
+  // 1 and 2 swap; 3, which is new, takes the slug 4 gives up.
+  const staged = [
+    row({ igdbId: 1, slug: "doom" }),
+    row({ igdbId: 2, slug: "doom-2016" }),
+    row({ igdbId: 3, slug: "quake" }),
+    row({ igdbId: 4, slug: "quake-ii" }),
+  ];
+  for (const order of [staged, [...staged].reverse()]) {
+    await reset();
+    await upsertGames(db, [
+      row({ igdbId: 1, slug: "doom-2016" }),
+      row({ igdbId: 2, slug: "doom" }),
+      row({ igdbId: 4, slug: "quake" }),
+    ]);
+    const runningId = await beginGameCatalog(db, new Date());
+    await publishGameCatalog(db, runningId, order, new Date(), order.length);
+
+    expect(
+      await db.select({ igdbId: game.igdbId, slug: game.slug }).from(game).orderBy(game.igdbId),
+    ).toEqual(staged.map(({ igdbId, slug }) => ({ igdbId, slug })));
+  }
+});
+
 it("publishes 131 rows only when the expected count matches, and republishes safely", async () => {
-  await upsertGames(db, [row({ igdbId: 1, name: "Original" })], new Date());
+  await upsertGames(db, [row({ igdbId: 1, name: "Original" })]);
   const before = await db.select().from(game);
   const rows = Array.from({ length: 131 }, (_, index) =>
     row({ igdbId: index + 1, name: `Refreshed ${index + 1}` }),

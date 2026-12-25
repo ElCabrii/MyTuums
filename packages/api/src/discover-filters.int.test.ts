@@ -6,7 +6,8 @@ import { post, postRepost } from "@my-tuums/db/schema";
 import { sql } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { upsertGames, type StagedGameRow } from "./games-sync.js";
+import type { StagedGameRow } from "./games-sync.js";
+import { upsertGames } from "./testing/games.js";
 import { extractRankHashtagKeys } from "./feed-rank.js";
 import { containsHashtag } from "./search-text.js";
 import { contextFor, createTestUser, truncateAll, type TestUser } from "./testing/harness.js";
@@ -19,8 +20,6 @@ import { contextFor, createTestUser, truncateAll, type TestUser } from "./testin
  * and the filters refuse the reply/profile/bookmarks modes they would
  * otherwise combine with ambiguously.
  */
-
-const now = new Date("2026-09-04T00:00:00.000Z");
 
 function seedRow(overrides: Partial<StagedGameRow> & { igdbId: number }): StagedGameRow {
   return {
@@ -47,11 +46,7 @@ let crossoverPostId: string;
 
 beforeAll(async () => {
   await truncateAll();
-  await upsertGames(
-    db,
-    [seedRow({ igdbId: 51, slug: "doom", hashtagKey: "doom", name: "DOOM" })],
-    now,
-  );
+  await upsertGames(db, [seedRow({ igdbId: 51, slug: "doom", hashtagKey: "doom", name: "DOOM" })]);
 
   viewer = await createTestUser();
   const marker = randomUUID();
@@ -156,6 +151,29 @@ describe("post.list Discover filters", () => {
       expect(rows[0].found, text).toBe(texts.includes(text));
       expect(extractRankHashtagKeys([text]).includes("doom"), text).toBe(texts.includes(text));
     }
+  });
+
+  it("lists a post under every tag the filter accepts, whatever character touches it", async () => {
+    // Every character up to U+1FFFF on each side; past it there are only ideographs.
+    const { rows: beside } = await db.execute<{ accepted: number; missed: number }>(sql`
+      select count(*) as accepted,
+        count(*) filter (where public.mytuums_hashtags(t.text) @> array['doom'] is not true) as missed
+      from generate_series(1, 131071) as code
+      cross join lateral (values
+        (case when code not between 55296 and 57343 then chr(code) end || '#DoOm'),
+        ('#DoOm' || case when code not between 55296 and 57343 then chr(code) end)
+      ) as t(text)
+      where ${containsHashtag(sql`t.text`, "doom")}`);
+    expect(beside[0].accepted).toBeGreaterThan(100_000);
+    expect(beside[0].missed).toBe(0);
+
+    // The filter ignores case: no character but A-Z may pass for a letter of a key.
+    const { rows: letters } = await db.execute<{ accepted: number; missed: number }>(sql`
+      select count(*) as accepted,
+        count(*) filter (where public.mytuums_hashtags('#' || chr(code)) is null) as missed
+      from generate_series(1, 1114111) as code
+      where code not between 55296 and 57343 and regexp_like(chr(code), '^[a-z0-9]$', 'i')`);
+    expect(letters[0]).toEqual({ accepted: 62, missed: 0 });
   });
 
   it("ANDs text and game filters together", async () => {

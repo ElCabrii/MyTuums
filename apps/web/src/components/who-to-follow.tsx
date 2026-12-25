@@ -55,10 +55,7 @@ export function GamesPrompt() {
   return (
     <p className="text-muted-foreground text-sm">
       {m.who_to_follow_games_prompt()}{" "}
-      <Link
-        to="/games"
-        className="text-link hover:text-link/80 font-medium underline underline-offset-2"
-      >
+      <Link to="/games" className="text-link font-medium underline underline-offset-2">
         {m.who_to_follow_games_link()}
       </Link>
     </p>

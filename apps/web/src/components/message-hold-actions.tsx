@@ -4,7 +4,7 @@ import { DialogContent } from "@/components/dialog-content";
 import { Dialog, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { m } from "@/paraglide/messages.js";
 
-/** Touch holds reveal actions, never execute them. Desktop keeps its hover controls. */
+/** Touch holds reveal actions, never execute them. A mouse keeps its hover controls. */
 export function MessageHoldActions({
   children,
   className,
@@ -54,18 +54,12 @@ export function MessageHoldActions({
   return (
     <>
       <div
-        className={`${className} max-md:select-none max-md:[-webkit-touch-callout:none]`}
+        className={`${className} pointer-coarse:select-none pointer-coarse:[-webkit-touch-callout:none]`}
         onPointerDown={(event) => {
           cancel();
           suppressClick.current = false;
           touch.current = false;
-          if (
-            !enabled ||
-            event.pointerType !== "touch" ||
-            !event.isPrimary ||
-            !window.matchMedia("(width < 48rem)").matches
-          )
-            return;
+          if (!enabled || event.pointerType !== "touch" || !event.isPrimary) return;
           // Players, links and image viewers keep their own native interactions.
           if (event.target instanceof Element && event.target.closest("a,button,input,video,audio"))
             return;
@@ -97,15 +91,14 @@ export function MessageHoldActions({
         onPointerCancel={cancel}
         onPointerLeave={cancel}
         onContextMenu={(event) => {
-          if (touch.current && enabled && window.matchMedia("(width < 48rem)").matches)
-            event.preventDefault();
+          if (touch.current && enabled) event.preventDefault();
         }}
       >
         {children}
         {enabled && (
           <Button
             variant="ghost"
-            className="sr-only focus:not-sr-only md:hidden"
+            className="sr-only focus:not-sr-only md:pointer-fine:hidden"
             onClick={() => setOpen(true)}
           >
             {m.messages_actions()}

@@ -1,3 +1,4 @@
+import { truncateText } from "@my-tuums/api/constants";
 import { m } from "@/paraglide/messages.js";
 
 const POST_TITLE_MAX_LENGTH = 68;
@@ -79,14 +80,14 @@ export function fallbackHead(): DocumentHead {
 export function postPageName(content: string | null | undefined): string {
   const collapsed = content?.replace(/\s+/gu, " ").trim();
   if (!collapsed) return m.post_title();
-  return truncate(collapsed, POST_TITLE_MAX_LENGTH);
+  return truncateText(collapsed, POST_TITLE_MAX_LENGTH);
 }
 
 /** Uses a profile bio as a useful description while retaining the site default. */
 export function profilePageDescription(bio: string | null | undefined): string {
   const collapsed = bio?.replace(/\s+/gu, " ").trim();
   return collapsed
-    ? truncate(collapsed, META_DESCRIPTION_MAX_LENGTH)
+    ? truncateText(collapsed, META_DESCRIPTION_MAX_LENGTH)
     : m.app_document_description();
 }
 
@@ -94,7 +95,7 @@ export function profilePageDescription(bio: string | null | undefined): string {
 export function postPageDescription(content: string | null | undefined): string {
   const collapsed = content?.replace(/\s+/gu, " ").trim();
   return collapsed
-    ? truncate(collapsed, META_DESCRIPTION_MAX_LENGTH)
+    ? truncateText(collapsed, META_DESCRIPTION_MAX_LENGTH)
     : m.app_document_description();
 }
 
@@ -131,8 +132,4 @@ function socialMeta(title: string, description: string): DocumentHead["meta"] {
 
 function setMetaContent(selector: string, content: string): void {
   document.querySelector(selector)?.setAttribute("content", content);
-}
-
-function truncate(value: string, maxLength: number): string {
-  return value.length > maxLength ? `${value.slice(0, maxLength - 1).trimEnd()}…` : value;
 }

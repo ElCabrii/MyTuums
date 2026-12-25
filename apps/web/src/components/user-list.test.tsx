@@ -18,7 +18,7 @@ describe("UserList", () => {
     });
     // A stale pre-backfill shape whose display field differs in casing must
     // still link through the canonical username, or it would fragment the
-    // `byUsername` cache across casings.
+    // profile cache across casings.
     const casey = makeUserSummary({
       name: "Casey Nolan",
       username: "caseynolan",
@@ -41,5 +41,8 @@ describe("UserList", () => {
       "href",
       "/@caseynolan",
     );
+    // The name picks its own direction; the handle below it stays left to right.
+    expect(screen.getByText("Casey Nolan")).toHaveAttribute("dir", "auto");
+    expect(screen.getByText("@caseynolan").closest('[dir="auto"]')).toBeNull();
   });
 });

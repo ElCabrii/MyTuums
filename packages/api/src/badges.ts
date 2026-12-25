@@ -44,9 +44,6 @@ export type BadgeId =
   | "super_early_access"
   | "early_access";
 
-/** The four families. Only the tiered ones display their highest earned tier. */
-export type BadgeFamily = "followers" | "post-likes" | "join" | "founder";
-
 /** One tier of a tiered family: earned when the measured count passes `threshold`. */
 export interface BadgeTier {
   id: BadgeId;
@@ -56,7 +53,7 @@ export interface BadgeTier {
 /**
  * Follower tiers, ascending. "More than X people follow you" is read
  * literally — a tier is earned strictly above its threshold, and stamped by
- * the `user.follow` whose insert first put the count there; whichever follow
+ * the follow whose insert first put the count there; whichever follow
  * later puts the count past the next threshold raises the badge to that
  * tier. `unfollow` never unstamps: the tier was genuinely reached, and
  * whether the count still stands is not part of what the badge claims.
@@ -91,34 +88,6 @@ export const BADGE_IDS: readonly BadgeId[] = [
   "super_early_access",
   "early_access",
 ];
-
-/** The highest follower tier a count strictly above threshold earns, if any. */
-export function followerBadgeTierFor(followerCount: number): BadgeId | null {
-  return highestTierAt(followerCount, FOLLOWER_BADGE_TIERS);
-}
-
-/** The highest post-like tier a like count strictly above threshold earns, if any. */
-export function postLikeBadgeTierFor(likeCount: number): BadgeId | null {
-  return highestTierAt(likeCount, POST_LIKE_BADGE_TIERS);
-}
-
-function highestTierAt(count: number, tiers: readonly BadgeTier[]): BadgeId | null {
-  for (const tier of [...tiers].reverse()) {
-    if (count > tier.threshold) return tier.id;
-  }
-  return null;
-}
-
-const FOLLOWER_IDS = new Set<string>(FOLLOWER_BADGE_TIERS.map((tier) => tier.id));
-const POST_LIKE_IDS = new Set<string>(POST_LIKE_BADGE_TIERS.map((tier) => tier.id));
-
-/** Which family a badge belongs to — how the web app groups icon styles. */
-export function badgeFamilyOf(id: BadgeId): BadgeFamily {
-  if (FOLLOWER_IDS.has(id)) return "followers";
-  if (POST_LIKE_IDS.has(id)) return "post-likes";
-  if (id === "founder") return "founder";
-  return "join";
-}
 
 /**
  * The display set a profile renders, in canonical order: follower tier, like

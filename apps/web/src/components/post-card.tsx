@@ -88,7 +88,7 @@ function QuotedPostCard({
             <Link
               to="/appeal"
               search={{ postId: quoted.id }}
-              className="text-link hover:text-link/80 mt-1 inline-block text-xs underline underline-offset-2"
+              className="text-link mt-1 inline-block text-xs underline underline-offset-2"
               onClick={(e) => e.stopPropagation()}
             >
               {m.moderation_post_removed_appeal()}
@@ -119,11 +119,16 @@ function QuotedPostCard({
         className="mb-1 flex items-center gap-1.5 hover:underline"
         onClick={(e) => e.stopPropagation()}
       >
-        <span className="text-foreground truncate text-sm font-bold">{authorName}</span>
+        <span dir="auto" className="text-foreground truncate text-sm font-bold">
+          {authorName}
+        </span>
         {quotedHandle && <span className="text-muted-foreground text-xs">@{quotedHandle}</span>}
       </Link>
       {quoted.content && (
-        <p className="text-foreground/90 text-sm leading-relaxed break-words whitespace-pre-line">
+        <p
+          dir="auto"
+          className="text-foreground/90 text-sm leading-relaxed break-words whitespace-pre-line"
+        >
           <LinkedText text={quoted.content} gameMentions={gameMentions} />
         </p>
       )}
@@ -168,6 +173,21 @@ function ActionName({ children }: { children: string }) {
   );
 }
 
+/** Its own component, so that navigating re-renders only the signed-out cards that show it. */
+function LogInLink() {
+  const href = useLocation({ select: (location) => location.href });
+  return (
+    <Link
+      to="/login"
+      search={{ redirect: sanitizeDestination(href) ?? undefined }}
+      onClick={(e) => e.stopPropagation()}
+      className="text-link font-medium underline underline-offset-2"
+    >
+      {m.auth_login_link()}
+    </Link>
+  );
+}
+
 /**
  * One post rendered as a card — author link, timestamp, content, and the
  * like/reply actions — in the `feed`, `ancestor` or `focused` variants (see
@@ -204,7 +224,6 @@ export const PostCard = memo(function PostCard({
   priorityImages?: boolean;
 }) {
   const navigate = useNavigate();
-  const { href } = useLocation();
   const isSignedIn = useAtomValue(isSignedInAtom);
   // `viewerIdAtom`, not `viewerAtom`: the card only needs "is this my post?",
   // and the full user object gets a new identity on every session refresh —
@@ -256,6 +275,8 @@ export const PostCard = memo(function PostCard({
     if (isFocused || post.unavailable) return;
     const target = e.target;
     if (target instanceof Element && target.closest("a, button, [role='button']")) return;
+    // Releasing the mouse after selecting the post's text is a click too.
+    if (window.getSelection()?.toString()) return;
     void navigate({ to: "/post/$postId", params: { postId: post.id } });
   };
 
@@ -273,13 +294,15 @@ export const PostCard = memo(function PostCard({
   // own pressed state. The optimistic flip in `atoms/bookmark.ts` is the
   // feedback, same as the like control.
   const bookmarkButtonClass = `${actionIconButtonClass} ${
-    post.viewerHasBookmarked ? "text-primary font-bold" : "hover:text-primary"
+    post.viewerHasBookmarked
+      ? "text-primary dark:text-link font-bold"
+      : "hover:text-primary dark:hover:text-link"
   }`;
   const bookmarkContent = (
     <Bookmark className={`h-4 w-4 ${post.viewerHasBookmarked ? "fill-primary" : ""}`} />
   );
 
-  const replyLinkClass = `${actionControlClass} hover:text-primary`;
+  const replyLinkClass = `${actionControlClass} hover:text-primary dark:hover:text-link`;
   const replyContent = (
     <>
       <MessageCircle className="h-4 w-4" />
@@ -288,7 +311,9 @@ export const PostCard = memo(function PostCard({
   );
 
   const repostButtonClass = `${actionControlClass} ${
-    post.viewerHasReposted ? "text-primary font-bold" : "hover:text-primary"
+    post.viewerHasReposted
+      ? "text-primary dark:text-link font-bold"
+      : "hover:text-primary dark:hover:text-link"
   }`;
   const repostContent = (
     <>
@@ -316,6 +341,17 @@ export const PostCard = memo(function PostCard({
           variant === "feed" ? " [content-visibility:auto] [contain-intrinsic-size:auto_320px]" : ""
         }`;
 
+  // The creation timestamp and the "Edited" marker (issue #264) render as one
+  // unit — see `PostTimestamps` for why both ride the same relative/exact
+  // split. `<time>` regardless of variant: the rendered label differs, but the
+  // machine-readable value assistive technology and tooling read is
+  // `post.createdAt` either way.
+  const timestamps = (
+    <PostTimestamps createdAt={post.createdAt} editedAt={post.editedAt} exact={isFocused} />
+  );
+  // Two dates leave no room for a name on a phone, so they take a line of their own.
+  const hasDatesLine = isFocused || post.editedAt !== null;
+
   const authorAvatar = (
     <UserAvatar
       user={post.author}
@@ -332,13 +368,15 @@ export const PostCard = memo(function PostCard({
         // is theirs — the author line below stays the ORIGINAL's. Rendered in
         // every variant, because it is event context, not card chrome.
         <p className="text-muted-foreground mb-2 flex items-center gap-1.5 text-xs">
-          <Repeat2 className="h-3.5 w-3.5" />
-          {m.post_reposted_by({
-            name:
-              post.repostedBy.name ||
-              (post.repostedBy.username ?? post.repostedBy.displayUsername) ||
-              m.user_unknown(),
-          })}
+          <Repeat2 className="h-3.5 w-3.5 shrink-0" />
+          <span className="min-w-0 wrap-anywhere">
+            {m.post_reposted_by({
+              name:
+                post.repostedBy.name ||
+                (post.repostedBy.username ?? post.repostedBy.displayUsername) ||
+                m.user_unknown(),
+            })}
+          </span>
         </p>
       )}
       {variant === "feed" && showParentContext && post.parentId && (
@@ -377,7 +415,7 @@ export const PostCard = memo(function PostCard({
           (authorHandle ? (
             <ProfileLink
               username={authorHandle}
-              className="shrink-0 rounded-full transition-opacity hover:opacity-90"
+              className="shrink-0 self-start rounded-full transition-opacity hover:opacity-90"
               onClick={(e) => e.stopPropagation()}
             >
               {authorAvatar}
@@ -388,11 +426,11 @@ export const PostCard = memo(function PostCard({
         <div className="min-w-0 flex-1">
           {!hidesAuthor && (
             /* One row, always (issue #278): the row itself never wraps and
-               the timestamp and kebab never fold, so the name is what gives.
-               `min-w-0` lets the anchor shrink inside the row, and `flex-1`
-               makes the display name ellipsize first — the handle only cuts
-               once the name is exhausted. The quoted post's author row below
-               keeps the same no-wrap shape. */
+               the timestamp and kebab never fold, so the name and the handle
+               give. `min-w-0` lets the anchor shrink inside the row, and the
+               two then shrink in proportion: a long handle must not take the
+               whole width and leave no name at all. The quoted post's author
+               row keeps the same no-wrap shape. */
             <div className="mb-1 flex items-center gap-1.5">
               {authorHandle ? (
                 <ProfileLink
@@ -400,25 +438,17 @@ export const PostCard = memo(function PostCard({
                   className="flex min-w-0 items-center gap-1.5 hover:underline"
                   onClick={(e) => e.stopPropagation()}
                 >
-                  <span className="text-foreground flex-1 truncate text-sm font-bold">
+                  <span dir="auto" className="text-foreground truncate text-sm font-bold">
                     {authorName}
                   </span>
                   <span className="text-muted-foreground truncate text-xs">@{authorHandle}</span>
                 </ProfileLink>
               ) : (
-                <span className="text-foreground truncate text-sm font-bold">{authorName}</span>
+                <span dir="auto" className="text-foreground truncate text-sm font-bold">
+                  {authorName}
+                </span>
               )}
-              {/* The creation timestamp and the "Edited" marker (issue #264)
-                  render as one unit — see `PostTimestamps` for why both ride
-                  the same relative/exact split. `<time>` regardless of variant:
-                  the rendered label differs, but the machine-readable value
-                  assistive technology and tooling read is `post.createdAt`
-                  either way. */}
-              <PostTimestamps
-                createdAt={post.createdAt}
-                editedAt={post.editedAt}
-                exact={isFocused}
-              />
+              {!hasDatesLine && timestamps}
 
               {/* Every item here lives in a shared dialog mounted at the root
                 (identity atoms — see `atoms/moderation.ts`,
@@ -517,6 +547,9 @@ export const PostCard = memo(function PostCard({
               )}
             </div>
           )}
+          {!hidesAuthor && hasDatesLine && (
+            <div className="mb-2 flex flex-wrap gap-x-1.5">{timestamps}</div>
+          )}
 
           {post.unavailable ? (
             <div className="border-border/60 bg-muted/30 mb-3 rounded-lg border p-3">
@@ -539,7 +572,7 @@ export const PostCard = memo(function PostCard({
                 <Link
                   to="/appeal"
                   search={{ postId: post.id }}
-                  className="text-link hover:text-link/80 inline-block text-xs underline underline-offset-2"
+                  className="text-link inline-block text-xs underline underline-offset-2"
                   onClick={(e) => e.stopPropagation()}
                 >
                   {m.moderation_post_removed_appeal()}
@@ -564,6 +597,7 @@ export const PostCard = memo(function PostCard({
                   block above the attachment grid. */}
               {post.content && (
                 <p
+                  dir="auto"
                   className={`text-foreground/90 mb-3 leading-relaxed break-words whitespace-pre-line ${
                     isFocused ? "text-base" : "text-sm"
                   }`}
@@ -611,7 +645,7 @@ export const PostCard = memo(function PostCard({
                   aria-pressed={post.viewerHasLiked}
                   className={likeButtonClass}
                 >
-                  <ActionName>{post.viewerHasLiked ? m.post_unlike() : m.post_like()}</ActionName>
+                  <ActionName>{m.post_like()}</ActionName>
                   {likeContent}
                 </button>
 
@@ -649,9 +683,7 @@ export const PostCard = memo(function PostCard({
                       onClick={(e) => e.stopPropagation()}
                       className={repostButtonClass}
                     >
-                      <ActionName>
-                        {post.viewerHasReposted ? m.post_unrepost() : m.post_repost()}
-                      </ActionName>
+                      <ActionName>{m.post_repost()}</ActionName>
                       {repostContent}
                     </DropdownMenuTrigger>
                     {/* Same portal-bubbling guard as the kebab above: the
@@ -686,7 +718,7 @@ export const PostCard = memo(function PostCard({
                     }}
                     aria-label={m.post_quote()}
                     title={m.post_quote()}
-                    className={`${actionIconButtonClass} hover:text-primary`}
+                    className={`${actionIconButtonClass} hover:text-primary dark:hover:text-link`}
                   >
                     <QuotePostIcon className="h-4 w-4" />
                   </button>
@@ -699,7 +731,7 @@ export const PostCard = memo(function PostCard({
                     toggleBookmark();
                   }}
                   aria-pressed={post.viewerHasBookmarked}
-                  aria-label={post.viewerHasBookmarked ? m.post_unbookmark() : m.post_bookmark()}
+                  aria-label={m.post_bookmark()}
                   className={bookmarkButtonClass}
                 >
                   {bookmarkContent}
@@ -719,7 +751,7 @@ export const PostCard = memo(function PostCard({
                   }}
                   aria-label={m.post_share()}
                   title={m.post_share()}
-                  className={`${actionIconButtonClass} hover:text-primary`}
+                  className={`${actionIconButtonClass} hover:text-primary dark:hover:text-link`}
                 >
                   <Share className="h-4 w-4" />
                 </button>
@@ -733,14 +765,7 @@ export const PostCard = memo(function PostCard({
               <div className="text-muted-foreground flex max-w-md items-center gap-5 text-xs">
                 <span className={actionControlClass}>{likeContent}</span>
                 <span className={actionControlClass}>{replyContent}</span>
-                <Link
-                  to="/login"
-                  search={{ redirect: sanitizeDestination(href) ?? undefined }}
-                  onClick={(e) => e.stopPropagation()}
-                  className="text-link font-medium underline underline-offset-2"
-                >
-                  {m.auth_login_link()}
-                </Link>
+                <LogInLink />
               </div>
             ))}
         </div>

@@ -113,10 +113,14 @@
   --muted-foreground: oklch(0.705 0.015 286.067);
   --accent: oklch(0.274 0.006 286.033);
   --accent-foreground: oklch(0.985 0 0);
-  --destructive: oklch(0.704 0.191 22.216);
+  /* Reads on its own tint, the stronger one of a hovered red button included. */
+  --destructive: oklch(0.8 0.125 22.216);
   --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.552 0.016 285.938);
+  /* Field borders clear 3:1 against both the field's fill and what surrounds
+     it, on the page and on a card. */
+  --input: oklch(1 0 0 / 36%);
+  /* 2:1 against a field's resting border, or focusing one would not show. */
+  --ring: oklch(0.78 0.015 286.067);
   --chart-1: oklch(0.871 0.006 286.286);
   --chart-2: oklch(0.552 0.016 285.938);
   --chart-3: oklch(0.442 0.017 285.786);
@@ -168,10 +172,25 @@
 
   body {
     @apply bg-background text-foreground;
+    /* The last of the page can scroll clear of the analytics banner too. */
+    padding-bottom: var(--analytics-banner-space, 0px);
   }
+  /* Keyboard focus and anchors stop clear of the fixed header, the phone's bottom
+     bar and the analytics banner while it is open (WCAG 2.4.11). Signed-out pages
+     have only the banner. */
   html {
     @apply font-sans;
     scrollbar-gutter: stable;
+    scroll-padding-bottom: var(--analytics-banner-space, 0px);
+  }
+  html:has(.signed-in-shell) {
+    scroll-padding-top: var(--header-height);
+    scroll-padding-bottom: calc(var(--mobile-nav-height) + var(--analytics-banner-space, 0px));
+  }
+  /* A dialog's overlay stops at the reserved scrollbar gutter: paint the gutter
+     as the overlay (black at 80%) shows the page beside it. */
+  html:has([data-slot="dialog-overlay"][data-open]) {
+    background-color: color-mix(in srgb, var(--background) 20%, black);
   }
   button:not(:disabled),
   [role="button"]:not([aria-disabled="true"]) {
@@ -179,23 +198,43 @@
   }
 }
 
-/* Fixed mobile navigation reserves the same space for content, consent, and toasts. */
-.signed-in-shell {
-  --mobile-nav-height: calc(4rem + 1px + env(safe-area-inset-bottom));
-  padding-bottom: var(--mobile-nav-height);
-}
-@media (min-width: 48rem) {
-  .signed-in-shell {
-    --mobile-nav-height: 0px;
+/* Loading spinners hold still for people who ask for less motion. Unlayered, so
+   it wins over the utility class. */
+@media (prefers-reduced-motion: reduce) {
+  .animate-spin {
+    animation: none;
   }
 }
 
-/* The sticky global header publishes its rendered height here at runtime
-   (components/header.tsx) — it is content- and breakpoint-driven, so it is
-   measured, not restated. The fallback holds until the first measurement;
-   sticky sub-headers (the message thread's) pin below the header with it. */
+/* Fixed mobile navigation reserves the same space for content, consent, toasts
+   and focus. On the root, because `html` does the scrolling. */
 :root {
-  --header-height: 0px;
+  --mobile-nav-height: calc(4rem + 1px + env(safe-area-inset-bottom));
+}
+@media (min-width: 48rem) {
+  :root {
+    --mobile-nav-height: 0px;
+  }
+}
+.signed-in-shell {
+  padding-bottom: var(--mobile-nav-height);
+}
+
+/* The signed-in header publishes its measured height here (components/header.tsx).
+   Until it has loaded, this is the height it will have, so nothing sized by it
+   jumps when it arrives. */
+:root {
+  --header-height: calc(4rem + 1px + env(safe-area-inset-top));
+}
+@media (min-width: 48rem) {
+  :root {
+    --header-height: calc(7rem + 1px + env(safe-area-inset-top));
+  }
+}
+@media (min-width: 96rem) {
+  :root {
+    --header-height: calc(4rem + 1px + env(safe-area-inset-top));
+  }
 }
 
 /* Signed-out pages have no fixed bottom bar, but under edge-to-edge drawing

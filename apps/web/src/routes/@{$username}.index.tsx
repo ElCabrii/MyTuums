@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { z } from "zod";
+import * as z from "zod/mini";
 import { ProfilePosts } from "@/components/profile-posts";
 
 /** The default profile tab (`/@{$username}/`) — the person's posts, rendered under the profile layout. */
@@ -13,5 +13,5 @@ const profilePostsSearchSchema = z.object({
   // The values mirror the activity tabs. `.catch()` degrades
   // links minted before the relabel (`both`, `replies`) to the default view
   // instead of erroring the route.
-  filter: z.enum(["all", "posts", "reply", "shares"]).optional().catch(undefined),
+  filter: z.catch(z.optional(z.enum(["all", "posts", "reply", "shares", "steam"])), undefined),
 });

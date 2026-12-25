@@ -109,6 +109,54 @@ describe("createVoiceRecorder", () => {
     expect(events.at(-1)).toEqual({ kind: "cancelled" });
   });
 
+  // Unplugging the microphone, or a call taking it, ends the stream's tracks,
+  // and the browser then stops the recorder itself. The note used to be dropped.
+  it("delivers what was captured when the microphone disconnects mid-recording", async () => {
+    const release = vi.fn();
+    vi.stubGlobal("navigator", {
+      mediaDevices: {
+        getUserMedia: () => Promise.resolve({ getTracks: () => [{ stop: release }] }),
+      },
+    });
+    const events: VoiceRecorderEvent[] = [];
+    const handle = createVoiceRecorder({
+      maxDurationMs: 300_000,
+      onEvent: (event) => events.push(event),
+      now: elapsed,
+    });
+    await handle.start();
+    now = 4200;
+    FakeMediaRecorder.instances[0]?.stop();
+
+    const result = events.at(-1);
+    if (result?.kind !== "stopped")
+      throw new Error(`Expected a stopped event, got ${result?.kind}`);
+    expect(result.voice.durationMs).toBe(4200);
+    expect(result.voice.file.size).toBeGreaterThan(0);
+    expect(release).toHaveBeenCalledOnce();
+
+    // A late press on Stop has nothing left to cancel.
+    handle.stop();
+    expect(events.at(-1)).toBe(result);
+  });
+
+  // A microphone lost at once captured nothing. The empty note used to land in
+  // the composer as a draft the server refuses.
+  it("discards a recording that captured nothing", async () => {
+    const events: VoiceRecorderEvent[] = [];
+    const handle = createVoiceRecorder({
+      maxDurationMs: 300_000,
+      onEvent: (event) => events.push(event),
+      now: elapsed,
+    });
+    await handle.start();
+    const recorder = FakeMediaRecorder.instances[0];
+    recorder?.ondataavailable?.({ data: new Blob([]) });
+    recorder?.onstop?.();
+
+    expect(events).toEqual([{ kind: "recording" }, { kind: "cancelled" }]);
+  });
+
   it.each(["cancel", "stop"] as const)(
     "releases a late microphone grant after %s during permission without recording",
     async (action) => {

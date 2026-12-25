@@ -122,7 +122,7 @@ function pngFile(name = "avatar.png"): File {
   return new File([bytes], name, { type: "image/png" });
 }
 
-/** A multipart body carrying the two files `user.uploadImage` took. */
+/** A multipart body carrying the two files an image upload takes. */
 function imageForm(files: { original?: File; display?: File } = {}): FormData {
   const form = new FormData();
   form.set("original", files.original ?? pngFile("original.png"));
@@ -283,7 +283,7 @@ describe("REST equals the service layer", () => {
   });
 
   it("upload: multipart replaces the slot and equals the service result", async () => {
-    const [restUser, orpcUser] = await Promise.all([createTestUser(), createTestUser()]);
+    const [restUser, serviceUser] = await Promise.all([createTestUser(), createTestUser()]);
 
     const rest = await sendJson(
       "/api/v1/me/images/avatar",
@@ -295,7 +295,7 @@ describe("REST equals the service layer", () => {
 
     const original = pngFile("original.png");
     const display = pngFile("display.png");
-    const orpc = await replaceProfileMedia(orpcUser.context.db, testStorage, orpcUser.id, {
+    const service = await replaceProfileMedia(serviceUser.context.db, testStorage, serviceUser.id, {
       kind: "avatar",
       displayBytes: new Uint8Array(await display.arrayBuffer()),
       displayType: "image/png",
@@ -313,9 +313,9 @@ describe("REST equals the service layer", () => {
       url: normalize(restResult.url, restUser.id),
       originalUrl: normalize(restResult.originalUrl, restUser.id),
     }).toEqual({
-      kind: orpc.kind,
-      url: normalize(orpc.url, orpcUser.id),
-      originalUrl: normalize(orpc.originalUrl, orpcUser.id),
+      kind: service.kind,
+      url: normalize(service.url, serviceUser.id),
+      originalUrl: normalize(service.originalUrl, serviceUser.id),
     });
 
     const [row] = await db
@@ -326,11 +326,11 @@ describe("REST equals the service layer", () => {
   });
 
   it("remove: the same cleared slot the service returns", async () => {
-    const [restUser, orpcUser] = await Promise.all([createTestUser(), createTestUser()]);
+    const [restUser, serviceUser] = await Promise.all([createTestUser(), createTestUser()]);
     await sendJson("/api/v1/me/images/avatar", { method: "PUT", form: imageForm() }, restUser);
     const original = pngFile();
     const display = pngFile();
-    await replaceProfileMedia(orpcUser.context.db, testStorage, orpcUser.id, {
+    await replaceProfileMedia(serviceUser.context.db, testStorage, serviceUser.id, {
       kind: "avatar",
       displayBytes: new Uint8Array(await display.arrayBuffer()),
       displayType: "image/png",
@@ -341,13 +341,13 @@ describe("REST equals the service layer", () => {
     const rest = await sendJson("/api/v1/me/images/avatar", { method: "DELETE" }, restUser);
     expect(rest.response.status).toBe(200);
     expect(profileImageRemoveResultSchema.parse(rest.body)).toEqual(
-      wire(await removeProfileMedia(orpcUser.context.db, testStorage, orpcUser.id, "avatar")),
+      wire(await removeProfileMedia(serviceUser.context.db, testStorage, serviceUser.id, "avatar")),
     );
     expect(profileImageRemoveResultSchema.parse(rest.body)).toEqual({ kind: "avatar", url: null });
   });
 
   it("follow and unfollow a public account: the same result as the service", async () => {
-    const [restActor, restTarget, orpcActor, orpcTarget] = await Promise.all([
+    const [restActor, restTarget, serviceActor, serviceTarget] = await Promise.all([
       createTestUser(),
       createTestUser(),
       createTestUser(),
@@ -363,7 +363,9 @@ describe("REST equals the service layer", () => {
     const restFollowed = followResultSchema.parse(restFollow.body);
     expect(restFollowed.userId).toBe(restTarget.id);
     expect(withoutUserId(restFollowed)).toEqual(
-      withoutUserId(wire(await followUser(orpcActor.context.db, orpcActor.id, orpcTarget.id))),
+      withoutUserId(
+        wire(await followUser(serviceActor.context.db, serviceActor.id, serviceTarget.id)),
+      ),
     );
 
     const restUnfollow = await sendJson(
@@ -375,19 +377,21 @@ describe("REST equals the service layer", () => {
     const restUnfollowed = followResultSchema.parse(restUnfollow.body);
     expect(restUnfollowed.userId).toBe(restTarget.id);
     expect(withoutUserId(restUnfollowed)).toEqual(
-      withoutUserId(wire(await unfollowUser(orpcActor.context.db, orpcActor.id, orpcTarget.id))),
+      withoutUserId(
+        wire(await unfollowUser(serviceActor.context.db, serviceActor.id, serviceTarget.id)),
+      ),
     );
   });
 
   it("a private account becomes a request, then cancel, accept and reject match the service", async () => {
-    const [requester, target, orpcRequester, orpcTarget] = await Promise.all([
+    const [requester, target, serviceRequester, serviceTarget] = await Promise.all([
       createTestUser(),
       createTestUser(),
       createTestUser(),
       createTestUser(),
     ]);
     await db.update(user).set({ isPrivate: true }).where(eq(user.id, target.id));
-    await db.update(user).set({ isPrivate: true }).where(eq(user.id, orpcTarget.id));
+    await db.update(user).set({ isPrivate: true }).where(eq(user.id, serviceTarget.id));
 
     const restRequest = await sendJson(
       `/api/v1/users/${target.id}/follow`,
@@ -402,7 +406,7 @@ describe("REST equals the service layer", () => {
     });
     expect(withoutUserId(followResultSchema.parse(restRequest.body))).toEqual(
       withoutUserId(
-        wire(await followUser(orpcRequester.context.db, orpcRequester.id, orpcTarget.id)),
+        wire(await followUser(serviceRequester.context.db, serviceRequester.id, serviceTarget.id)),
       ),
     );
 
@@ -417,13 +421,19 @@ describe("REST equals the service layer", () => {
     });
     expect(withoutUserId(followCancelResultSchema.parse(restCancel.body))).toEqual(
       withoutUserId(
-        wire(await cancelFollowRequest(orpcRequester.context.db, orpcRequester.id, orpcTarget.id)),
+        wire(
+          await cancelFollowRequest(
+            serviceRequester.context.db,
+            serviceRequester.id,
+            serviceTarget.id,
+          ),
+        ),
       ),
     );
 
     // Request again, then accept on the target.
     await sendJson(`/api/v1/users/${target.id}/follow`, { method: "PUT" }, requester);
-    await followUser(orpcRequester.context.db, orpcRequester.id, orpcTarget.id);
+    await followUser(serviceRequester.context.db, serviceRequester.id, serviceTarget.id);
 
     const restAccept = await sendJson(
       `/api/v1/me/follow-requests/${requester.id}/accept`,
@@ -438,9 +448,9 @@ describe("REST equals the service layer", () => {
     expect(withoutUserId(followAcceptResultSchema.parse(restAccept.body))).toEqual(
       withoutUserId(
         wire(
-          await acceptRequestAndReport(orpcTarget.context.db, {
-            requesterId: orpcRequester.id,
-            targetId: orpcTarget.id,
+          await acceptRequestAndReport(serviceTarget.context.db, {
+            requesterId: serviceRequester.id,
+            targetId: serviceTarget.id,
           }),
         ),
       ),
@@ -448,9 +458,13 @@ describe("REST equals the service layer", () => {
 
     // A fresh pending request the target rejects.
     const restRejectRequester = await createTestUser();
-    const orpcRejectRequester = await createTestUser();
+    const serviceRejectRequester = await createTestUser();
     await sendJson(`/api/v1/users/${target.id}/follow`, { method: "PUT" }, restRejectRequester);
-    await followUser(orpcRejectRequester.context.db, orpcRejectRequester.id, orpcTarget.id);
+    await followUser(
+      serviceRejectRequester.context.db,
+      serviceRejectRequester.id,
+      serviceTarget.id,
+    );
 
     const restReject = await sendJson(
       `/api/v1/me/follow-requests/${restRejectRequester.id}`,
@@ -464,7 +478,11 @@ describe("REST equals the service layer", () => {
     expect(withoutUserId(followRejectResultSchema.parse(restReject.body))).toEqual(
       withoutUserId(
         wire(
-          await rejectFollowRequest(orpcTarget.context.db, orpcTarget.id, orpcRejectRequester.id),
+          await rejectFollowRequest(
+            serviceTarget.context.db,
+            serviceTarget.id,
+            serviceRejectRequester.id,
+          ),
         ),
       ),
     );
@@ -496,7 +514,7 @@ describe("REST equals the service layer", () => {
         );
         expect(rest.response.status, `${side} ${cursor ?? "first"}`).toBe(200);
         const parsed = followListPageSchema.parse(rest.body);
-        const orpc =
+        const service =
           side === "followers"
             ? await listFollowers(viewer.context.db, {
                 username: username,
@@ -510,7 +528,7 @@ describe("REST equals the service layer", () => {
                 limit: 2,
                 viewerId: viewer.id,
               });
-        expect(parsed, `${side} ${cursor ?? "first"}`).toEqual(wire(orpc));
+        expect(parsed, `${side} ${cursor ?? "first"}`).toEqual(wire(service));
         cursor = parsed.nextCursor ?? undefined;
         pages += 1;
       } while (cursor);
@@ -532,12 +550,12 @@ describe("REST equals the service layer", () => {
       const rest = await sendJson(`/api/v1/me/follow-requests?${query.toString()}`, {}, hub);
       expect(rest.response.status).toBe(200);
       const parsed = followRequestPageSchema.parse(rest.body);
-      const orpc = await listFollowRequests(hub.context.db, {
+      const service = await listFollowRequests(hub.context.db, {
         viewerId: hub.id,
         cursor: cursor,
         limit: 2,
       });
-      expect(parsed).toEqual(wire(orpc));
+      expect(parsed).toEqual(wire(service));
       cursor = parsed.nextCursor ?? undefined;
       pages += 1;
     } while (cursor);
@@ -569,7 +587,7 @@ describe("privacy and visibility", () => {
         {},
         viewer,
       );
-      const orpc =
+      const service =
         side === "followers"
           ? await listFollowers(viewer.context.db, {
               username: target.session.user.username!,
@@ -579,7 +597,7 @@ describe("privacy and visibility", () => {
               username: target.session.user.username!,
               viewerId: viewer.id,
             });
-      expect(followListPageSchema.parse(rest.body)).toEqual(wire(orpc));
+      expect(followListPageSchema.parse(rest.body)).toEqual(wire(service));
       expect(followListPageSchema.parse(rest.body).items).toEqual([]);
     }
   });

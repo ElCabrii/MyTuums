@@ -285,7 +285,7 @@ export async function passwordResetTokenFor(userId: string): Promise<string> {
 export async function seedPosts(
   authorId: string,
   count: number,
-  opts?: { content?: (index: number) => string },
+  opts?: { content?: (index: number) => string; editedAt?: Date },
 ): Promise<SeededPost[]> {
   const db = await getDb();
   const { post } = await schemaModulePromise;
@@ -296,6 +296,7 @@ export async function seedPosts(
     authorId,
     content: content(index),
     createdAt: new Date(base + index),
+    editedAt: opts?.editedAt,
   }));
 
   const seeded: SeededPost[] = [];
@@ -402,6 +403,45 @@ export async function deleteReport(input: {
 }
 
 /**
+ * Inserts an accepted conversation between two users who have never talked and
+ * returns its id. They take turns, one second apart and `bId` last, and both
+ * have read everything, so it leaves no unread badge behind for later specs.
+ */
+export async function seedConversation(aId: string, bId: string, count: number): Promise<string> {
+  assertTestPlatform();
+  const db = await getDb();
+  const { conversation, conversationParticipant, message } = await schemaModulePromise;
+  const [userAId, userBId] = aId < bId ? [aId, bId] : [bId, aId];
+  const lastMessageAt = new Date();
+  const [created] = await db
+    .insert(conversation)
+    .values({ userAId, userBId, lastMessageAt })
+    .returning({ id: conversation.id });
+  if (!created) throw new Error("seedConversation: insert returned no row.");
+
+  await db.insert(conversationParticipant).values(
+    [aId, bId].map((userId) => ({
+      conversationId: created.id,
+      userId,
+      status: "active" as const,
+      lastReadAt: lastMessageAt,
+    })),
+  );
+  await db.insert(message).values(
+    Array.from({ length: count }, (_, index) => {
+      const newer = count - 1 - index;
+      return {
+        conversationId: created.id,
+        senderId: newer % 2 === 0 ? bId : aId,
+        body: `Message ${String(index + 1)} of ${String(count)}`,
+        createdAt: new Date(lastMessageAt.getTime() - newer * 1000),
+      };
+    }),
+  );
+  return created.id;
+}
+
+/**
  * Deletes the conversation between two users (issue #408) — cascades its
  * participants and messages. Specs share one database, so the messages
  * journey must reset the fixture pair's thread to make "first message lands
@@ -433,34 +473,6 @@ export async function setUserRole(userId: string, role: UserRole): Promise<void>
   const { user } = await schemaModulePromise;
 
   await db.update(user).set({ role }).where(eq(user.id, userId));
-}
-
-/**
- * Ages one actor's notification rows to one recipient past the burst damper's
- * minute bucket (`unreadCount` in packages/api collapses same-type rows from
- * one actor per bucket), so the actor's next like/reply/follow each tick the
- * recipient's badge again.
- *
- * The notifications spec needs this for retries to mean anything: a retried
- * attempt re-likes, re-replies and re-follows within a minute of the failed
- * attempt's rows, and same-bucket rows collapse to one tick — the badge could
- * never reach the asserted delta, no matter how healthy the stack is.
- * Backdating on the database clock (not a JS Date) keeps the bucket
- * comparison against the server's `now()` honest when the browser and
- * database hosts drift.
- */
-export async function expireNotificationDamperWindow(
-  actorId: string,
-  recipientId: string,
-): Promise<void> {
-  assertTestPlatform();
-  const db = await getDb();
-  const { notification } = await schemaModulePromise;
-
-  await db
-    .update(notification)
-    .set({ createdAt: sql`${notification.createdAt} - interval '61000 milliseconds'` })
-    .where(and(eq(notification.actorId, actorId), eq(notification.recipientId, recipientId)));
 }
 
 /** Reset every application table and the local bucket; the schema stays. */

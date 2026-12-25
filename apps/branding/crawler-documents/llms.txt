@@ -2,9 +2,10 @@
 
 > The social media, for gamers.
 
-MyTuums is a gaming-first social network: posts and threads, reposts and
-quotes, likes and bookmarks, follows, and human-reviewed moderation with
-in-app appeals.
+MyTuums is a gaming-first social network: posts, videos and threads, private
+messages and groups, a game directory, reposts and quotes, likes and
+bookmarks, follows, private accounts, browser notifications, and
+human-reviewed moderation with in-app appeals.
 
 - App: [https://mytuums.com](https://mytuums.com)
 - Create an account: [https://mytuums.com/register](https://mytuums.com/register)
@@ -21,5 +22,6 @@ in-app appeals.
   is available in English and French; the language is chosen in the page
   header.
 - The product requires an account for posting and browsing feeds, but
-  individual post permalinks are publicly readable — see the app's own
-  [llms.txt](https://mytuums.com/llms.txt) for the public surface.
+  individual post permalinks and the game directory are publicly readable —
+  see the app's own [llms.txt](https://mytuums.com/llms.txt) for the public
+  surface.

@@ -12,15 +12,20 @@ function reportWorkerFailure(stage: "start" | "run" | "message", cause?: unknown
  * Runs the animated-GIF codec in a dedicated worker and returns the re-encoded
  * display object. A fresh worker per upload keeps requests independent and
  * lets cancellation terminate the whole decode instead of leaving a queued
- * frame loop alive after the user has moved on.
+ * frame loop alive after the user has moved on. Aborting `signal` does that.
  */
-export async function createAnimatedGifVariant(file: File, target: GifTarget): Promise<File> {
+export async function createAnimatedGifVariant(
+  file: File,
+  target: GifTarget,
+  signal?: AbortSignal,
+): Promise<File> {
   let source: ArrayBuffer;
   try {
     source = await file.arrayBuffer();
   } catch {
     throw new ImageError("decode");
   }
+  signal?.throwIfAborted();
 
   return new Promise<File>((resolve, reject) => {
     let worker: Worker;
@@ -39,6 +44,8 @@ export async function createAnimatedGifVariant(file: File, target: GifTarget): P
       worker.terminate();
       result();
     };
+    const cancel = () => finish(() => reject(new DOMException("GIF cancelled", "AbortError")));
+    signal?.addEventListener("abort", cancel, { once: true });
 
     worker.onmessage = (event: MessageEvent<GifWorkerResponse>) => {
       const response = event.data;

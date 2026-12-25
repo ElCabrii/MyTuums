@@ -44,7 +44,7 @@ export function userCardColumns(u: UserCardTable = user): UserCard<UserCardTable
 /**
  * The public shape of a user — a privacy boundary, column for
  * column. Never add `email`, `twoFactorEnabled`, `lastLoginMethod`, `role` or
- * a preference column; `visibility.test.ts` pins the exact key set.
+ * a preference column; `visibility.int.test.ts` pins the exact key set.
  */
 export const publicUserColumns = {
   id: user.id,
@@ -71,7 +71,7 @@ const stampedBadges = sql<string[]>`coalesce((
   select array_agg(${userBadge.badge}) from ${userBadge} where ${userBadge.userId} = ${user.id}
 ), '{}'::text[])`;
 
-export function viewerIsFollowing(viewerId: string, userId: SQLWrapper = user.id) {
+export function viewerIsFollowing(viewerId: string | null, userId: SQLWrapper = user.id) {
   return sql<boolean>`exists (
     select 1 from ${follow}
     where ${follow.followingId} = ${userId} and ${follow.followerId} = ${viewerId}
@@ -91,7 +91,7 @@ const followCursor = createCursorCodec(z.string().min(1));
 /** The handle bounds, from the account rules. */
 const usernameInput = z.string().trim().min(USERNAME_MIN_LENGTH).max(USERNAME_MAX_LENGTH);
 
-/** The procedure boundary's refusal, so a bad handle never reaches SQL. */
+/** Refuses a bad handle before it reaches SQL. */
 function parseUsername(raw: string): string {
   const result = usernameInput.safeParse(raw);
   if (!result.success) {
@@ -104,30 +104,15 @@ async function resolveGraphTarget(
   db: Pick<PgDatabase, "select">,
   username: string,
   viewerId: string,
-): Promise<{ id: string; suspended: boolean; isPrivate: boolean | null }> {
+): Promise<{ id: string; suspended: boolean; locked: boolean }> {
   const [found] = await db
-    .select({ id: user.id, suspended: effectivelyBanned, isPrivate: user.isPrivate })
+    .select({ id: user.id, suspended: effectivelyBanned, locked: privateUserHidden(viewerId) })
     .from(user)
     .where(and(eq(user.username, normalizeUsername(username)), not(invisibleUser(viewerId))))
     .limit(1);
 
   if (!found) throw new AppError("NOT_FOUND", { message: "No such user." });
   return found;
-}
-
-async function isGraphLockedForViewer(
-  db: Pick<PgDatabase, "select">,
-  targetId: string,
-  targetIsPrivate: boolean | null,
-  viewerId: string,
-): Promise<boolean> {
-  if (!targetIsPrivate || targetId === viewerId) return false;
-  const [edge] = await db
-    .select({ followerId: follow.followerId })
-    .from(follow)
-    .where(and(eq(follow.followerId, viewerId), eq(follow.followingId, targetId)))
-    .limit(1);
-  return !edge;
 }
 
 /**
@@ -203,10 +188,7 @@ async function followList(
   side: "followers" | "following",
 ) {
   const target = await resolveGraphTarget(db, parseUsername(args.username), args.viewerId);
-  if (target.suspended) return { items: [], nextCursor: null };
-  if (await isGraphLockedForViewer(db, target.id, target.isPrivate, args.viewerId)) {
-    return { items: [], nextCursor: null };
-  }
+  if (target.suspended || target.locked) return { items: [], nextCursor: null };
 
   const limit = Math.min(args.limit ?? FOLLOW_PAGE_SIZE, FOLLOW_PAGE_SIZE_MAX);
   const isOwnGraph = target.id === args.viewerId;
@@ -291,7 +273,7 @@ export async function listFollowRequests(
 }
 
 /**
- * `followRequest.accept`'s procedure tail: the count, plus whether the
+ * What accepting a follow request answers: the count, plus whether the
  * acceptor follows the requester back.
  */
 export async function acceptRequestAndReport(

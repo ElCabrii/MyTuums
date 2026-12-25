@@ -3,17 +3,16 @@ import { messagePreview } from "@/lib/message-preview";
 import { Link, Outlet, useRouterState } from "@tanstack/react-router";
 import { useAtomValue } from "jotai";
 import { useEffect } from "react";
-import { getLocale } from "@/paraglide/runtime.js";
 import { Inbox, MailQuestion, Users } from "lucide-react";
 import { conversationsAtom, messagesUnreadAtom } from "@/atoms/messages";
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { buttonVariants } from "@/components/ui/button";
 import { cn } from "cn";
 import { Skeleton } from "@/components/ui/skeleton";
 import { PaginatedState } from "@/components/paginated-state";
+import { RelativeTime } from "@/components/relative-time";
+import { UserAvatar } from "@/components/user-avatar";
 import { documentTitle } from "@/lib/document-head";
 import type { ConversationItem } from "@/lib/api-types";
-import { formatRelativeTime } from "@/lib/format";
 import { handleOf } from "@/lib/user";
 import { m } from "@/paraglide/messages.js";
 
@@ -110,7 +109,10 @@ function RequestsEntry() {
           {m.messages_requests()}
         </span>
         {count > 0 && (
-          <span className="bg-primary text-primary-foreground rounded-full px-2 py-0.5 text-xs font-semibold">
+          <span
+            aria-hidden="true"
+            className="bg-primary text-primary-foreground rounded-full px-2 py-0.5 text-xs font-semibold"
+          >
             {count > 99 ? "99+" : count}
           </span>
         )}
@@ -163,12 +165,10 @@ function ConversationListSkeleton() {
 }
 
 function ConversationRow({ item }: { item: ConversationItem }) {
-  const locale = getLocale();
   const handle = handleOf(item.user);
   const displayName = item.group?.name || item.user?.name || handle || m.user_unknown();
-  const when = formatRelativeTime(item.lastMessageAt, locale, m.post_just_now());
   const last = item.lastMessage;
-  const preview = `${last?.body && !item.group && last.senderId !== item.user?.id ? `${m.messages_you()}: ` : ""}${messagePreview(last)}`;
+  const mine = last?.body && !item.group && last.senderId !== item.user?.id;
 
   return (
     <Link
@@ -176,21 +176,32 @@ function ConversationRow({ item }: { item: ConversationItem }) {
       params={{ conversationId: item.conversationId }}
       className={cn(
         buttonVariants({ variant: "ghost" }),
-        "h-auto w-full items-start justify-start gap-3 p-3 text-left",
+        "aria-[current=page]:bg-muted h-auto w-full items-start justify-start gap-3 p-3 text-left",
         item.unreadCount > 0 && "border-primary/40 bg-primary/5",
       )}
     >
-      <Avatar className="h-10 w-10 shrink-0">
-        {item.user?.image && <AvatarImage src={item.user?.image} alt="" />}
-        <AvatarFallback>{displayName.slice(0, 1).toUpperCase()}</AvatarFallback>
-      </Avatar>
+      <UserAvatar
+        user={{ name: displayName, image: item.user?.image }}
+        alt=""
+        className="h-10 w-10 shrink-0"
+        fallbackClassName="bg-primary text-primary-foreground text-xs font-bold"
+      />
       <span className="min-w-0 flex-1">
         <span className="flex items-baseline justify-between gap-2">
-          <span className="truncate text-sm font-semibold">{displayName}</span>
-          <span className="text-muted-foreground shrink-0 text-xs">{when}</span>
+          <span dir="auto" className="truncate text-sm font-semibold">
+            {displayName}
+          </span>
+          <span className="text-muted-foreground shrink-0 text-xs">
+            <RelativeTime date={item.lastMessageAt} />
+          </span>
         </span>
         <span className="mt-0.5 flex items-center gap-2">
-          <span className="text-muted-foreground line-clamp-1 flex-1 text-sm">{preview}</span>
+          <span className="text-muted-foreground flex min-w-0 flex-1 text-sm">
+            {mine && <span className="shrink-0 whitespace-pre">{`${m.messages_you()}: `}</span>}
+            <span dir="auto" className="truncate">
+              {messagePreview(last)}
+            </span>
+          </span>
           {item.unreadCount > 0 && (
             <span className="bg-primary text-primary-foreground shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold">
               {item.unreadCount > 99 ? "99+" : item.unreadCount}

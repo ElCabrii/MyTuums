@@ -4,7 +4,7 @@ import type { PgDatabase } from "@my-tuums/db";
 import { post, postAttachment, user, video } from "@my-tuums/db/schema";
 import { USER_ROLES } from "./roles.js";
 import { mediaVariantKeys } from "./constants.js";
-import { mediaPathFor } from "./image.js";
+import { IMAGE_EXTENSION, mediaPathFor } from "./image.js";
 import type { ObjectStorage } from "./object-storage.js";
 import { cleanupMediaIntents } from "./media-intents.js";
 import { invisibleAuthorOf, privatePostHiddenOf } from "./visibility.js";
@@ -18,13 +18,6 @@ import { invisibleAuthorOf, privatePostHiddenOf } from "./visibility.js";
  * object became four columns (the design), so the playback projection reads
  * them directly.
  */
-
-const EXTENSION = {
-  "image/png": "png",
-  "image/jpeg": "jpg",
-  "image/webp": "webp",
-  "image/gif": "gif",
-} satisfies Record<"image/png" | "image/jpeg" | "image/webp" | "image/gif", string>;
 
 export interface PostAttachmentInput {
   bytes: Uint8Array;
@@ -54,7 +47,7 @@ export function postImageObjectKey(
   attachmentId: string,
   type: PostAttachmentInput["type"],
 ): string {
-  return `posts/${authorId}/${postId}/${attachmentId}.${EXTENSION[type]}`;
+  return `posts/${authorId}/${postId}/${attachmentId}.${IMAGE_EXTENSION[type]}`;
 }
 
 /** Keys are minted here and written after the intent. */
@@ -81,21 +74,18 @@ export function preparePostAttachments(
   });
 }
 
-/** Uploads every prepared object; a failure cleans the partial batch. */
+/** Uploads every prepared object at once; a failure waits for the rest, then cleans the whole batch. */
 export async function writePostAttachments(
   storage: ObjectStorage,
   prepared: readonly PreparedPostAttachment[],
 ): Promise<void> {
-  const written: PreparedPostAttachment[] = [];
-  for (const attachment of prepared) {
-    try {
-      await storage.put(attachment.key, attachment.bytes, attachment.contentType);
-      written.push(attachment);
-    } catch (error) {
-      await discardPostAttachments(storage, [...written, attachment]);
-      throw error;
-    }
-  }
+  const writes = await Promise.allSettled(
+    prepared.map(({ key, bytes, contentType }) => storage.put(key, bytes, contentType)),
+  );
+  const failed = writes.find((write) => write.status === "rejected");
+  if (!failed) return;
+  await discardPostAttachments(storage, prepared);
+  throw failed.reason;
 }
 
 /** Best-effort cleanup for objects that are not (or no longer) referenced. */
@@ -135,7 +125,7 @@ export function postAttachmentRows(
   );
 }
 
-/** One served attachment — the same wire shape `../post-media.ts` defines. */
+/** One served attachment. */
 export interface PostAttachment {
   id: string;
   url: string;
@@ -165,7 +155,7 @@ export function outerPost(
 }
 
 /** Qualify a column's own table (or alias) so a nested scope cannot capture it. */
-function qualified(column: AnyColumn) {
+export function qualified(column: AnyColumn) {
   return sql`${sql.identifier(getTableName(column.table))}.${sql.identifier(column.name)}`;
 }
 

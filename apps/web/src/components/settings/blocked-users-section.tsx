@@ -6,8 +6,10 @@ import { LoadErrorAlert } from "@/components/load-error-alert";
 import { Button } from "@/components/ui/button";
 import { Section } from "@/components/settings/section";
 import { UserAvatar } from "@/components/user-avatar";
+import { localizeApiError } from "@/lib/api-error-message";
 import { handleOf } from "@/lib/user";
 import { lostToError } from "@/lib/load-error";
+import { rowAction } from "@/lib/row-action";
 import { m } from "@/paraglide/messages.js";
 
 /**
@@ -44,10 +46,11 @@ export function BlockedUsersSection() {
           {blocked.data.items.map((user) => {
             const handle = handleOf(user);
             const displayName = user.name || handle || m.user_unknown();
+            const nameId = `blocked-${user.id}`;
             return (
               <li
                 key={user.id}
-                className="border-border/50 bg-background/40 flex items-center gap-3 rounded-2xl border px-4 py-2.5"
+                className="border-border/50 bg-background/40 flex flex-wrap items-center gap-3 rounded-2xl border px-4 py-2.5"
               >
                 <UserAvatar
                   user={user}
@@ -62,7 +65,11 @@ export function BlockedUsersSection() {
                       params={{ username: handle }}
                       className="block min-w-0 hover:underline"
                     >
-                      <span className="text-foreground block truncate text-sm font-medium">
+                      <span
+                        id={nameId}
+                        dir="auto"
+                        className="text-foreground block truncate text-left text-sm font-medium"
+                      >
                         {displayName}
                       </span>
                       <span className="text-muted-foreground block truncate text-xs">
@@ -70,7 +77,11 @@ export function BlockedUsersSection() {
                       </span>
                     </Link>
                   ) : (
-                    <span className="text-foreground block truncate text-sm font-medium">
+                    <span
+                      id={nameId}
+                      dir="auto"
+                      className="text-foreground block truncate text-left text-sm font-medium"
+                    >
                       {displayName}
                     </span>
                   )}
@@ -78,6 +89,7 @@ export function BlockedUsersSection() {
                 {/* One shared mutation: its isPending disables every row, like
                     the linked-accounts list's single busy flag. */}
                 <Button
+                  {...rowAction(nameId, "unblock")}
                   size="sm"
                   variant="ghost"
                   className="text-destructive text-xs"
@@ -86,6 +98,11 @@ export function BlockedUsersSection() {
                 >
                   {m.settings_blocked_unblock()}
                 </Button>
+                {unblock.isError && unblock.variables.userId === user.id && (
+                  <p role="alert" className="text-destructive basis-full text-xs">
+                    {localizeApiError(unblock.error, m.settings_blocked_unblock_error())}
+                  </p>
+                )}
               </li>
             );
           })}

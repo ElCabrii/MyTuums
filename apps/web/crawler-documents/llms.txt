@@ -10,18 +10,23 @@ the public surface.
 - App: [https://mytuums.com](https://mytuums.com)
 - Create an account: [https://mytuums.com/register](https://mytuums.com/register)
 - Sign in: [https://mytuums.com/login](https://mytuums.com/login)
+- Game directory: [https://mytuums.com/games](https://mytuums.com/games)
 - Privacy Policy: [https://mytuums.com/privacy](https://mytuums.com/privacy)
 - Terms of Service: [https://mytuums.com/terms](https://mytuums.com/terms)
 - Legal Notice: [https://mytuums.com/mentions-legales](https://mytuums.com/mentions-legales)
 - Branding site: [https://about.mytuums.com](https://about.mytuums.com)
 
-## Public post pages
+## Public posts and games
 
 Since 0.4.0, individual post permalinks under
 `https://mytuums.com/post/<postId>` are publicly readable, including their
 images. There is no public index or listing of posts — discoverability is
-by link only. Everything else (feeds, profiles, search, notifications)
-requires signing in.
+by link only.
+
+The game directory at `https://mytuums.com/games` and the game pages under
+`https://mytuums.com/games/<slug>` are also readable without an account.
+Everything else (feeds, profiles, search, messages, notifications) requires
+signing in.
 
 ## Notes
 

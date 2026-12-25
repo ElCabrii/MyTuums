@@ -11,12 +11,14 @@ import {
   readLiveMaintenance,
   readPgEnvironments,
   resolveMaintenance,
+  runSteps,
   secretNames,
   type PgDeployInput,
   type PgEnvironment,
 } from "../scripts/deploy.js";
 import type { PgTarget } from "../scripts/target.js";
 import type { MaintenanceMode } from "../scripts/worker-deploy.js";
+import { createPgTestDatabase, pgTestUrl } from "./testing/index.js";
 
 const environment: PgEnvironment = {
   host: "db.example.test",
@@ -24,9 +26,9 @@ const environment: PgEnvironment = {
   appRole: "mytuums_test_app",
 };
 const migrationTarget: PgTarget = {
-  url: "postgres://postgres.previewbranch1:do-not-print@db.example.test/mytuums",
+  url: "postgres://postgres.previewbranch1:do-not-print@db.example.test/postgres",
   host: "db.example.test",
-  database: "mytuums",
+  database: "postgres",
   direct: true,
 };
 
@@ -38,6 +40,7 @@ function input(overrides: Partial<PgDeployInput> = {}): PgDeployInput {
     webOrigin: "https://preview.mytuums.com",
     migrationTarget,
     maintenance: "off",
+    release: "0.10.7+f273c208",
     ...overrides,
   };
 }
@@ -61,9 +64,10 @@ void test("the preview plan checks markers, secrets and then migrates, grants, m
   const plan = descriptions(input({ maintenance: undefined }));
   assert.match(plan[0] ?? "", /read the live MAINTENANCE_MODE of mytuums-preview-app/u);
   assert.match(plan[1] ?? "", /check preview database and bucket identity markers/u);
-  assert.match(plan[2] ?? "", /check mytuums-preview-app has the DATABASE_URL secret/u);
-  assert.match(plan[3] ?? "", /check mytuums-preview-jobs has the DATABASE_URL secret/u);
-  assert.equal(plan[4], "pnpm build");
+  assert.match(plan[2] ?? "", /check the committed migrations against those the preview database/u);
+  assert.match(plan[3] ?? "", /check mytuums-preview-app has the DATABASE_URL secret/u);
+  assert.match(plan[4] ?? "", /check mytuums-preview-jobs has the DATABASE_URL secret/u);
+  assert.equal(plan[5], "pnpm build");
   assert.ok(plan.every((step) => !step.includes("--assets")));
   assert.ok(plan.some((step) => step.includes("link-fetcher")));
   const migrate = plan.findIndex((step) => step.includes("Postgres migrations"));
@@ -73,6 +77,7 @@ void test("the preview plan checks markers, secrets and then migrates, grants, m
   const app = plan.findIndex((step) => step.includes("@my-tuums/server"));
   assert.ok(migrate < grant && grant < marker && marker < jobs && jobs < app);
   assert.ok(plan[app]?.includes("wrangler.preview.jsonc"));
+  assert.ok(plan[app]?.endsWith("--var RELEASE:0.10.7+f273c208"));
   assert.ok(plan.at(-1)?.includes("verify https://preview.mytuums.com/health through Access"));
   assert.ok(plan.every((step) => !step.includes("do-not-print")));
 });
@@ -82,11 +87,11 @@ void test("both Workers get the maintenance mode explicitly: the flag's value, o
     plan.filter((step) => /@my-tuums\/(jobs|server) exec wrangler deploy/u.test(step));
   const kept = workers(descriptions(input({ maintenance: undefined })));
   assert.equal(kept.length, 2);
-  for (const step of kept) assert.ok(step.endsWith("--var MAINTENANCE_MODE:<live mode>"), step);
+  for (const step of kept) assert.ok(step.includes("--var MAINTENANCE_MODE:<live mode>"), step);
   const blocked = workers(descriptions(input({ maintenance: "writes-blocked" })));
   assert.equal(blocked.length, 2);
   for (const step of blocked)
-    assert.ok(step.endsWith("--var MAINTENANCE_MODE:writes-blocked"), step);
+    assert.ok(step.includes("--var MAINTENANCE_MODE:writes-blocked"), step);
 });
 
 const live =
@@ -148,6 +153,74 @@ void test("a freeze set after the first read still stops the deploy before the W
   assert.ok(
     !descriptions(input({ maintenance: "off" })).some((step) => step.includes("re-read the live")),
   );
+});
+
+// Wave 11A: the link fetcher was replaced before anything looked at what the database had run.
+void test("a database that ran other migrations stops the deploy before it changes anything", async () => {
+  const database = await createPgTestDatabase();
+  // pg reads the user from the query: a login of the recorded branch that opens the local server.
+  const url = new URL(pgTestUrl(database.name));
+  url.search = `user=${url.username}`;
+  url.username = `postgres.${environment.branch}`;
+
+  /** The steps that ran. Only the comparison of the migrations is the real one. */
+  const ran: string[] = [];
+  const steps = pgDeploySteps(
+    input({ migrationTarget: { ...migrationTarget, url: url.href } }),
+  ).map((step) =>
+    step.description.includes("committed migrations")
+      ? step
+      : { ...step, run: () => Promise.resolve(void ran.push(step.description)) },
+  );
+  const refused = async (message: RegExp) => {
+    ran.length = 0;
+    await assert.rejects(
+      runSteps(steps, () => {}),
+      message,
+    );
+    assert.doesNotMatch(ran.join("\n"), /pnpm|wrangler|Postgres migrations|grant/u);
+  };
+
+  try {
+    await runSteps(steps, () => {});
+    assert.equal(ran.length, steps.length - 1);
+
+    await database.pool.query("update drizzle.__drizzle_migrations set hash = 'x' where id = 14");
+    await refused(/ran another version of 0013_search_fold_plpgsql,/u);
+    await database.pool.query("delete from drizzle.__drizzle_migrations where id = 14");
+    await refused(/would skip 0013_search_fold_plpgsql:/u);
+  } finally {
+    await database.drop();
+  }
+});
+
+// Wave 7A: it asked for a clean checkout, as if nothing had changed, with the new Workers live.
+void test("a deploy that stops after the Workers are replaced says that they are live", async () => {
+  /** The error of a deploy whose checkout changes while the step named by `during` runs. */
+  const stopped = async (during: string) => {
+    let changed = false;
+    const steps = pgDeploySteps(input({ target: "production" })).map((step) => ({
+      ...step,
+      run: () => {
+        changed ||= step.description.includes(during);
+        return Promise.resolve();
+      },
+    }));
+    const deploy = runSteps(steps, () => {
+      if (changed) throw new PgDeployError("Deployment requires a clean checkout.");
+    });
+    return deploy.then(
+      () => assert.fail("the deploy went on"),
+      (error: Error) => error.message,
+    );
+  };
+
+  assert.match(
+    await stopped("@my-tuums/server"),
+    /^Deployment requires a clean checkout\.\nALREADY LIVE with this release: mytuums-production-jobs and mytuums-production-app\. Not finished: "pnpm --filter @my-tuums\/branding/u,
+  );
+  // Nothing is live before them, and the message must not say so.
+  assert.equal(await stopped("pnpm build"), "Deployment requires a clean checkout.");
 });
 
 // Shapes from wrangler 4.173.1: `deployments status --json` prints the API's latest
@@ -283,12 +356,12 @@ void test("production deploys the built web assets through the Worker config, li
   assert.ok(
     plan.some((step) => step.includes("check mytuums-production-app has the DATABASE_URL secret")),
   );
-  assert.equal(plan[4], "pnpm build");
-  assert.match(plan[5] ?? "", /@my-tuums\/link-fetcher exec wrangler deploy/u);
+  assert.equal(plan[5], "pnpm build");
+  assert.match(plan[6] ?? "", /@my-tuums\/link-fetcher exec wrangler deploy/u);
   assert.ok(plan.every((step) => !step.includes("--assets")));
   assert.ok(plan.some((step) => step.includes("record environment production")));
   assert.ok(plan.some((step) => step.includes("@my-tuums/branding")));
-  assert.ok(plan.at(-1)?.includes("wait for https://mytuums.com/health to report ok"));
+  assert.equal(plan.at(-1), "wait for https://mytuums.com/health to report ok for 0.10.7+f273c208");
 });
 
 void test("a missing DATABASE_URL secret refuses and names the Worker", () => {
@@ -334,7 +407,7 @@ void test("a login for another branch on the same host refuses", () => {
       () =>
         assertMigrationTarget(
           "preview",
-          { ...migrationTarget, url: `postgres://${user}:do-not-print@db.example.test/mytuums` },
+          { ...migrationTarget, url: `postgres://${user}:do-not-print@db.example.test/postgres` },
           environment,
         ),
       (error: Error) => /branch/.test(error.message) && !error.message.includes("do-not-print"),

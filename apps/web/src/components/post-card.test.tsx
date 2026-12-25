@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient } from "@tanstack/react-query";
 import { createStore } from "jotai";
@@ -10,6 +10,9 @@ import { installPostRest, postRest, resetPostRest } from "@/test/post-rest";
 import { quoteDialogAtom, deletePostDialogAtom, editPostDialogAtom } from "@/atoms/dialog-targets";
 import { shareDialogAtom } from "@/atoms/share-dialog";
 
+// The card loads the player on demand; loaded up front here, or the first test
+// that needs it waits for the whole library to compile.
+import "@/components/video-player";
 import { PostCard } from "@/components/post-card";
 import { m } from "@/paraglide/messages.js";
 import { getLocale } from "@/paraglide/runtime.js";
@@ -60,7 +63,7 @@ describe("PostCard", () => {
       seedPostCache(queryClient, post);
       await renderWithProviders(<PostCard post={post} />, { queryClient, signedInAs: true });
 
-      const likeButton = screen.getByRole("button", { name: `${m.post_unlike()} 3` });
+      const likeButton = screen.getByRole("button", { name: `${m.post_like()} 3` });
       expect(likeButton).toHaveAttribute("aria-pressed", "true");
 
       const user = userEvent.setup();
@@ -92,7 +95,7 @@ describe("PostCard", () => {
       seedPostCache(queryClient, post);
       await renderWithProviders(<PostCard post={post} />, { queryClient, signedInAs: true });
 
-      const bookmarkButton = screen.getByRole("button", { name: m.post_unbookmark() });
+      const bookmarkButton = screen.getByRole("button", { name: m.post_bookmark() });
       expect(bookmarkButton).toHaveAttribute("aria-pressed", "true");
 
       const user = userEvent.setup();
@@ -222,6 +225,21 @@ describe("PostCard", () => {
       await user.click(screen.getByText("Click anywhere on me"));
 
       expect(router.state.location.pathname).toBe(`/post/${post.id}`);
+    });
+
+    it("stays on the page when the click only ends a text selection", async () => {
+      const post = makePost({ content: "Select a word of me" });
+      const { router } = await renderWithProviders(<PostCard post={post} />);
+      const before = router.state.location.pathname;
+      const text = screen.getByText("Select a word of me");
+
+      window.getSelection()?.selectAllChildren(text);
+      fireEvent.click(text);
+      expect(router.state.location.pathname).toBe(before);
+
+      window.getSelection()?.removeAllRanges();
+      fireEvent.click(text);
+      await waitFor(() => expect(router.state.location.pathname).toBe(`/post/${post.id}`));
     });
 
     // The regression this guards against: a click that lands on a nested
@@ -546,9 +564,9 @@ describe("PostCard", () => {
       expect(document.querySelector('a[href^="/media/"]')).toBeNull();
     });
 
-    // Card navigation and image-viewer activation must not conflict: opening
-    // the viewer claims the click instead of also navigating to the thread.
-    it("opens an attachment in the viewer without navigating to the thread", async () => {
+    // Card navigation and the image viewer must not conflict: the viewer claims
+    // both the click that opens it and the one beside the image that closes it.
+    it("opens and closes an attachment's viewer without navigating to the thread", async () => {
       const post = makePost({
         content: "",
         attachments: [
@@ -572,7 +590,13 @@ describe("PostCard", () => {
 
       expect(await screen.findByRole("dialog")).toBeInTheDocument();
       expect(router.state.location.pathname).toBe("/");
-      expect(router.state.location.pathname).not.toBe(`/post/${post.id}`);
+
+      const backdrop = document.querySelector("[data-slot=dialog-overlay]");
+      if (!backdrop) throw new Error("the viewer has no backdrop");
+      await user.click(backdrop);
+
+      await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+      expect(router.state.location.pathname).toBe("/");
     });
   });
 
@@ -596,7 +620,7 @@ describe("PostCard", () => {
       seedPostCache(queryClient, post);
       await renderWithProviders(<PostCard post={post} />, { queryClient, signedInAs: true });
 
-      const repostButton = screen.getByRole("button", { name: `${m.post_unrepost()} 5` });
+      const repostButton = screen.getByRole("button", { name: `${m.post_repost()} 5` });
       expect(repostButton).toHaveAttribute("aria-pressed", "true");
 
       const user = userEvent.setup();
@@ -623,11 +647,6 @@ describe("PostCard", () => {
       expect(
         screen.queryByRole("button", {
           name: `${m.post_repost()} ${String(post.repostCount)}`,
-        }),
-      ).not.toBeInTheDocument();
-      expect(
-        screen.queryByRole("button", {
-          name: `${m.post_unrepost()} ${String(post.repostCount)}`,
         }),
       ).not.toBeInTheDocument();
       expect(
@@ -664,6 +683,28 @@ describe("PostCard", () => {
         "href",
         "https://example.com/",
       );
+    });
+
+    it("lets each name and each text choose its own direction, quoted post included", async () => {
+      const post = makePost({
+        content: "مرحبا @alice",
+        author: makeAuthor({ name: "ليلى الفارسي" }),
+        quotedPostId: "quoted-1",
+        quoted: {
+          id: "quoted-1",
+          content: "שלום @alice",
+          removed: false,
+          deleted: false,
+          removedReason: null,
+          attachments: [],
+          author: makeAuthor({ name: "נועם כהן" }),
+        },
+      });
+      await renderWithProviders(<PostCard post={post} />, { signedInAs: true });
+
+      for (const text of [/^ليلى/, /^مرحبا/, /^נועם/, /^שלום/]) {
+        expect(screen.getByText(text)).toHaveAttribute("dir", "auto");
+      }
     });
 
     // Issue #403: a quoted video whose served projection lost the `video`
@@ -713,7 +754,9 @@ describe("PostCard", () => {
         signedInAs: true,
       });
 
-      expect(screen.getByRole("group", { name: m.video_player_label() })).toBeInTheDocument();
+      expect(
+        await screen.findByRole("group", { name: m.video_player_label() }),
+      ).toBeInTheDocument();
       const video = container.querySelector("video");
       expect(video).toHaveAttribute("poster", "/media/videos/quoted-video/cover.jpg");
       const imageSources = [...container.querySelectorAll("img")].map((img) =>
@@ -744,7 +787,7 @@ describe("PostCard", () => {
       expect(screen.queryByRole("button", { name: m.post_quote() })).not.toBeInTheDocument();
       // The redaction boundary covers the link preview too (issue #260): a
       // redacted original has null content, hence no first URL, so no
-      // `linkCard` probe is ever mounted for it — the card cannot leak what
+      // link-card probe is ever mounted for it — the card cannot leak what
       // the redaction took away.
       expect(postRest.linkCard).not.toHaveBeenCalled();
     });

@@ -26,6 +26,24 @@ await build({
 });
 const contents = await readFile(join(outDir, "index.js"), "utf8");
 await rm(outDir, { recursive: true, force: true });
+// The same class on a clock the test moves; `setInterval` keeps the real one.
+const clock = `
+  import { MessageHub as Hub } from "./index.js";
+  let now = 0;
+  const timers = new Set();
+  globalThis.setTimeout = (run, delay) => {
+    const timer = { run, due: now + delay };
+    timers.add(timer);
+    return timer;
+  };
+  globalThis.clearTimeout = (timer) => timers.delete(timer);
+  export class MessageHub extends Hub {
+    advance(ms) {
+      now += ms;
+      for (const timer of timers) if (timer.due <= now) timer.run();
+    }
+  }
+`;
 const logs: WorkerdStructuredLog[] = [];
 const runtime = new Miniflare({
   handleStructuredLogs: (log) => {
@@ -47,16 +65,34 @@ const runtime = new Miniflare({
         },
       },
     },
+    {
+      config: {
+        name: "clocked-hub-test",
+        compatibilityDate: "2026-12-08",
+        manifest: {
+          mainModule: "clock.js",
+          modules: {
+            "clock.js": { type: "esm", contents: clock },
+            "index.js": { type: "esm", contents },
+          },
+        },
+        exports: { MessageHub: { type: "durable-object", storage: "sqlite" } },
+        env: {
+          HUBS: {
+            type: "durable-object",
+            worker: "clocked-hub-test",
+            exportName: "MessageHub",
+          },
+        },
+      },
+    },
   ],
 });
-type HubBindings = {
-  HUBS: {
-    getByName(name: string): {
-      fetch(url: string): Promise<Response>;
-      publish(event: MessagePushEvent): Promise<void>;
-    };
-  };
-};
+interface Hub {
+  fetch(url: string): Promise<Response>;
+  publish(event: MessagePushEvent): Promise<void>;
+}
+type HubBindings<T = Hub> = { HUBS: { getByName(name: string): T } };
 const { HUBS } = await runtime.getBindings<HubBindings>("message-hub-test");
 afterAll(() => runtime.dispose());
 
@@ -115,8 +151,8 @@ it.each(["preview", "production"])(
 );
 
 /** One live connection: consumes the initial retry frame, then reads events. */
-async function connect(name: string) {
-  const response = await HUBS.getByName(name).fetch("https://hub/connect");
+async function connect(name: string, hubs: HubBindings["HUBS"] = HUBS) {
+  const response = await hubs.getByName(name).fetch("https://hub/connect");
   expect(response.status).toBe(200);
   expect(response.headers.get("content-type")).toBe("text/event-stream; charset=utf-8");
   const reader = response.body!.getReader();
@@ -193,6 +229,22 @@ it("bounds one user to twenty connections, evicting the oldest", async () => {
   for (const connection of [...connections, newest]) {
     await connection.reader.cancel();
   }
+});
+
+it("closes a stream ten minutes after it opened, so a revoked session stops receiving events", async () => {
+  const { HUBS: clocked } =
+    await runtime.getBindings<HubBindings<Hub & { advance(ms: number): Promise<void> }>>(
+      "clocked-hub-test",
+    );
+  const { read } = await connect("timed-user", clocked);
+  const hub = clocked.getByName("timed-user");
+
+  await hub.advance(10 * 60_000 - 1);
+  await hub.publish({ kind: "unread" });
+  expect((await read()).chunk).toContain(`"kind":"unread"`);
+
+  await hub.advance(1);
+  expect((await read()).done).toBe(true);
 });
 
 it("a disconnected reader drops out without breaking fan-out to the rest", async () => {

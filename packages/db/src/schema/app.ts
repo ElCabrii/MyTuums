@@ -11,7 +11,7 @@
 //   DESC keyset walks, and a DESC index was ignored by the planner on D1.
 // - every foreign key column either leads an index or has its own, so deleting
 //   an account's rows never scans a table.
-import { relations, sql } from "drizzle-orm";
+import { sql } from "drizzle-orm";
 import {
   boolean,
   check,
@@ -171,6 +171,11 @@ export const post = pgTable(
     index("post_author_created_idx").on(t.authorId, t.createdAt, t.id),
     // The reply list under a single post.
     index("post_parent_created_idx").on(t.parentId, t.createdAt, t.id),
+    // The posts that may carry a tag (migration 0018 creates the function). A post without one is
+    // not in the index.
+    index("post_hashtags_idx")
+      .using("gin", sql`public.mytuums_hashtags(${t.content})`)
+      .where(sql`public.mytuums_hashtags(${t.content}) is not null`),
     index("post_removed_by_idx").on(t.removedBy),
     check(
       "post_account_tombstone",
@@ -1058,159 +1063,107 @@ export const gameCatalogLease = pgTable(
   ],
 );
 
-/** Drizzle relations for `post` — the joins `with` queries can reach. */
-export const postRelations = relations(post, ({ one, many }) => ({
-  author: one(user, { fields: [post.authorId], references: [user.id] }),
-  likes: many(postLike),
-  bookmarks: many(postBookmark),
-  attachments: many(postAttachment),
-  reposts: many(postRepost),
-  parent: one(post, {
-    fields: [post.parentId],
-    references: [post.id],
-    relationName: "replies",
-  }),
-  replies: many(post, { relationName: "replies" }),
-  edits: many(postEdit),
-  quotedPost: one(post, {
-    fields: [post.quotedPostId],
-    references: [post.id],
-    relationName: "quotes",
-  }),
-  quotes: many(post, { relationName: "quotes" }),
-}));
+/**
+ * A gaming account this user linked. MyTuums-Gaming owns the provider identity
+ * and the synced data; Core keeps the consent and who may see what. Triggers
+ * (0017) turn every change Gaming must know into a `gaming_sync_intent`.
+ */
+export const userGamingAccount = pgTable(
+  "user_gaming_account",
+  {
+    linkId: text("link_id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    provider: text("provider").$type<"steam" | "riot">().notNull(),
+    /** Shown when Gaming cannot be reached. */
+    displayName: text("display_name").notNull(),
+    visibility: text("visibility")
+      .$type<"everyone" | "followers" | "only_me">()
+      .notNull()
+      .default("only_me"),
+    showRanks: boolean("show_ranks").notNull().default(true),
+    showLibrary: boolean("show_library").notNull().default(false),
+    showMatches: boolean("show_matches").notNull().default(false),
+    publicStatsProfile: boolean("public_stats_profile").notNull().default(false),
+    /** Gaming applies only a newer revision; a trigger keeps it rising. */
+    revision: integer("revision").notNull().default(1),
+    consentedAt: ts("consented_at").notNull(),
+    consentVersion: text("consent_version").notNull(),
+    createdAt: ts("created_at").notNull().defaultNow(),
+  },
+  (t) => [
+    check("user_gaming_account_provider", sql`${t.provider} in ('steam', 'riot')`),
+    check(
+      "user_gaming_account_visibility",
+      sql`${t.visibility} in ('everyone', 'followers', 'only_me')`,
+    ),
+    check("user_gaming_account_revision", sql`${t.revision} >= 1`),
+    index("user_gaming_account_user_idx").on(t.userId, t.createdAt, t.linkId),
+  ],
+);
 
-export const postEditRelations = relations(postEdit, ({ one }) => ({
-  post: one(post, { fields: [postEdit.postId], references: [post.id] }),
-}));
+/**
+ * A sign-in at a gaming provider that has not finished. Publishing the link
+ * inserts `user_gaming_account` first, then deletes this row: deleting a
+ * `verifying` row without a published link tells Gaming to undo it.
+ */
+export const gamingLinkAttempt = pgTable(
+  "gaming_link_attempt",
+  {
+    linkId: text("link_id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    sessionId: text("session_id")
+      .notNull()
+      .references(() => session.id, { onDelete: "cascade" }),
+    provider: text("provider").$type<"steam" | "riot">().notNull(),
+    stateHash: text("state_hash").notNull().unique(),
+    providerCodeVerifier: text("provider_code_verifier").notNull(),
+    status: text("status")
+      .$type<"pending" | "verifying" | "abandoned">()
+      .notNull()
+      .default("pending"),
+    expiresAt: ts("expires_at").notNull(),
+    /** The deadline sent to Gaming, which never commits the link after it. */
+    commitBefore: ts("commit_before"),
+  },
+  (t) => [
+    check("gaming_link_attempt_provider", sql`${t.provider} in ('steam', 'riot')`),
+    check("gaming_link_attempt_status", sql`${t.status} in ('pending', 'verifying', 'abandoned')`),
+    index("gaming_link_attempt_exp_idx").on(t.expiresAt, t.linkId),
+    index("gaming_link_attempt_user_idx").on(t.userId),
+    index("gaming_link_attempt_session_idx").on(t.sessionId),
+  ],
+);
 
-export const postAttachmentRelations = relations(postAttachment, ({ one }) => ({
-  post: one(post, { fields: [postAttachment.postId], references: [post.id] }),
-}));
+/** What Gaming applies to a live link; an `unlinked` intent carries `{}`. */
+export interface GamingSyncPayload {
+  publicProfile?: boolean;
+  syncLibrary?: boolean;
+}
 
-export const postLikeRelations = relations(postLike, ({ one }) => ({
-  post: one(post, { fields: [postLike.postId], references: [post.id] }),
-  user: one(user, { fields: [postLike.userId], references: [user.id] }),
-}));
-
-export const postRepostRelations = relations(postRepost, ({ one }) => ({
-  post: one(post, { fields: [postRepost.postId], references: [post.id] }),
-  user: one(user, { fields: [postRepost.userId], references: [user.id] }),
-}));
-
-export const postBookmarkRelations = relations(postBookmark, ({ one }) => ({
-  post: one(post, { fields: [postBookmark.postId], references: [post.id] }),
-  user: one(user, { fields: [postBookmark.userId], references: [user.id] }),
-}));
-
-export const followRelations = relations(follow, ({ one }) => ({
-  follower: one(user, {
-    fields: [follow.followerId],
-    references: [user.id],
-    relationName: "follower",
-  }),
-  following: one(user, {
-    fields: [follow.followingId],
-    references: [user.id],
-    relationName: "following",
-  }),
-}));
-
-export const followRequestRelations = relations(followRequest, ({ one }) => ({
-  requester: one(user, {
-    fields: [followRequest.requesterId],
-    references: [user.id],
-    relationName: "followRequester",
-  }),
-  target: one(user, {
-    fields: [followRequest.targetId],
-    references: [user.id],
-    relationName: "followRequestTarget",
-  }),
-}));
-
-export const reportRelations = relations(report, ({ one }) => ({
-  reporter: one(user, {
-    fields: [report.reporterId],
-    references: [user.id],
-    relationName: "reporter",
-  }),
-  resolvedBy: one(user, {
-    fields: [report.resolvedBy],
-    references: [user.id],
-    relationName: "resolvedBy",
-  }),
-}));
-
-export const userBadgeRelations = relations(userBadge, ({ one }) => ({
-  user: one(user, { fields: [userBadge.userId], references: [user.id] }),
-}));
-
-export const userBlockRelations = relations(userBlock, ({ one }) => ({
-  blocker: one(user, {
-    fields: [userBlock.blockerId],
-    references: [user.id],
-    relationName: "blocker",
-  }),
-  blocked: one(user, {
-    fields: [userBlock.blockedId],
-    references: [user.id],
-    relationName: "blocked",
-  }),
-}));
-
-export const moderationActionRelations = relations(moderationAction, ({ one }) => ({
-  actor: one(user, {
-    fields: [moderationAction.actorId],
-    references: [user.id],
-    relationName: "actor",
-  }),
-}));
-
-export const appealRelations = relations(appeal, ({ one }) => ({
-  action: one(moderationAction, {
-    fields: [appeal.actionId],
-    references: [moderationAction.id],
-  }),
-  appellant: one(user, {
-    fields: [appeal.appellantId],
-    references: [user.id],
-    relationName: "appellant",
-  }),
-  reviewedBy: one(user, {
-    fields: [appeal.reviewedBy],
-    references: [user.id],
-    relationName: "reviewedBy",
-  }),
-}));
-
-export const notificationRelations = relations(notification, ({ one }) => ({
-  recipient: one(user, {
-    fields: [notification.recipientId],
-    references: [user.id],
-    relationName: "recipient",
-  }),
-  actor: one(user, {
-    fields: [notification.actorId],
-    references: [user.id],
-    relationName: "actor",
-  }),
-  post: one(post, { fields: [notification.postId], references: [post.id] }),
-  action: one(moderationAction, {
-    fields: [notification.actionId],
-    references: [moderationAction.id],
-  }),
-}));
-
-export const gameRelations = relations(game, ({ many }) => ({
-  favorites: many(gameFavorite),
-}));
-
-export const gameFavoriteRelations = relations(gameFavorite, ({ one }) => ({
-  game: one(game, { fields: [gameFavorite.gameId], references: [game.igdbId] }),
-  user: one(user, { fields: [gameFavorite.userId], references: [user.id] }),
-}));
-
-export const feedRankSnapshotRelations = relations(feedRankSnapshot, ({ one }) => ({
-  viewer: one(user, { fields: [feedRankSnapshot.viewerId], references: [user.id] }),
-}));
+/**
+ * The latest state Gaming must reach for one link, written only by triggers.
+ * No foreign key: the unlink must outlive the account it came from.
+ */
+export const gamingSyncIntent = pgTable(
+  "gaming_sync_intent",
+  {
+    linkId: text("link_id").primaryKey(),
+    desiredState: text("desired_state").$type<"active" | "paused" | "unlinked">().notNull(),
+    revision: integer("revision").notNull().default(0),
+    payload: jsonb("payload").$type<GamingSyncPayload>().notNull().default({}),
+    attempts: integer("attempts").notNull().default(0),
+    nextAttemptAt: ts("next_attempt_at").notNull().defaultNow(),
+    leaseUntil: ts("lease_until"),
+    createdAt: ts("created_at").notNull().defaultNow(),
+  },
+  (t) => [
+    check("gaming_sync_intent_state", sql`${t.desiredState} in ('active', 'paused', 'unlinked')`),
+    check("gaming_sync_intent_revision", sql`${t.revision} >= 0`),
+    check("gaming_sync_intent_attempts", sql`${t.attempts} >= 0`),
+    index("gaming_sync_intent_due_idx").on(t.nextAttemptAt, t.linkId),
+  ],
+);

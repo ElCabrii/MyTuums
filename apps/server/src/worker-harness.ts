@@ -1,5 +1,5 @@
 import { once } from "node:events";
-import { mkdtemp, readFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { execFile } from "node:child_process";
@@ -15,6 +15,34 @@ import { LEGAL_VERSION } from "@my-tuums/auth/rules";
 const directory = fileURLToPath(new URL("../", import.meta.url));
 const run = promisify(execFile);
 export const pgWorkerSecret = "pg-worker-test-secret-at-least-32-characters";
+
+/** Bundles the Worker as a deploy does. The 15 MB build folder is deleted once it is read. */
+async function bundleWorker() {
+  const output = await mkdtemp(join(tmpdir(), "mytuums-pg-worker-"));
+  try {
+    // Wrangler's own bundling resolves pg's Node built-ins for workerd.
+    await run(
+      "pnpm",
+      ["exec", "wrangler", "deploy", "--dry-run", "--outdir", output, "--config", "wrangler.jsonc"],
+      {
+        cwd: directory,
+        env: { ...process.env, WRANGLER_SEND_METRICS: "false" },
+        shell: false,
+        timeout: 120_000,
+      },
+    );
+    const contents = await readFile(join(output, "index.js"), "utf8");
+    // The shipped module inputs, from Wrangler's own sourcemap.
+    // SAFETY: Wrangler's own sourcemap output carries a `sources` array of the
+    // bundled module paths; anything else is ignored by the Array.isArray check.
+    const map = JSON.parse(await readFile(join(output, "index.js.map"), "utf8")) as {
+      sources?: unknown;
+    };
+    return { contents, bundleInputs: (Array.isArray(map.sources) ? map.sources : []).map(String) };
+  } finally {
+    await rm(output, { recursive: true, force: true });
+  }
+}
 
 /**
  * Boots the hosted Postgres entry in workerd against a disposable Postgres
@@ -34,26 +62,7 @@ export async function createPgWorker(
   const appRole = await createPgAppRole(database);
   const connectionString =
     options.connectionStringFor?.(appRole.url) ?? options.connectionString ?? appRole.url;
-  const output = await mkdtemp(join(tmpdir(), "mytuums-pg-worker-"));
-  // Wrangler's own bundling resolves pg's Node built-ins for workerd.
-  await run(
-    "pnpm",
-    ["exec", "wrangler", "deploy", "--dry-run", "--outdir", output, "--config", "wrangler.jsonc"],
-    {
-      cwd: directory,
-      env: { ...process.env, WRANGLER_SEND_METRICS: "false" },
-      shell: false,
-      timeout: 120_000,
-    },
-  );
-  const contents = await readFile(join(output, "index.js"), "utf8");
-  // The shipped module inputs, from Wrangler's own sourcemap.
-  // SAFETY: Wrangler's own sourcemap output carries a `sources` array of the
-  // bundled module paths; anything else is ignored by the Array.isArray check.
-  const map = JSON.parse(await readFile(join(output, "index.js.map"), "utf8")) as {
-    sources?: unknown;
-  };
-  const bundleInputs = (Array.isArray(map.sources) ? map.sources : []).map(String);
+  const { contents, bundleInputs } = await bundleWorker();
   const variables = {
     WEB_ORIGIN: "https://mytuums.com",
     ACCESS_TEAM_DOMAIN: "https://mytuums.cloudflareaccess.com",
@@ -71,6 +80,7 @@ export async function createPgWorker(
     TWITCH_CLIENT_ID: "synthetic",
     TWITCH_CLIENT_SECRET: "synthetic",
     MAINTENANCE_MODE: options.maintenanceMode ?? "off",
+    RELEASE: "0.10.7+f273c208",
     MIN_CLIENT_IOS: options.minClientIos ?? "",
   } satisfies Record<string, string>;
   const worker: WorkerOptions = {

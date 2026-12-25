@@ -9,7 +9,7 @@
  * The client re-encodes selected stills through a canvas and animated GIFs
  * through its frame-aware worker before uploading (`apps/web/src/lib/media.ts`),
  * which means a well-behaved upload is already a small raster image. None of
- * that is trusted here: a caller can post anything to the procedure directly,
+ * that is trusted here: a caller can post anything to the API directly,
  * so the declared MIME type is checked against an allowlist AND against the
  * file's own leading bytes.
  */
@@ -22,7 +22,7 @@ import {
 } from "./constants.js";
 import { imageDimensions } from "./dimensions.js";
 import { isAllowedImageType, sniffImageType, type ImageRejection } from "./post-image.js";
-import { gifFrameSummary, gifWithinLimits } from "./post-image-validation.js";
+import { gifFrameSummary, gifWithinLimits, isAnimated } from "./post-image-validation.js";
 
 export {
   acceptPostImage,
@@ -47,10 +47,9 @@ const KEY_PREFIX = {
 export type ImageVariant = "original" | "display";
 
 /**
- * The file extension each allowed type is stored under. Exported for the
- * game-cover sync (`games-sync.ts`), which re-hosts external images under
- * the same extension convention — `jpeg` becoming `jpg` matters there: the
- * media key allowlist (`isSafeObjectKey`) names extensions, not MIME types.
+ * The file extension each allowed type is stored under, for profile, post,
+ * message and game images alike. `jpeg` becoming `jpg` matters: the media key
+ * allowlist (`isSafeObjectKey`) names extensions, not MIME types.
  */
 export const IMAGE_EXTENSION = {
   "image/webp": "webp",
@@ -82,10 +81,10 @@ export interface ImageAcceptance {
  * client claims.
  *
  * The dimension rule differs by variant because the two objects are served to
- * different audiences: an original is bounded by megapixels (a 20 MP flat
- * colour PNG is ~200 KB but a decompression bomb for whoever visits the
- * profile), while a display object must fit the slot's exact bounds, since it
- * is what lands in every feed.
+ * different audiences: an original goes back to its owner alone and is bounded
+ * by megapixels (a 20 MP flat colour PNG is ~200 KB but a decompression bomb),
+ * while a display object must fit the slot's exact bounds and hold one frame
+ * (GIF aside), since it is what lands in every feed.
  */
 export function acceptImage(
   bytes: Uint8Array,
@@ -131,6 +130,7 @@ export function acceptImage(
       return { ok: false, reason: "size" };
     }
   } else {
+    if (isAnimated(bytes, sniffed)) return { ok: false, reason: "content" };
     const { maxWidth, maxHeight } = IMAGE_LIMITS[kind];
     if (dimensions.width > maxWidth || dimensions.height > maxHeight) {
       return { ok: false, reason: "size" };
@@ -145,12 +145,12 @@ export function acceptImage(
  *
  * The owner's id is in the path so objects are attributable and so the E2E
  * suite can delete a user's uploads by prefix — but it is never the *authority*
- * on who may write there. That is the session, checked in the procedure. A
+ * on who may write there. That is the session, checked by the route. A
  * uuid rather than the original filename because filenames are caller-supplied
  * and would let one upload overwrite another.
  *
- * The `id` parameter is what pairs the two objects of one upload: the
- * procedure mints ONE uuid and passes it to both calls, so the display and
+ * The `id` parameter is what pairs the two objects of one upload: the caller
+ * (`profile-media.ts`) mints ONE uuid and passes it to both calls, so display and
  * original keys differ only in the `.orig` infix — `.../<uuid>.webp` and
  * `.../<uuid>.orig.jpg` — which is what lets a future reaper pair them and a
  * human read the bucket. Defaulted here so single-object callers (tests,
@@ -231,4 +231,12 @@ export function isSafeObjectKey(key: string): boolean {
       key,
     )
   );
+}
+
+/**
+ * Game covers and link preview images: public web content this app mirrored, so
+ * no per-viewer decision exists and serving one needs no session and no database.
+ */
+export function isPublicMediaKey(key: string): boolean {
+  return key.startsWith("games/") || key.startsWith("link-cards/");
 }

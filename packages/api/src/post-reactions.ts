@@ -1,5 +1,5 @@
 import { AppError } from "./errors.js";
-import { and, eq, not, sql, type SQL } from "drizzle-orm";
+import { and, eq, sql, type SQL } from "drizzle-orm";
 import type { PgDatabase } from "@my-tuums/db";
 import { post, postBookmark, postLike, postRepost, user } from "@my-tuums/db/schema";
 import { POST_LIKE_BADGE_TIERS } from "./badges.js";
@@ -102,32 +102,26 @@ export async function addPostReaction(
 /**
  * Remove the caller's reaction. No visibility lock: the row is the caller's
  * own, and a saved like must stay removable after losing visibility. The count
- * is read through full visibility, so a hidden target answers 0.
+ * is read through full visibility, so a hidden target answers 0. It leaves the
+ * caller out by ID: the statement's snapshot still holds the row it deletes.
  */
 export async function removePostReaction(
-  db: Pick<PgDatabase, "select" | "delete">,
+  db: Pick<PgDatabase, "execute">,
   args: { postId: string; actorId: string; kind: ReactionKind },
 ): Promise<number> {
   const reaction = reactionTable(args.kind);
-  await db
-    .delete(reaction)
-    .where(and(eq(reaction.postId, args.postId), eq(reaction.userId, args.actorId)));
-
-  const [target] = await db
-    .select({
-      count: sql<number>`(select count(*) from ${reaction} where ${reaction.postId} = ${args.postId})`,
-    })
-    .from(post)
-    .innerJoin(user, eq(user.id, post.authorId))
-    .where(
-      and(
-        eq(post.id, args.postId),
-        not(invisibleAuthor(args.actorId)),
-        not(privatePostHidden(args.actorId)),
-      ),
+  const result = await db.execute<{ count: number }>(sql`
+    with removed as (
+      delete from ${reaction}
+      where ${reaction.postId} = ${args.postId} and ${reaction.userId} = ${args.actorId}
     )
-    .limit(1);
-  return target?.count ?? 0;
+    select (select count(*) from ${reaction}
+      where ${reaction.postId} = ${args.postId} and ${reaction.userId} <> ${args.actorId}) as count
+    from ${post} inner join ${user} on ${user.id} = ${post.authorId}
+    where ${post.id} = ${args.postId}
+      and not ${invisibleAuthor(args.actorId)}
+      and not ${privatePostHidden(args.actorId)}`);
+  return result.rows[0]?.count ?? 0;
 }
 
 /** The deleted-actor answer, matching `addPostReaction`'s lock check. */
@@ -135,47 +129,35 @@ function deletedActor(): AppError<"INTERNAL_SERVER_ERROR", undefined> {
   return new AppError("INTERNAL_SERVER_ERROR", { message: "Internal server error." });
 }
 
-/** Save a post to the caller's private bookmarks; refuses an invisible target. */
+/**
+ * Save a post to the caller's private bookmarks; refuses an invisible target.
+ * The check and the insert are one statement. A hard delete can still win the
+ * race, so the foreign keys decide and the reads below only name the refusal.
+ */
 export async function addPostBookmark(
-  db: Pick<PgDatabase, "select" | "insert">,
+  db: Pick<PgDatabase, "select" | "execute">,
   postId: string,
   userId: string,
 ) {
-  // One read resolves the target and whether the actor still exists. The
-  // insert's foreign keys can still lose a race with a hard delete, so the
-  // catch below re-checks both sides and answers a domain error.
-  const [target] = await db
-    .select({
-      id: post.id,
-      actorExists: sql<boolean>`exists (select 1 from "user" where id = ${userId})`,
-    })
-    .from(post)
-    .innerJoin(user, eq(user.id, post.authorId))
-    .where(and(eq(post.id, postId), not(invisibleAuthor(userId)), not(privatePostHidden(userId))))
-    .limit(1);
-
-  if (!target) {
-    const [actor] = await db.select({ id: user.id }).from(user).where(eq(user.id, userId)).limit(1);
-    if (!actor) throw deletedActor();
-    throw new AppError("NOT_FOUND", { message: "Post not found." });
-  }
-  if (!target.actorExists) throw deletedActor();
-
   try {
-    await db.insert(postBookmark).values({ postId, userId }).onConflictDoNothing();
+    const saved = await db.execute(sql`
+      with target as (
+        select ${post.id} from ${post} inner join ${user} on ${user.id} = ${post.authorId}
+        where ${post.id} = ${postId}
+          and not ${invisibleAuthor(userId)} and not ${privatePostHidden(userId)}
+      ),
+      saved as (
+        insert into ${postBookmark} (post_id, user_id) select id, ${userId} from target
+        on conflict do nothing
+      )
+      select 1 from target`);
+    if (saved.rows.length > 0) return { postId, viewerHasBookmarked: true };
   } catch (error) {
     if (!(error instanceof Error) || !isForeignKeyViolation(error)) throw error;
-    const [actor] = await db.select({ id: user.id }).from(user).where(eq(user.id, userId)).limit(1);
-    if (!actor) throw deletedActor();
-    const [stillThere] = await db
-      .select({ id: post.id })
-      .from(post)
-      .where(eq(post.id, postId))
-      .limit(1);
-    if (!stillThere) throw new AppError("NOT_FOUND", { message: "Post not found." });
-    throw error;
   }
-  return { postId, viewerHasBookmarked: true };
+  const [actor] = await db.select({ id: user.id }).from(user).where(eq(user.id, userId)).limit(1);
+  if (!actor) throw deletedActor();
+  throw new AppError("NOT_FOUND", { message: "Post not found." });
 }
 
 /** Remove the caller's own bookmark; deliberately no target check. */

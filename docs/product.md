@@ -37,8 +37,8 @@ with interaction controls replaced by a sign-in link.
 - **Google One Tap.** _Configuration-dependent_ on `VITE_GOOGLE_CLIENT_ID`;
   it is offered only to visitors who have had a session before.
 - OAuth sign-ups arrive without a handle or date of birth, so `/welcome`
-  claims both before the account can be used. Two-factor is offered from
-  Settings; the automatic post-signup offer is dormant.
+  claims both before the account can be used. Two-factor is offered only in
+  Settings.
 - Email verification and password reset use the configured Cloudflare Email
   Service sender. Delivery failures are logged without recipients or capabilities;
   documented temporary failures receive bounded retries. Password accounts need
@@ -119,8 +119,9 @@ delays them instead of dropping them; an outage longer than that still drops the
 email, and an address that is refused for good fails at once.
 
 **Purge.** The maintenance Workflow's `purge-deleted-accounts` duty hard-deletes
-accounts whose `deletion_scheduled_for` has passed, ten per minute, oldest
-first. Each deletion re-checks the deadline, so a sign-in racing it wins, and a
+accounts whose `deletion_scheduled_for` has passed, ten per minute, drawn at
+random from the due ones so that accounts whose deletion keeps failing cannot
+hold back the rest. Each deletion re-checks the deadline, so a sign-in racing it wins, and a
 replay finds nothing to do. Deleting the `user` row is the whole job: foreign
 keys and database triggers do the rest exactly as for any account deletion, and
 the media and Stream cleanup duties then remove the objects. A **ban placed
@@ -251,15 +252,20 @@ and the reported one stay as long as the report does, and the group with them.
   hop, only the scheme's own port dialled, and size and time caps on the
   fetch. A URL is fetched at most once per revalidation window and cached by
   URL, so every post carrying it shares one card; a URL with no Open Graph
-  payload is cached as "no card" the same way (a week). When MyTuums's own link
+  payload is cached as "no card" the same way (a week). A signed-in view of a card
+  older than that shows it and has the page fetched again behind it. When MyTuums's own link
   service is busy or unavailable nothing is learned about the link: a saved card
-  is kept as it is and the URL is tried again after about a minute. The post's stored text is never
+  is kept as it is and the URL is tried again after about a minute. One account
+  can have 30 pages a minute fetched; past that a link shows its saved card or
+  none. The post's stored text is never
   modified. A fetched lead image is stored in the media bucket and served
   from `/media/` like any other object, never hot-linked from the target.
   Every failure mode — a dead or refused target, a timeout, a missing payload
   — leaves the post with the plain link it always had. A moderator can purge
-  a URL's card (`moderation.purgeLinkCard`), which removes the preview from
-  every post carrying the URL and stops the URL from ever unfurling again.
+  a URL's card (`POST /api/v1/moderation/link-card-purges`), which removes the
+  preview from every post carrying the URL and stops the URL from ever unfurling
+  again. Any other card, with its image, is deleted 90 days after its last fetch;
+  the next signed-in view of the link fetches it again.
 - A reply is a post with a parent. Threads show the focused post, up to 20
   ancestors of context, and keyset-paginated direct replies. Beneath each
   direct reply, the thread groups the deterministic descendant branch first
@@ -306,7 +312,8 @@ and the reported one stay as long as the report does, and the group with them.
   `repost` / `unrepost`, idempotent, with the repost count derived on read. A
   repost is an event, not a post: it has no text or images of its own, and the
   home feeds render the original post attributed to the reposter at the
-  repost's timestamp. Reposting your own post is allowed; "reposting a repost"
+  repost's timestamp. Reposting your own post is allowed and shows on your
+  profile, but does not lift the post in the ranked home feeds; "reposting a repost"
   has no target — every repost action names an original post. A profile feed
   carries the author's own reposts interleaved with their posts at the
   repost's timestamp (the profile's All and Posts tabs; the Replies tab does
@@ -380,7 +387,11 @@ and the reported one stay as long as the report does, and the group with them.
   learning — a transparent weighted score over data the app already holds
   (favorites outrank likes, which outrank follows, which outrank reposts;
   replying anywhere in a thread counts as topic interest in that thread).
-  Bookmarks never feed the score. A repeated author is gently pushed down,
+  Bookmarks never feed the score. Nor does what people do on their own posts:
+  liking, reposting or answering your own post changes no score and never makes
+  an old post fresh again. Only a post's first five different hashtags count, so
+  adding more reaches nobody else; search and the game filter still read them
+  all. A repeated author is gently pushed down,
   never capped out. A viewer with no history gets a freshness/popularity
   ordering plus an optional nudge to favorite games for sharper suggestions.
   Removed or author-deleted posts never rank; if one disappears after the
@@ -455,7 +466,7 @@ defense against that is blocking, which refuses sends in both directions.
 
 A message carries text up to 2,000 characters — rendered with the same safe
 linkification as posts — plus at most one media GROUP: up to four images
-(the post images' formats and byte caps, re-encoded by the composer), one
+(the post images' formats and limits, prepared the same way), one
 voice note (up to five recorded minutes; the composer records it through the
 browser's own recorder and the server sniffs the actual container), or one
 video (the same Stream upload the post composer drives, with the same local
@@ -465,10 +476,10 @@ immediately and renders as processing until Stream finishes; a failed
 processing renders as unavailable in the thread. Reporting a media message
 snapshots the attachment beside the words, and the moderator's view of it is
 gated on that report — media of unreported messages is reachable by the
-conversation's participants only. The sender can delete their own message —
-a tombstone reads "message deleted", and the conversation's order and any
-report evidence survive; the tombstone hides the attachments with the words, and
-both are erased [after 30 days](#content-people-deleted).
+conversation's participants only. The sender can delete their own message, after
+a confirmation — a tombstone reads "message deleted", and the conversation's order
+and any report evidence survive; the tombstone hides the attachments with the words,
+and both are erased [after 30 days](#content-people-deleted).
 Each side can hide a conversation from their own list. Hidden is not
 sealed: the profile's Message action re-opens the shared history under a
 banner saying the conversation is hidden, and sending a message is what
@@ -592,11 +603,14 @@ safe-area inset.
   The last selects only quotes authored by the profile owner and their own
   repost events, newest event first, with the same visibility rules and
   pagination as the other profile views. It is shareable as `?filter=shares`
-  and reads `post.list({ authorId, kind: "shares" })`; this API mode requires
-  a profile and includes reposts without a separate `includeReposts` flag.
+  and reads `GET /api/v1/users/{userId}/posts?kind=shares`; this mode
+  includes reposts without a separate `includeReposts` flag.
 - A profile carries a display name, lowercase handle, bio (160 characters),
   avatar, banner, join date, follower/following counts, and earned badges. Bios
-  use the same safe linkification as posts and replies.
+  use the same safe linkification as posts and replies. A display name, like a
+  group's name, must show something and can hold no control characters or marks
+  that reorder the text around it. A name that comes from a sign-in provider is
+  cleaned instead of refused.
 - Profiles are addressed by handle. A profile hidden by a block reads as "no
   such user"; a banned profile resolves to a suspended stub instead, without
   its authored profile fields, relationship counts or badges. A private
@@ -608,9 +622,8 @@ safe-area inset.
   users, plus up to three games), a full user search, and a full post search.
   User results rank handle-prefix matches ahead of substring matches; game
   results match on name or hashtag key in the catalog's popularity order.
-  Text matching folds case and accents using the generated Unicode and
-  unaccent dictionaries. It keeps punctuation literal and expands
-  mapped letters where needed: `ecole` matches `école`, and `STRASSE`
+  Text matching folds case and accents. It keeps punctuation literal and
+  expands mapped letters where needed: `ecole` matches `école`, and `STRASSE`
   matches `straße`.
   Private accounts appear in user search and the typeahead like any other
   account — only their posts are hidden from non-followers.
@@ -637,7 +650,7 @@ one dependency-free module shared by server and browser
   and the count recedes.
 - **Post-like tiers** (`noticed` >10k, `trendy` >100k, `big` >1M, `exploding`
   > 10M, `giant` >100M likes on one post), measured by the author's most-liked
-  > post: stamped inside `post.like`'s transaction the first time a post passes
+  > post: stamped inside the like's own transaction the first time a post passes
   > a threshold, raised by whichever post first passes the next one, and kept
   > even if likes recede.
 - **Join badges**: `super_early_access` for the first 50 accounts,
@@ -647,18 +660,49 @@ one dependency-free module shared by server and browser
   exists, and the count is capped so the check costs the same forever after),
   with the join badges of earlier accounts already stamped in the data.
 - **Founder** (`founder`): granted out of band to the three founder accounts
-  by the committed one-off script (`pnpm db:grant:founder <username>` locally,
-  `--remote --environment=preview|production` for a hosted database); no API, no
-  UI, and the mechanism refuses a re-grant and refuses once three accounts
-  hold it.
+  by the committed one-off script (`pnpm db:grant:founder <username>
+--environment=development`, or `preview|production` for a hosted database); no
+  API, no UI, and the mechanism refuses a re-grant and refuses once three
+  accounts hold it.
 
 Not implemented: badges on post cards, staff-granted badges, and any
 notification when a badge is earned.
 
+## Linked gaming accounts
+
+Nothing can be linked until the private MyTuums-Gaming service is deployed and
+bound; until then Settings says that gaming accounts are unavailable.
+
+A person links a Steam account in Settings → Account → Gaming accounts, at most
+three per provider. Each link asks for consent with an unticked box, separate
+from the terms and privacy policy accepted at sign-up, so nobody who does not link
+is ever asked. They sign in at Steam, and on the way back confirm the `@handle`
+that gets the account; nothing is linked before that. An account somebody else linked is refused, never moved. Linking one's
+own account again returns the existing link.
+
+A new link is visible to its owner only and shares no library. For each link the owner chooses
+who sees it (everyone, followers, only me), whether the library is shown, and
+whether the profile may be public on the stats site. Others see the number of games, play time
+and sync state only when the library is shown. A private profile shows its
+accounts to followers only.
+
+The owner can ask for a sync, which Gaming allows every 15 minutes, and can unlink at any
+time: the synced data is then deleted. A library that stays private on Steam is deleted after
+7 days, or 8 if Steam cannot be read; the link and the Steam name stay until the unlink. A ban or a pending account deletion pauses
+syncing, and the account purge unlinks. If Gaming is down, profiles still list the
+linked accounts, without their data.
+
+A profile that shows the viewer a Steam account has a Steam tab: the account's
+name, number of games and play time, then its library, sorted by play time, last
+played or name, searched by name, or narrowed to the games MyTuums has a page
+for. Those link to their page and use its cover; any other game has a local
+placeholder, never a picture from Steam. Settings offers who sees the account and
+whether the library shows. The stats-site choice has no control yet and stays off.
+
 ## Games
 
 - The game directory is the app's public catalog of games, ranked by a
-  current Twitch popularity snapshot and hydrated from IGDB by a weekly job,
+  current Twitch popularity snapshot and hydrated from IGDB by a daily job,
   and seeded from a committed fixture in dev, CI and e2e. It
   lives at `/games` (the hub, a cover grid with a filter bar and five
   sorts: popularity, upcoming, A→Z, release year, most favorited) and
@@ -666,13 +710,15 @@ notification when a badge is earned.
   genres, platforms, and a public favorites count). Both are open to
   signed-out visitors.
 - The upcoming sort lists unreleased games only (TBA or future release),
-  most-wanted first by IGDB hypes — the pre-release "want" count. The weekly
+  most-wanted first by IGDB hypes — the pre-release "want" count. The daily
   job pulls the top hypes beside the Twitch snapshot, so the shelf stays
   current without a second catalog. That count is used for ordering only;
   game cards show the name and available release year without the IGDB count.
 - Every game the catalog has ever tracked stays listed — a game that drops
   out of the popularity scan keeps its row and its last-known rank, so a
-  page that once resolved always resolves.
+  page that once resolved always resolves. When IGDB gives a slug to another
+  game, that page shows the game IGDB names now, and the previous one moves to
+  `/games/<slug>-<igdb id>`.
 - Games surface in search alongside people and posts: the header typeahead
   offers up to three games (name or hashtag-key match, popularity order),
   and `/search` carries a Games section.
@@ -735,25 +781,35 @@ notification when a badge is earned.
 Images use the environment's private R2 bucket. Local development uses its
 isolated persistent bucket; preview and production each bind their own bucket.
 
-- Accepted types are WebP, PNG, JPEG and GIF (animated GIFs are re-encoded
-  frame by frame in the browser), decided by sniffing the bytes — never by the
-  declared content type — with per-slot size limits and a 50-megapixel ceiling.
+- Accepted types are WebP, PNG, JPEG and GIF, decided by sniffing the bytes —
+  never by the declared content type — with per-slot size limits and a
+  50-megapixel ceiling. GIF is the only animated format: animated PNG and WebP
+  files are refused, because nothing limits how many frames they unpack to.
 - Avatars and banners are stored as a pair: the browser uploads a
-  display-sized WebP variant plus the untouched original, sharing one
-  identifier. The original keeps whatever metadata it arrived with, so a
-  picture can be refitted or re-cropped later without lost pixels; only
-  signed-in viewers authorized for the profile can read it either way.
+  display-sized variant plus the untouched original, sharing one identifier.
+  The variant is a WebP, or in a browser that cannot write WebP, such as Safari,
+  a JPEG from a JPEG and a PNG from anything else. An animated GIF is cropped and
+  re-encoded frame by frame. The original keeps whatever metadata it arrived with, so a
+  picture can be refitted or re-cropped later without lost pixels; only its
+  owner can read it.
 - The banner crop editor centers a fixed outline around the actual 3:1 region
   that will be stored, with the wider source context visible around it.
   Dragging moves the image beneath that frame and scrolling zooms it; zoom-out
   stops when the selected region reaches the source's full width or height, so
   the stored banner never contains letterbox bars.
-- A post or reply can carry up to four images. Each is re-encoded in the
-  browser before upload and no original is kept: the stored image is bounded
-  in dimensions and bytes, and carries no camera/GPS (EXIF) metadata (issue
+- A post or reply can carry up to four images. A photo of up to 25 MB can be
+  picked, HDR photos from iPhones included: the browser re-encodes it to at most
+  5 MB and 4096 px per side, in the same formats as a profile picture's variant.
+  A GIF of up to 5 MB is posted with its frames, timing and loop count unchanged;
+  only one with a side over 4096 px is re-encoded. No original is kept, and the
+  stored image carries no camera/GPS (EXIF) metadata, comment or XMP block (issue
   #207). Clicking an attachment opens it in an in-app full-size viewer — the
   same accessible dialog profile pictures use — rather than navigating to its
   storage URL.
+- While images are being prepared, the post and message composers say which one
+  they are at ("Preparing image 2 of 3…") and offer Cancel. Cancelling, closing a
+  quote, signing out or leaving a conversation stops the work. Leaving the page
+  does not stop it for a post or reply: the draft is kept, and its images join it.
 - Replacing or removing a profile image is atomic at the database boundary:
   the new objects are written first, the profile's references swap in one database
   transaction, and only then is the superseded pair cleaned up. Failed cleanup is
@@ -764,7 +820,8 @@ isolated persistent bucket; preview and production each bind their own bucket.
 - A link preview's lead image lives under `link-cards/<uuid>.<ext>` and is
   public to every viewer: it is web content this app mirrored into
   its own bucket, owned by no user, and validated from its bytes before
-  storage exactly like an upload.
+  storage exactly like an upload. It goes when its card does, 90 days after
+  the last fetch.
 
 ## Locale and theme
 
@@ -815,8 +872,9 @@ A role can only be granted or revoked by someone strictly above it.
   changed, keeps the first text reported beside the latest, shown as `[1]` and
   `[2]` in the case. Versions in between are in the edit history only.
 - **Queue.** Moderators see unresolved reports grouped by target, merged with
-  every independently open appeal, newest first. Resolving a case marks it
-  actioned or dismissed.
+  every independently open appeal, newest first. Their own cases are left out:
+  reports about them, their posts or their messages, and appeals they opened.
+  Resolving a case marks it actioned or dismissed.
 - **Moderator powers.** Remove and restore posts; suspend users for a fixed
   term between one hour and one year. A moderator may extend a live suspension
   but cannot lift or shorten it directly; an expired suspension does not count.
@@ -851,17 +909,23 @@ because each has a defined inverse.
 
 An appeal is opened one of two ways: from the link in the notification email,
 which works **signed out** (a banned user cannot sign in) for 7 days, or from a signed-in
-author's removed-post stub. A signed-in appellant is shown the post being
-appealed — its original text, its images and the stated reason — above the
-form; signed out, the form stands alone, because a removal notice describes a
-post only its author may see. The removal email itself names the post the same
-way: it quotes the text, counts the images, and for an image-only post says so
-rather than quoting nothing. The appeal lands in the moderation queue labelled
-as such, and is reviewed by any moderator **except the one who took the
-original action, the appellant themselves, and anyone who does not outrank the
-account concerned**. Overturning an appeal applies the inverse action, which —
+author's removed-post stub. Before showing the form, the page checks whether
+the decision can still be appealed: a link that is expired, already used, or
+about a decision since undone or replaced says so at once, before anyone writes
+an appeal. If the check itself fails (no connection, maintenance, too many
+requests), the form shows anyway, and submitting decides. A `?postId` link opened
+signed out shows the form too, and asks to sign in only on submitting. A signed-in
+appellant is shown the post being appealed — its original text, its images and
+the stated reason — above the form; signed out, the form stands alone, because a
+removal notice describes a post only its author may see. The removal email itself
+names the post the same way: it quotes the text, counts the images, and for an
+image-only post says so rather than quoting nothing. The appeal lands in the
+moderation queue labelled as such, and is reviewed by any moderator **except the
+one who took the original action, the appellant themselves, and anyone who does
+not outrank the account concerned**. Overturning an appeal applies the inverse action, which —
 like any action — emails the user. An appeal's own text is between 10 and 2000
-characters. If a moderator reverses the contested action directly, the appeal
+characters; the page and the server count the minimum the same way, so 😀 is one
+character, not two. If a moderator reverses the contested action directly, the appeal
 closes as `reversed` and leaves the queue; the inverse action still emails the
 affected user, but the appeal is not recorded as having been reviewed. If a
 newer moderation action replaces the contested action, the appeal closes as
@@ -977,7 +1041,8 @@ id and building fresh. _Avoid:_ ranking cache, feed cache.
 current Twitch popularity snapshot, hydrated from IGDB, and never shrunk: a
 game that leaves the popularity scan keeps its row
 and its last-known rank. Each game has a page (`/games/{slug}`) carrying
-strictly game data — no post feed. _Avoid:_ games list, IGDB database.
+strictly game data — no post feed. A slug can move to another game when IGDB
+moves it. _Avoid:_ games list, IGDB database.
 
 **Hashtag key** — a game's resolution key: its name lowercased with every
 non-alphanumeric character stripped (`Baldur's Gate 3` → `baldursgate3`).

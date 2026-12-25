@@ -224,7 +224,7 @@ describe("derived session atoms", () => {
 /**
  * `needsHandleAtom` is what stands between an OAuth sign-up and a broken app:
  * `user.username` is null on social sign-up and every profile URL, follow list
- * and `user.byUsername` lookup is keyed on it. `useRequireHandle` and
+ * and profile lookup is keyed on it. `useRequireHandle` and
  * `header.tsx` both read this one atom so they cannot disagree about which
  * sessions are incomplete.
  */

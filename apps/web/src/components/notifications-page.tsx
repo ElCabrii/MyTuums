@@ -12,16 +12,15 @@ import {
 } from "@/atoms/notifications";
 import { actionIcon, actionLabel } from "@/components/moderation/labels";
 import { PaginatedState } from "@/components/paginated-state";
+import { RelativeTime } from "@/components/relative-time";
 import { PostAttachmentGrid } from "@/components/post-attachment-grid";
 import { UserAvatar } from "@/components/user-avatar";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Dialog, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { formatRelativeTime } from "@/lib/format";
 import type { NotificationItem } from "@/lib/api-types";
 import { handleOf } from "@/lib/user";
 import { m } from "@/paraglide/messages.js";
-import { getLocale } from "@/paraglide/runtime.js";
 
 /**
  * The `/notifications` page (issue #259): everything that happened to the
@@ -163,7 +162,7 @@ export function NotificationsPage() {
             <DialogTitle>{m.notifications_clear_all_title()}</DialogTitle>
             <DialogDescription>{m.notifications_clear_all_body()}</DialogDescription>
           </DialogHeader>
-          <div className="flex flex-col gap-2 px-6 pb-6">
+          <div className="flex flex-col gap-2">
             {clearAll.isError && (
               <p role="alert" className="text-destructive text-xs">
                 {m.notifications_clear_all_error()}
@@ -235,11 +234,9 @@ function NotificationRow({
   deleting: boolean;
   onDelete: (id: string) => void;
 }) {
-  const locale = getLocale();
   const actor = item.actor;
   const handle = handleOf(actor);
   const displayName = actor?.name || handle || m.user_unknown();
-  const when = formatRelativeTime(item.createdAt, locale, m.post_just_now());
   const reason = item.action?.reason ?? null;
 
   // The delete button sits BESIDE the link, never inside it: a button in a
@@ -278,14 +275,16 @@ function NotificationRow({
       ) : (
         <span
           aria-hidden="true"
-          className="bg-primary/10 text-primary flex h-10 w-10 shrink-0 items-center justify-center rounded-full"
+          className="bg-primary/10 text-primary dark:text-link flex h-10 w-10 shrink-0 items-center justify-center rounded-full"
         >
           {item.action?.code ? actionIcon(item.action.code) : <Bell className="h-5 w-5" />}
         </span>
       )}
 
       <div className="min-w-0 flex-1">
-        <p className="text-foreground text-sm">{notificationText(item, displayName)}</p>
+        <p className="text-foreground text-sm wrap-anywhere">
+          {notificationText(item, displayName)}
+        </p>
         {/*
           The post preview (issue #281): the liked post's words, or the reply
           itself — `postId` already points at the row worth quoting. A
@@ -295,7 +294,9 @@ function NotificationRow({
           tombstone rule every post surface follows).
         */}
         {item.postContent && (
-          <p className="text-muted-foreground mt-0.5 truncate text-xs">{item.postContent}</p>
+          <p dir="auto" className="text-muted-foreground mt-0.5 truncate text-left text-xs">
+            {item.postContent}
+          </p>
         )}
         {item.postAttachments.length > 0 && (
           <div className="mt-1.5">
@@ -311,7 +312,7 @@ function NotificationRow({
           dateTime={item.createdAt.toISOString()}
           className="text-muted-foreground mt-0.5 block text-xs"
         >
-          {when}
+          <RelativeTime date={item.createdAt} />
         </time>
       </div>
     </>

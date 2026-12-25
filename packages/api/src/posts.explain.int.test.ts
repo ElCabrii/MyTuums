@@ -26,8 +26,13 @@ beforeAll(async () => {
     from generate_series(1, 300) as g`);
   await pgDb.pool.query(`
     insert into post (id, author_id, content, created_at)
-    select 'p-' || g, 'u-' || (1 + g % 200), 'post ' || g, now() - (g || ' seconds')::interval
+    select 'p-' || g, 'u-' || (1 + g % 200),
+      'post ' || g || case when g % 1000 = 0 then ' #doom' when g % 10 = 0 then ' #common' else '' end,
+      now() - (g || ' seconds')::interval
     from generate_series(1, 30000) as g`);
+  await pgDb.pool.query(`
+    insert into game (igdb_id, slug, hashtag_key, name)
+    values (1, 'doom', 'doom', 'DOOM'), (2, 'common', 'common', 'Common')`);
   await pgDb.pool.query(`
     insert into post (id, author_id, content, parent_id, created_at)
     select 'r-' || g, 'u-' || (1 + g % 200), 'reply ' || g, 'p-1',
@@ -97,10 +102,28 @@ async function listAndExplain(input: PostListInput) {
   return plans.join("\n");
 }
 
+/** What the recursive reply query really did for one request. */
+async function analyzeReplyWalk(input: PostListInput & { viewerId: string }) {
+  captured.length = 0;
+  await listPosts(logged, input);
+  const entry = captured.find((query) => query.query.includes("with recursive roots"));
+  if (!entry) throw new Error("the request did not issue its recursive query");
+  const result = await pgDb.pool.query(`explain analyze ${entry.query}`, entry.params);
+  return result.rows.map((row: Record<string, string>) => row["QUERY PLAN"]).join("\n");
+}
+
 it("the chronological home feeds walk post_created_idx", async () => {
   for (const feed of ["global", "following"] as const) {
     const plan = await listAndExplain({ feed, limit: 20 });
     expect(plan, feed).not.toMatch(/Seq Scan on post( |$)/);
+  }
+});
+
+it.each(["doom", "common"])("a game feed looks #%s up in post_hashtags_idx", async (gameSlug) => {
+  for (const input of [{ feed: "global" }, { feed: "discover", ranked: true }] as const) {
+    const plan = await listAndExplain({ ...input, gameSlug, limit: 20 });
+    expect(plan).toContain("Bitmap Index Scan on post_hashtags_idx");
+    expect(plan).not.toMatch(/Seq Scan on post( |$)/);
   }
 });
 
@@ -125,12 +148,11 @@ it("a reply continuation reaches children through post_parent_created_idx", asyn
 });
 
 it("a 4,000-reply continuation stops at the descending budget", async () => {
-  captured.length = 0;
-  await listPosts(logged, { continuationRootId: "tree-root", limit: 3, viewerId: "u-1" });
-  const entry = captured.find((query) => query.query.includes("with recursive roots"));
-  if (!entry) throw new Error("the continuation did not issue its recursive query");
-  const result = await pgDb.pool.query(`explain analyze ${entry.query}`, entry.params);
-  const plan = result.rows.map((row: Record<string, string>) => row["QUERY PLAN"]).join("\n");
+  const plan = await analyzeReplyWalk({
+    continuationRootId: "tree-root",
+    limit: 3,
+    viewerId: "u-1",
+  });
   const top = plan.split("\n")[0] ?? "";
   console.error(
     `4,000-reply continuation plan (first lines):\n${plan.split("\n").slice(0, 10).join("\n")}`,
@@ -138,4 +160,15 @@ it("a 4,000-reply continuation stops at the descending budget", async () => {
   expect(top).toContain("Limit");
   expect(top).toMatch(/actual time=[^)]*rows=1000/);
   expect(plan).not.toMatch(/rows=4000/);
+});
+
+it("the replies of a hidden post are listed without walking the tree below them", async () => {
+  await pgDb.pool.query("update post set is_private = true where id = 'tree-focus'");
+  const input = { parentId: "tree-focus", limit: 3 };
+  expect(await analyzeReplyWalk({ ...input, viewerId: "u-1" })).toMatch(
+    /Recursive Union .*rows=1000/,
+  );
+  expect(await analyzeReplyWalk({ ...input, viewerId: "u-250" })).toMatch(
+    /Recursive Union .*never executed/,
+  );
 });

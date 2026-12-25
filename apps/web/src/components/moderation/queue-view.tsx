@@ -30,7 +30,8 @@ import { PaginatedState } from "@/components/paginated-state";
 import { PostAttachmentGrid } from "@/components/post-attachment-grid";
 import { reasonBadgeVariant, reasonLabel } from "@/components/moderation/labels";
 import { UserAvatar } from "@/components/user-avatar";
-import { formatDateTime, formatRelativeTime } from "@/lib/format";
+import { RelativeTime } from "@/components/relative-time";
+import { formatDateTime } from "@/lib/format";
 import { handleOf } from "@/lib/user";
 import { m } from "@/paraglide/messages.js";
 import { getLocale } from "@/paraglide/runtime.js";
@@ -178,7 +179,7 @@ function personOf(preview: CasePreview) {
  * scanned, not read, and severity is the only thing in it that decides order
  * of work.
  *
- * The second line is the target preview `moderation.queue` now returns. It is
+ * The second line is the target preview the queue route returns. It is
  * what makes the list triageable at all: a row of counts and reason codes
  * says how much is waiting but nothing about which case to open first, so the
  * only way to find the one that matters was to open every one of them.
@@ -224,7 +225,9 @@ function QueueRow({ item }: { item: ModerationCase }) {
           </span>
         )}
       </ItemMedia>
-      <ItemContent>
+      {/* `wrap-anywhere`: one unbroken word in a post or an appeal would
+          otherwise stretch the whole queue sideways. */}
+      <ItemContent className="wrap-anywhere">
         <ItemTitle className="flex-wrap">
           <span>
             {isPost
@@ -272,7 +275,7 @@ function QueueRow({ item }: { item: ModerationCase }) {
             control families at once (a ban and a role change), and showing
             only the newest hid the other from triage entirely. */}
         {item.appeals.map((appeal) => (
-          <ItemDescription key={appeal.id} className="text-xs italic">
+          <ItemDescription key={appeal.id} dir="auto" className="text-xs italic">
             {appeal.reason}
           </ItemDescription>
         ))}
@@ -285,7 +288,7 @@ function QueueRow({ item }: { item: ModerationCase }) {
           className="text-muted-foreground text-xs whitespace-nowrap"
           title={formatDateTime(item.newestAt, locale)}
         >
-          {formatRelativeTime(item.newestAt, locale, m.post_just_now())}
+          <RelativeTime date={item.newestAt} />
         </span>
         <ChevronRight className="text-muted-foreground size-4" />
       </ItemActions>
@@ -341,15 +344,17 @@ function TargetLine({ preview }: { preview: CasePreview }) {
   const handle = handleOf(person);
   return (
     <ItemDescription>
-      <span className="text-foreground font-medium">
+      <span dir="auto" className="text-foreground font-medium">
         {person.name || handle || m.user_unknown()}
       </span>
       {handle && <span> @{handle}</span>}
       {(preview.kind === "post" || preview.kind === "message") && preview.excerpt && (
         <>
           {" — "}
-          {preview.excerpt}
-          {preview.truncated && "\u2026"}
+          <span dir="auto">
+            {preview.excerpt}
+            {preview.truncated && "\u2026"}
+          </span>
         </>
       )}
     </ItemDescription>

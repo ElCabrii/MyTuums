@@ -2,7 +2,7 @@ import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { eq } from "drizzle-orm";
 import { appeal, moderationAction, notification, post } from "@my-tuums/db/schema";
 import { reviewAppeal } from "./appeal-review.js";
-import { openAppeal } from "./appeal-intake.js";
+import { api } from "./testing/api.js";
 import { removePost } from "./moderation-actions.js";
 import { db } from "./testing/runtime.js";
 import {
@@ -30,7 +30,7 @@ async function removedPostAppeal() {
     actorRole: "moderator",
     reason: "Fixture",
   });
-  const opened = await openAppeal(contextFor(author), {
+  const opened = await api.moderation.appealOpen(contextFor(author), {
     postId: target.id,
     reason: "Please review this removal.",
   });
@@ -53,6 +53,7 @@ describe("atomic appeal review", () => {
           actorId: reviewer.id,
           actorRole: "moderator",
           note: "Restore this post",
+          emailLocale: "en",
         }),
       ).rejects.toThrow();
     } finally {
@@ -74,6 +75,7 @@ describe("atomic appeal review", () => {
         actorId: reviewer.id,
         actorRole: "moderator",
         note: "Restore this post",
+        emailLocale: "en",
       }),
     ).toEqual({ appealId: opened.appealId, status: "overturned" });
     expect((await db.select().from(post).where(eq(post.id, target.id)))[0].removedAt).toBeNull();
@@ -98,6 +100,7 @@ describe("atomic appeal review", () => {
           ...input,
           appealId: opened.appealId,
           actorRole: "moderator",
+          emailLocale: "en",
         }),
       ),
     );

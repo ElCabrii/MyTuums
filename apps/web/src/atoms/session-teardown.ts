@@ -1,5 +1,14 @@
 import type { QueryClient } from "@tanstack/react-query";
+import {
+  blockDialogAtom,
+  deletePostDialogAtom,
+  deleteMessageDialogAtom,
+  editPostDialogAtom,
+  reportDialogAtom,
+} from "@/atoms/dialog-targets";
+import { shareDialogAtom } from "@/atoms/share-dialog";
 import { reportClientError } from "@/lib/monitoring";
+import { store } from "@/lib/store";
 
 /**
  * Everything on this browser that belonged to the viewer, discarded in one
@@ -20,10 +29,10 @@ import { reportClientError } from "@/lib/monitoring";
  * server sign-out request that precedes it, or block the other families.
  *
  * What is *not* here: the auth-local flags `signOutAtom` resets
- * (`authErrorAtom`, `twoFactorMethodsAtom`, the two-factor offer). Those are
- * sign-in flow state rather than viewer-owned cache, and two of the three are
- * defined in `atoms/auth.ts` itself — reaching back for them would make this
- * module and its only caller import each other.
+ * (`authErrorAtom`, `twoFactorMethodsAtom`). Those are sign-in flow state
+ * rather than viewer-owned cache, and they are defined in `atoms/auth.ts`
+ * itself — reaching back for them would make this module and its only caller
+ * import each other.
  */
 
 /** Sweeps a family's `remove()` across every param it has ever created. */
@@ -67,9 +76,9 @@ function sweepFamily<Module>(
  *
  * The families go because clearing the cache does not empty them: they would
  * keep one stale atom instance per handle, post id, feed key and case ref for
- * the next session, and the like/follow ones additionally hold per-entity
- * *intent*, which is viewer-relative — a stale `true` would make the next
- * viewer's first response look superseded and be dropped.
+ * the next session. The five on/off buttons (`atoms/optimistic-toggle.ts`) also
+ * hold the undos of clicks the server has not confirmed yet, which must never
+ * run against the next viewer's rows.
  *
  * One thing stays: the saved post draft, which records its owner and is erased
  * only by a deliberate sign-out ({@link clearSavedDraft}).
@@ -88,6 +97,15 @@ function sweepFamily<Module>(
  */
 export function clearViewerState(queryClient: QueryClient): void {
   queryClient.clear();
+
+  // The root layout outlives the session, so an open dialog would stand over
+  // /login. The quote dialog's target goes with its draft, below.
+  store.set(reportDialogAtom, null);
+  store.set(blockDialogAtom, null);
+  store.set(deletePostDialogAtom, null);
+  store.set(deleteMessageDialogAtom, null);
+  store.set(editPostDialogAtom, null);
+  store.set(shareDialogAtom, null);
 
   sweepFamily(
     "video_upload",
@@ -111,6 +129,13 @@ export function clearViewerState(queryClient: QueryClient): void {
     () => import("@/atoms/games"),
     ({ clearGameFamilies }) => {
       clearGameFamilies();
+    },
+  );
+  sweepFamily(
+    "gaming",
+    () => import("@/atoms/gaming"),
+    ({ clearGamingFamilies }) => {
+      clearGamingFamilies();
     },
   );
   sweepFamily(
@@ -177,7 +202,7 @@ export function clearViewerState(queryClient: QueryClient): void {
       clearLikeFamilies();
     },
   );
-  // Repost toggles are per-post intent, same reasoning as likes.
+  // Same reasoning as likes: these hold unconfirmed clicks too.
   sweepFamily(
     "repost",
     () => import("@/atoms/repost"),

@@ -53,6 +53,25 @@ describe("ProfileLink", () => {
     expect(screen.queryByText("A short bio for the profile card.")).not.toBeInTheDocument();
   });
 
+  // Wave 11A: only the profile page laid out Arabic and Hebrew right to left.
+  it("lets the name and the bio on the card each choose their own direction", async () => {
+    const queryClient = renderQueryClient();
+    const profile = makeProfile({ username: "layla", name: "ليلى الفارسي", bio: "שלום @alice" });
+    queryFixtures(queryClient).profile.data("layla", profile);
+    await renderWithProviders(<ProfileLink username="layla">Layla</ProfileLink>, {
+      queryClient,
+      signedInAs: true,
+    });
+    vi.useFakeTimers();
+    fireEvent.mouseEnter(screen.getByRole("link", { name: "Layla" }));
+    act(() => {
+      vi.advanceTimersByTime(600);
+    });
+
+    expect(screen.getByRole("link", { name: "ليلى الفارسي" })).toHaveAttribute("dir", "auto");
+    expect(screen.getByText("שלום")).toHaveAttribute("dir", "auto");
+  });
+
   it("opens on keyboard focus without replacing the navigable link", async () => {
     const queryClient = renderQueryClient();
     queryFixtures(queryClient).profile.data(

@@ -11,7 +11,8 @@ export function SiteHeader() {
       <div className="mx-auto flex h-14 w-full max-w-6xl items-center gap-3 px-4 sm:px-6">
         <a href="/" className="flex items-center gap-2.5" aria-label="MyTuums">
           <img src="/mytuums.svg" alt="" className="h-7 w-auto" />
-          <span className="text-lg font-semibold tracking-tight">MyTuums</span>
+          {/* Below 360 px there is only room for the logo; the link keeps its name. */}
+          <span className="text-lg font-semibold tracking-tight max-[359px]:hidden">MyTuums</span>
         </a>
         <nav aria-label={m.nav_features()} className="ml-6 hidden sm:block">
           <a

@@ -24,6 +24,7 @@ import { SIGN_UP_MINIMUM_MS, type OutgoingEmail } from "@my-tuums/auth";
 import {
   BIO_MAX_LENGTH,
   LEGAL_ACCEPTANCE_REQUIRED_MESSAGE,
+  LEGAL_CONSENT_REQUIRED_MESSAGE,
   LEGAL_VERSION,
   NAME_MAX_LENGTH,
   USERNAME_CANONICAL_WRITE_MESSAGE,
@@ -170,6 +171,27 @@ async function signUpUnverified(overrides: Parameters<typeof signUpBody>[0] = {}
   const { email, username, body } = signUpBody(overrides);
   const result = await auth.api.signUpEmail({ body, returnHeaders: true });
   return { email, username, headers: result.headers };
+}
+
+/** The production instance without request budgets, for HTTP tests that are not about them. */
+const unlimited = createRuntimeAuth({ rateLimitEnabled: false });
+
+/** A signed-in browser's POST over HTTP, where a refusal is a status instead of a throw. */
+function postSignedIn(
+  path: string,
+  headers: Headers,
+  body: Record<string, string | null | undefined>,
+): Promise<Response> {
+  const sent = new Headers(headers);
+  sent.set("content-type", "application/json");
+  sent.set("origin", "http://localhost:3001");
+  return unlimited.handler(
+    new Request(`http://localhost:3001/api/auth${path}`, {
+      method: "POST",
+      headers: sent,
+      body: JSON.stringify(body),
+    }),
+  );
 }
 
 /** Flips `email_verified` directly — the fixture half of the 0014 grandfather. */
@@ -617,7 +639,6 @@ describe("sign-up security (issue #380)", () => {
  * compares everything a caller can see.
  */
 describe("account privacy for signed-out callers", () => {
-  const unlimited = createRuntimeAuth({ rateLimitEnabled: false });
   interface JsonFields {
     [field: string]: string | number | boolean | Date | JsonFields | null | undefined;
   }
@@ -933,6 +954,13 @@ describe("password policy", () => {
   it("enforces the 8-character minimum the web validator also applies", async () => {
     await expect(signUp({ password: "Sh0rt!" })).rejects.toThrow();
   });
+
+  it("does not serve /verify-password, where a stolen session could try passwords", async () => {
+    const { headers } = await signUp();
+    expect((await postSignedIn("/verify-password", headers, { password: PASSWORD })).status).toBe(
+      404,
+    );
+  });
 });
 
 describe("password change", () => {
@@ -1160,11 +1188,12 @@ describe("date of birth requirement", () => {
  * sign-ups remain `NULL`; issue #157 owns the remaining creation paths.
  */
 describe("legal acceptance", () => {
-  it("records the accepted timestamp and version on email/password sign-up", async () => {
-    const { email } = await signUp();
+  it("records the server's time and the version on email/password sign-up", async () => {
+    const startedAt = Date.now();
+    const { email } = await signUp({ legalAcceptedAt: new Date("1999-12-31") });
 
     const [row] = await db.select().from(user).where(eq(user.email, email));
-    expect(row?.legalAcceptedAt).toBeInstanceOf(Date);
+    expect(row?.legalAcceptedAt?.getTime()).toBeGreaterThanOrEqual(startedAt);
     expect(row?.legalVersion).toBe(LEGAL_VERSION);
   });
 
@@ -1238,6 +1267,66 @@ describe("legal acceptance", () => {
       auth.api.updateUser({ body: { name: "Renamed" }, headers }),
     ).resolves.toBeDefined();
   });
+
+  describe("sent to update-user, as the web app's consent dialog does", () => {
+    const now = new Date().toISOString();
+
+    /** An account with no consent on record, as an OAuth sign-up leaves it. */
+    async function withoutConsent() {
+      const { email, headers } = await signUp();
+      const consent = { legalAcceptedAt: user.legalAcceptedAt, legalVersion: user.legalVersion };
+      await db
+        .update(user)
+        .set({ legalAcceptedAt: null, legalVersion: null })
+        .where(eq(user.email, email));
+      const stored = async () => {
+        const [row] = await db.select(consent).from(user).where(eq(user.email, email));
+        return row;
+      };
+      return { headers, stored };
+    }
+
+    it("records the server's time, never the client's, and later edits leave it alone", async () => {
+      const { headers, stored } = await withoutConsent();
+
+      for (const sent of [{ legalAcceptedAt: "1999-12-31T00:00:00.000Z" }, {}]) {
+        const startedAt = Date.now();
+        const accepted = await postSignedIn("/update-user", headers, {
+          ...sent,
+          legalVersion: LEGAL_VERSION,
+        });
+        expect(accepted.status).toBe(200);
+        const { legalAcceptedAt, legalVersion } = await stored();
+        expect(legalVersion).toBe(LEGAL_VERSION);
+        expect(legalAcceptedAt?.getTime()).toBeGreaterThanOrEqual(startedAt);
+        expect(legalAcceptedAt?.getTime()).toBeLessThanOrEqual(Date.now());
+      }
+
+      const recorded = await stored();
+      expect((await postSignedIn("/update-user", headers, { name: "Renamed" })).status).toBe(200);
+      expect(await stored()).toEqual(recorded);
+    });
+
+    it.each([
+      [
+        "a version that is not the current one",
+        { legalAcceptedAt: now, legalVersion: "2099-01-01" },
+      ],
+      ["a date without a version", { legalAcceptedAt: now }],
+      ["an unreadable date", { legalAcceptedAt: "not a date", legalVersion: LEGAL_VERSION }],
+      [
+        "a date only JavaScript can hold",
+        { legalAcceptedAt: "+275760-09-13T00:00:00.000Z", legalVersion: LEGAL_VERSION },
+      ],
+      ["cleared consent", { legalAcceptedAt: null, legalVersion: null }],
+    ])("refuses %s with 400 and writes nothing", async (_case, consent) => {
+      const { headers, stored } = await withoutConsent();
+      const response = await postSignedIn("/update-user", headers, consent);
+      expect(response.status).toBe(400);
+      expect(await response.json()).toMatchObject({ message: LEGAL_CONSENT_REQUIRED_MESSAGE });
+      expect(await stored()).toEqual({ legalAcceptedAt: null, legalVersion: null });
+    });
+  });
 });
 
 /**
@@ -1277,6 +1366,19 @@ describe("profile field rules", () => {
     await expect(
       auth.api.updateUser({ body: { name: "x".repeat(NAME_MAX_LENGTH) }, headers }),
     ).resolves.toBeDefined();
+  });
+
+  it("refuses a display name with hidden characters, and drops them at sign-up", async () => {
+    const { headers } = await signUp();
+    await expect(auth.api.updateUser({ body: { name: "\u202EecilA" }, headers })).rejects.toThrow(
+      "Your display name contains hidden characters.",
+    );
+
+    const { email, body } = signUpBody({});
+    body.name = "\u202EAlice";
+    await auth.api.signUpEmail({ body });
+    const [row] = await db.select({ name: user.name }).from(user).where(eq(user.email, email));
+    expect(row?.name).toBe("Alice");
   });
 
   it("shortens an over-long name at sign-up instead of refusing the account", async () => {
@@ -1660,5 +1762,49 @@ describe("sessions, passkeys and linked accounts", () => {
       .from(game)
       .where(eq(game.igdbId, 99));
     expect(gameRow.favoriteCount).toBe(0);
+  });
+});
+
+/**
+ * MAINTENANCE_MODE=writes-blocked. The Worker refuses the requests that exist to
+ * write; the reads it lets through must not write on the side either, because
+ * the export and the copy need a still database.
+ */
+describe("reads while writes are blocked", () => {
+  const frozen = createRuntimeAuth({ disableSessionRefresh: true });
+  const read = (path: string, headers?: Headers) =>
+    frozen.handler(new Request(`http://localhost:3001/api/auth${path}`, { headers }));
+  const anHourAgo = new Date(Date.now() - 3_600_000);
+
+  it("answers an expired session without deleting its row", async () => {
+    const { email, headers } = await signUp();
+    const [{ id }] = await db.select({ id: user.id }).from(user).where(eq(user.email, email));
+    const rows = () => db.select().from(session).where(eq(session.userId, id));
+    await db.update(session).set({ expiresAt: anHourAgo }).where(eq(session.userId, id));
+    const before = await rows();
+    expect(before).toHaveLength(1);
+
+    expect(await (await read("/get-session", headers)).json()).toBeNull();
+    // The Worker's own lookup, behind every page, REST call and private media file.
+    expect(await frozen.api.getSession({ headers, query: { disableRefresh: true } })).toBeNull();
+    expect(await rows()).toEqual(before);
+  });
+
+  it("opens a password-reset link without deleting expired verification rows", async () => {
+    const [opened, other] = [randomUUID(), randomUUID()];
+    await db.insert(verification).values(
+      [opened, other].map((token) => ({
+        id: token,
+        identifier: `reset-password:${token}`,
+        value: "someone",
+        expiresAt: anHourAgo,
+      })),
+    );
+    const rows = () => db.select().from(verification).orderBy(verification.id);
+    const before = await rows();
+
+    const response = await read(`/reset-password/${opened}?callbackURL=/reset-password`);
+    expect(response.headers.get("location")).toContain("error=INVALID_TOKEN");
+    expect(await rows()).toEqual(before);
   });
 });

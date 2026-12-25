@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # Plan 004 done-when: generate Swift, Kotlin and Rust clients from
 # packages/api/openapi.json with openapi-generator in Docker, compile each one in
-# its official image, and call it over loopback (a missing game's typed 404, and
-# an image upload's part MIME types). Linux Docker host only; branch CI runs it
-# when native inputs change.
+# its official image, and call it over loopback (a missing game's typed 404, an
+# image upload's part MIME types, an account's null fields, and a post without
+# its optional parts). Linux Docker host only; branch CI runs it when native
+# inputs change.
 #
 # Stop rule (plan 004): if a generated client cannot handle the API's uploads
 # or errors, stop and report instead of patching around it.
@@ -70,6 +71,10 @@ smoke() { # <name> <image> <command run in the copy of scripts/native-smoke/<nam
 }
 smoke swift swift@sha256:10df901a5bd38aaffcf9e321bf7370b7cba12dc1d7c4e878bc79f3b074b79ca7 "swift run --scratch-path /tmp/build smoke $base" # 6.4.3
 smoke kotlin gradle@sha256:021181b43bd09a82c832f83300118949e7dddecf9fd9be04a6d843a3fe5430b3 "gradle run --no-daemon --console=plain --quiet --args=$base" # 8.14.9-jdk17-ubi9
-smoke rust rust@sha256:e84068000361bf3d4a5ba2b7647f62893528b1eb9f847d7a23b493f5ce8ea254 "cargo run --quiet -- $base" # 1.100.0
+# --locked: a new crate release cannot change this run. If a generator update
+# changes the client's dependencies, write scripts/native-smoke/rust/Cargo.lock
+# again, with nothing published in the last 7 days:
+# RUSTC_BOOTSTRAP=1 cargo -Zunstable-options generate-lockfile --publish-time <7 days ago>
+smoke rust rust@sha256:e84068000361bf3d4a5ba2b7647f62893528b1eb9f847d7a23b493f5ce8ea254 "cargo run --locked --quiet -- $base" # 1.100.0
 
 echo "== all three native clients generated, compiled and exercised: $OUT/{swift,kotlin,rust}"

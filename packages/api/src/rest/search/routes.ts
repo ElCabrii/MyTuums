@@ -1,9 +1,9 @@
 import type { OpenAPIHono } from "@hono/zod-openapi";
-import { AppError } from "../../errors.js";
 import { RATE_LIMITS } from "../../rate-limit.js";
 import { searchPosts, searchTypeahead, searchUsers } from "../../search.js";
 import { wirePost } from "../posts/wire.js";
 import {
+  member,
   rateLimit,
   refuseBanned,
   requireLegalConsent,
@@ -25,8 +25,7 @@ export function registerSearchRoutes(app: OpenAPIHono<RestEnv>) {
   ];
 
   app.openapi({ ...searchTypeaheadRoute, middleware: protectedSearch }, async (c) => {
-    const user = c.get("user");
-    if (!user) throw new AppError("UNAUTHORIZED");
+    const user = member(c);
     const { q } = c.req.valid("query");
     const result = await searchTypeahead(c.get("services").db, { q, viewerId: user.id });
     return c.json(
@@ -46,8 +45,7 @@ export function registerSearchRoutes(app: OpenAPIHono<RestEnv>) {
   });
 
   app.openapi({ ...searchUsersRoute, middleware: protectedSearch }, async (c) => {
-    const user = c.get("user");
-    if (!user) throw new AppError("UNAUTHORIZED");
+    const user = member(c);
     const { q, cursor, limit } = c.req.valid("query");
     const page = await searchUsers(c.get("services").db, {
       q,
@@ -59,8 +57,7 @@ export function registerSearchRoutes(app: OpenAPIHono<RestEnv>) {
   });
 
   app.openapi({ ...searchPostsRoute, middleware: protectedSearch }, async (c) => {
-    const user = c.get("user");
-    if (!user) throw new AppError("UNAUTHORIZED");
+    const user = member(c);
     const { q, cursor, limit } = c.req.valid("query");
     const page = await searchPosts(c.get("services").db, {
       q,

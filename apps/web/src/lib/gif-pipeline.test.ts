@@ -133,6 +133,71 @@ describe("processAnimatedGif", () => {
     );
   });
 
+  it.each([0, 1, 9, 30])(
+    "refuses a tiny GIF with LZW code size %i as unreadable instead of crashing the worker",
+    (codeSize) => {
+      const bytes = Uint8Array.from([
+        0x47, 0x49, 0x46, 0x38, 0x39, 0x61, 2, 0, 2, 0, 0x80, 0, 0, 0, 0, 0, 255, 255, 255, 0x2c, 0,
+        0, 0, 0, 2, 0, 2, 0, 0, 2, 2, 0x4c, 0x01, 0, 0x3b,
+      ]);
+      // The byte after the picture's 10-byte header.
+      bytes[bytes.indexOf(0x2c) + 10] = codeSize;
+
+      expect(() =>
+        processAnimatedGif(bytes.buffer, { kind: "avatar", maxBytes: 64 * 1024 }),
+      ).toThrow(expect.objectContaining({ name: "ImageError", problem: "decode" }));
+    },
+  );
+
+  it("halves the picture until the animation fits, and keeps its frames, delays and loop", () => {
+    const side = 64;
+    const encoder = GIFEncoder();
+    const palette = Array.from({ length: 256 }, (_, level) => [level, 255 - level, level ^ 0x55]);
+    let seed = 1;
+    for (const delay of [40, 60, 80]) {
+      // Noise does not compress, so the weight follows the number of pixels.
+      const noise = Uint8Array.from(
+        { length: side * side },
+        () => (seed = (seed * 16_807) % 2_147_483_647) & 0xff,
+      );
+      encoder.writeFrame(noise, side, side, { palette, delay, repeat: 3 });
+    }
+    encoder.finish();
+    const source = copyBuffer(encoder.bytes());
+    const sizeAt = (maxBytes: number) => {
+      const { bytes } = processAnimatedGif(source, { kind: "avatar", maxBytes });
+      const parsed = parseGIF(copyBuffer(bytes));
+      expect(bytes.byteLength).toBeLessThanOrEqual(maxBytes);
+      expect(decompressFrames(parsed, true).map(({ delay }) => delay)).toEqual([40, 60, 80]);
+      expect(Buffer.from(bytes).includes("NETSCAPE2.0\x03\x01\x03\x00")).toBe(true);
+      return parsed.lsd.width;
+    };
+
+    expect(sizeAt(1024 * 1024)).toBe(side);
+    expect(sizeAt(8 * 1024)).toBe(side / 2);
+  });
+
+  it("decodes a frame only when its turn comes, so a heavy GIF is never all in memory", () => {
+    // Its second frame has no colours at all, neither its own nor shared: decoding it fails.
+    const encoder = GIFEncoder({ auto: false });
+    encoder.writeFrame(Uint8Array.of(0, 1, 1, 0), GIF_WIDTH, GIF_HEIGHT, {
+      palette: [
+        [255, 0, 0],
+        [0, 255, 0],
+      ],
+    });
+    encoder.writeFrame(Uint8Array.of(0, 1, 1, 0), GIF_WIDTH, GIF_HEIGHT);
+    encoder.finish();
+    const screen = [0x47, 0x49, 0x46, 0x38, 0x39, 0x61, GIF_WIDTH, 0, GIF_HEIGHT, 0, 0, 0, 0];
+    const source = Uint8Array.of(...screen, ...encoder.bytes()).buffer;
+
+    const process = (maxBytes: number) => () =>
+      processAnimatedGif(source, { kind: "avatar", maxBytes });
+    expect(process(64 * 1024)).toThrow(expect.objectContaining({ problem: "decode" }));
+    // Too heavy after one frame: it stops there, and never meets the second.
+    expect(process(1)).toThrow(expect.objectContaining({ problem: "size" }));
+  });
+
   it("rejects a re-encoded result that exceeds the target byte cap", () => {
     expect(() =>
       processAnimatedGif(sourceGif(), {

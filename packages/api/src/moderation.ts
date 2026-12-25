@@ -295,7 +295,7 @@ export async function purgeLinkCard(
   storage: Pick<ObjectStorage, "remove"> | null,
   args: { url: string; actorId: string; reason: string },
 ) {
-  // Every caller is the moderator procedure; there is no cleanup path that
+  // The only caller is the moderator route; there is no cleanup path that
   // purges without a moderator, so the helper asserts it itself.
   await requireRole(db, args.actorId, "moderator");
   const url = normalizeCardUrl(args.url);

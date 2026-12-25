@@ -700,6 +700,9 @@ it("fails media closed on a session outage while allowing only the page shell", 
   const handle = await fixture({ resolveSession: () => Promise.resolve({ kind: "unavailable" }) });
   const headers = { cookie: "__Secure-better-auth.session_token=valid" };
   expect((await handle(request("/media/private.jpg", { headers }))).status).toBe(503);
+  // Public for everyone, so a signed-in reader needs no session lookup either.
+  expect((await handle(request("/media/games/1-co1.v1.jpg", { headers }))).status).toBe(200);
+  expect((await handle(request("/media/link-cards/a.webp", { headers }))).status).toBe(200);
   expect((await handle(request("/settings", { headers }))).status).toBe(200);
   expect((await handle(request("/media/public.jpg"))).status).toBe(200);
   expect((await handle(request("/media/public.jpg", { method: "POST" }))).status).toBe(405);
@@ -1965,8 +1968,14 @@ describe("maintenance mode", () => {
         message: maintenanceMessage,
       });
     }
-    // OAuth and email-verification callbacks are GETs that write.
-    for (const path of ["/api/auth/callback/google", "/api/auth/verify-email?token=x"]) {
+    // Callbacks from a provider or an email, and passkey challenges, are GETs that write.
+    for (const path of [
+      "/api/auth/callback/google",
+      "/api/auth/verify-email?token=x",
+      "/api/auth/delete-user/callback?token=x",
+      "/api/auth/passkey/generate-authenticate-options",
+      "/api/auth/passkey/generate-register-options",
+    ]) {
       expect((await handle(request(path))).status, path).toBe(503);
     }
 

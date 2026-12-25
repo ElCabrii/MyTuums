@@ -71,6 +71,8 @@ describe("signed-out post reads", () => {
       content: "public reply under a followers-only post",
       parentId: privateId,
     });
+    // Embedded as a branch, this answer would name the hidden post's author.
+    await insertPost({ authorId: author.id, content: "a public answer", parentId: replyId });
 
     await expect(api.post.thread(anonContext, { postId: privateId })).rejects.toMatchObject({
       code: "NOT_FOUND",
@@ -80,6 +82,7 @@ describe("signed-out post reads", () => {
     const replies = await api.post.list(anonContext, { parentId: privateId });
     expect(replies.items.map((item) => item.id)).toEqual([replyId]);
     expect(replies.items[0]).toMatchObject({ parentId: privateId, parentPrivate: true });
+    expect(replies).toMatchObject({ continuations: [] });
     const replyThread = await api.post.thread(anonContext, { postId: replyId });
     expect(replyThread.post.id).toBe(replyId);
     expect(replyThread.ancestors).toEqual([]);

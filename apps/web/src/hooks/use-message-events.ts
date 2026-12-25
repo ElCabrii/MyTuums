@@ -1,5 +1,5 @@
 import { clearGroupDraft } from "@/atoms/message-groups";
-import { z } from "zod";
+import * as z from "zod/mini";
 import { useEffect } from "react";
 import { useAtomValue } from "jotai";
 import { queryClientAtom } from "jotai-tanstack-query";

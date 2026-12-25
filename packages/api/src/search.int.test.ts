@@ -1,11 +1,12 @@
 import { api } from "./testing/api.js";
-import { closeDb, db } from "./testing/runtime.js";
+import { countingPg } from "./testing/counting.js";
+import { closeDb, db, local } from "./testing/runtime.js";
 import { randomUUID } from "node:crypto";
 
 import { post, user } from "@my-tuums/db/schema";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { SEARCH_PAGE_SIZE, SEARCH_QUERY_MAX_LENGTH } from "./constants.js";
-import { upsertGames } from "./games-sync.js";
+import { upsertGames } from "./testing/games.js";
 import { searchPosts, searchTypeahead, searchUsers } from "./search.js";
 import { restRequest } from "./testing/rest.js";
 import {
@@ -54,8 +55,8 @@ function uniqueTag(): string {
  * `undefined`) when not given, so the column's own defaults apply.
  *
  * Goes through `anonContext.db` — a raw drizzle handle, not a rate-limited
- * procedure call — so this stays unaffected by search now requiring a
- * session (issue #36).
+ * API call — so this stays unaffected by search now requiring a session
+ * (issue #36).
  */
 async function seedPostContent(
   authorId: string,
@@ -299,6 +300,10 @@ describe("search.typeahead", () => {
 
     const byAccented = await searchTypeahead(db, { q: "café", viewerId: viewer.id });
     expect(byAccented.users.map((u) => u.id)).toContain(cafe.id);
+
+    // The middle of a handle is another arm, which folds the query and not the column.
+    const fromTheMiddle = await searchTypeahead(db, { q: "AFÉ", viewerId: viewer.id });
+    expect(fromTheMiddle.users.map((u) => u.id)).toEqual([cafe.id]);
   });
 
   it("treats % in a query as a literal — 100% finds only posts that contain a percent sign", async () => {
@@ -558,11 +563,18 @@ describe("search viewer context", () => {
 });
 
 describe("search.games", () => {
-  // Four games seeded for these tests: two matching "world" via NAME, one
-  // matching only via its HASHTAG KEY (the resolution half of the matcher),
-  // one not matching at all. Ranks chosen so the popularity order differs
-  // from the seed order.
+  // Two match "world" via NAME, one only via its HASHTAG KEY (the resolution
+  // half of the matcher), and one unranked match falls past the cap of three.
+  // Ranks chosen so the popularity order differs from the seed order.
   const SEEDED = [
+    {
+      igdbId: 910_000,
+      slug: "world-unranked",
+      hashtagKey: "worldunranked",
+      name: "World Unranked",
+      popularityRank: null,
+      firstReleaseYear: null,
+    },
     {
       igdbId: 910_001,
       slug: "world-at-war",
@@ -623,7 +635,6 @@ describe("search.games", () => {
         platforms: [],
         popularityRank,
       })),
-      new Date(),
     );
   });
 
@@ -644,6 +655,31 @@ describe("search.games", () => {
     // recommendation path (issue Q4) is this same matcher.
     const byKey = await searchTypeahead(db, { q: "worldofwarcraft", viewerId: viewer.id });
     expect(byKey.games.map((game) => game.slug)).toEqual(["wow-classic"]);
+  });
+
+  it("answers in one trip, with users and games or with games alone", async () => {
+    const viewer = await createTestUser();
+    const counted = await countingPg(local);
+    try {
+      const alone = await searchTypeahead(counted.db, { q: "world", viewerId: viewer.id });
+      expect(counted.take()).toBe(1);
+      expect(alone.users).toEqual([]);
+      expect(alone.games[0]).toEqual({
+        slug: "other-world",
+        hashtagKey: "otherworld",
+        name: "Other World",
+        coverMediaPath: null,
+        firstReleaseYear: 2019,
+      });
+
+      const fan = await createTestUser({ username: "worldfan" });
+      const both = await searchTypeahead(counted.db, { q: "world", viewerId: viewer.id });
+      expect(counted.take()).toBe(1);
+      expect(both.users.map((user) => user.id)).toEqual([fan.id]);
+      expect(both.games).toEqual(alone.games);
+    } finally {
+      counted.close();
+    }
   });
 
   it("matches game names across accents — pokemon finds Pokémon Rouge", async () => {

@@ -25,8 +25,17 @@ describe("PostAttachmentGrid", () => {
 
     // The harness renders a stub route beside the component (the <p> the
     // post-card tests also work around), so assert on the grid itself.
-    expect(screen.queryByRole("region", { name: m.post_images_hint() })).toBeNull();
+    expect(screen.queryByRole("group")).toBeNull();
     expect(container.querySelector("img")).toBeNull();
+  });
+
+  // Wave 11A: screen readers called a post's pictures "Up to 4 PNG, JPEG, WebP, or GIF images…".
+  it.each([false, true])("names its pictures as the post's (compact: %s)", async (compact) => {
+    await renderWithProviders(
+      <PostAttachmentGrid attachments={[makeAttachment()]} compact={compact} />,
+    );
+
+    expect(screen.getByRole("group")).toHaveAccessibleName(m.post_images_label());
   });
 
   // jsdom performs no layout, so the sizing behaviour can only be asserted

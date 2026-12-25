@@ -1,7 +1,7 @@
 import { and, asc, desc, eq, or, sql, type SQL } from "drizzle-orm";
 import { AppError } from "./errors.js";
 import type { PgDatabase } from "@my-tuums/db";
-import { follow, game, gameFavorite, user } from "@my-tuums/db/schema";
+import { game, gameFavorite, user } from "@my-tuums/db/schema";
 import {
   containsNullCharacter,
   normalizeUsername,
@@ -13,7 +13,7 @@ import { createGameCursorCodec, createCursorCodec, type GameSort } from "./curso
 import { containsText } from "./search-text.js";
 import { textIn } from "./sql.js";
 import { localizedGameSummary } from "./game-translations.js";
-import { visibleUser } from "./visibility.js";
+import { privateUserHidden, visibleUser } from "./visibility.js";
 
 /**
  * The Postgres games service: the public reads and the favourite pair over
@@ -284,20 +284,13 @@ export async function listGameFavorites(
   args: { username: string; cursor?: string; viewerId: string },
 ) {
   const [owner] = await db
-    .select({ id: user.id, isPrivate: user.isPrivate })
+    .select({ id: user.id, locked: privateUserHidden(args.viewerId) })
     .from(user)
     .where(and(eq(user.username, normalizeUsername(args.username)), visibleUser(args.viewerId)))
     .limit(1);
   if (!owner) throw new AppError("NOT_FOUND", { message: "No such user." });
 
-  if (owner.isPrivate && owner.id !== args.viewerId) {
-    const [edge] = await db
-      .select({ followerId: follow.followerId })
-      .from(follow)
-      .where(and(eq(follow.followerId, args.viewerId), eq(follow.followingId, owner.id)))
-      .limit(1);
-    if (!edge) return { items: [], nextCursor: null };
-  }
+  if (owner.locked) return { items: [], nextCursor: null };
 
   const cursor = args.cursor ? favoriteCursor.decode(args.cursor) : undefined;
   const rows = await db

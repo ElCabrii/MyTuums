@@ -11,20 +11,21 @@ const since = (started: number) => Math.round(performance.now() - started);
 
 /**
  * Token issuance and every thumbnail/caption request use the ordinary post
- * authorizer, falling back to the message-participant authorizer for videos
- * attached to a private message (issue #408 — those rows have no post, and
- * their visibility is the conversation's). Direct Stream playback is a bearer
- * capability valid for one hour; subsequent segments do not pass through
- * Access or the application again.
+ * authorizer, or the message-participant authorizer for a video attached to a
+ * private message (issue #408: those rows have no post, and their visibility
+ * is the conversation's). Direct Stream playback is a bearer capability valid
+ * for one hour; subsequent segments do not pass through Access or the
+ * application again.
  */
 function canViewVideoMedia(
   db: PgDatabase,
+  row: { postId: string | null },
   master: string,
   viewerId: string | null,
 ): Promise<boolean> {
-  return canViewPostMedia(db, master, viewerId).then((allowed) =>
-    allowed ? true : canViewMessageMedia(db, master, viewerId),
-  );
+  return row.postId
+    ? canViewPostMedia(db, master, viewerId)
+    : canViewMessageMedia(db, master, viewerId);
 }
 
 export async function resolveVideoMedia(
@@ -52,7 +53,7 @@ export async function resolveVideoMedia(
   const prefix = `videos/${row.id}/`;
   const master = `${prefix}master.m3u8`;
   const authorizeStarted = performance.now();
-  const authorized = await canViewVideoMedia(db, master, viewerId);
+  const authorized = await canViewVideoMedia(db, row, master, viewerId);
   const authorizeMs = since(authorizeStarted);
   if (!authorized) return null;
   const name = match[2];
@@ -97,7 +98,7 @@ export async function resolveVideoMedia(
   const providerMs = since(providerStarted);
   // A provider round-trip must not grant a fresh capability after access changed.
   const reauthorizeStarted = performance.now();
-  const reauthorized = await canViewVideoMedia(db, master, viewerId);
+  const reauthorized = await canViewVideoMedia(db, row, master, viewerId);
   const reauthorizeMs = since(reauthorizeStarted);
   observe({
     event: "video_media_timing",

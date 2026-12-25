@@ -1,6 +1,7 @@
 import { test, expect } from "../../support/fixtures";
 import type { Page } from "@playwright/test";
 import { postCardWithText } from "../../support/post-card";
+import { expectRankedPostText } from "../../support/ranked-feed";
 import { solidPng, jpegWithExif, EXIF_PROBE_STRING } from "../../support/image";
 import { ALICE } from "../../support/users";
 
@@ -17,13 +18,15 @@ test.describe("composing a post", () => {
 
     await page.goto("/");
 
-    await expect(page.getByText(older.content, { exact: true })).toBeVisible();
+    await expectRankedPostText(page, older.content);
 
     const fresh = `Brand new feed post ${Date.now().toString()}`;
     await page.getByPlaceholder(COMPOSER_PLACEHOLDER).fill(fresh);
     await page.getByRole("button", { name: "Post", exact: true }).click();
     // The draft clears only after publishing succeeds; Refresh must not race it.
+    // The box opens again only after the feed has been read again.
     await expect(page.getByPlaceholder(COMPOSER_PLACEHOLDER)).toHaveValue("");
+    await expect(page.getByPlaceholder(COMPOSER_PLACEHOLDER)).toBeEnabled();
 
     // Issue #305: the home feed is ranked from a frozen per-viewer snapshot,
     // and the composer mutation's auto-refetch hydrates that SAME snapshot —
@@ -37,10 +40,8 @@ test.describe("composing a post", () => {
     // Ranked order is score-based, not chronological — assert presence after
     // Refresh, never position. (The old "new post lands on top" held only
     // for the chronological feed.)
-    const freshLocator = page.getByText(fresh, { exact: true });
-    const olderLocator = page.getByText(older.content, { exact: true });
-    await expect(freshLocator).toBeVisible();
-    await expect(olderLocator).toBeVisible();
+    await expectRankedPostText(page, fresh);
+    await expectRankedPostText(page, older.content);
   });
 
   test("long multiline drafts grow without horizontal overflow on a mobile viewport", async ({
@@ -93,8 +94,8 @@ test.describe("composing a post", () => {
     // snapshot, so the new post joins only after an explicit Refresh.
     await page.getByRole("button", { name: "Refresh" }).first().click();
 
+    await expectRankedPostText(page, accepted);
     const post = page.getByText(accepted, { exact: true });
-    await expect(post).toBeVisible();
     await expect(post.getByRole("link", { name: "@alice" })).toHaveAttribute("href", "/@alice");
   });
 
@@ -149,6 +150,7 @@ test.describe("post image attachments", () => {
 
     // Ranked home (issue #305): the new candidate joins only after Refresh.
     await page.getByRole("button", { name: "Refresh" }).first().click();
+    await expectRankedPostText(page, content);
 
     const card = postCardWithText(page, content);
     const image = card.getByRole("img", { name: "Attached image 1" });
@@ -195,7 +197,7 @@ test.describe("post image attachments", () => {
     // the picked bytes. The fixture is a real JPEG whose EXIF names a camera
     // and carries GPS coordinates; none of it may survive into the stored
     // object, and the stored object must not even be a JPEG — the composer
-    // re-encodes to WebP (PNG on browsers without that encoder).
+    // re-encodes to WebP wherever the browser can, as Chromium does.
     await page.goto("/");
     const content = `Metadata strip ${Date.now().toString()}`;
 
@@ -213,6 +215,7 @@ test.describe("post image attachments", () => {
 
     // Ranked home (issue #305): the new candidate joins only after Refresh.
     await page.getByRole("button", { name: "Refresh" }).first().click();
+    await expectRankedPostText(page, content);
 
     const card = postCardWithText(page, content);
     const image = card.getByRole("img", { name: "Attached image 1" });
@@ -311,7 +314,7 @@ test.describe("composer visibility layout (issue #350)", () => {
             trigger.boundingBox(),
             addMediaPill.boundingBox(),
             form.locator('button[type="submit"]').boundingBox(),
-            form.locator('span[aria-live="polite"]').boundingBox(),
+            form.locator("span[aria-live]").boundingBox(),
           ]);
           if (!triggerBox || !pillBox || !submitBox || !counterBox) {
             throw new Error(`expected the composer toolbar to have layout boxes at ${width}px`);

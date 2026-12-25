@@ -218,12 +218,16 @@ const SKIP_DIRS = new Set([
   "clients",
 ]);
 
-/** Every file under `dir`, skipping build output, dependencies and generated trees. */
+// Each folder in here is copied from another project, whose paths and headings it is about.
+// `SOURCES.md` beside them is ours and stays checked.
+const VENDORED_SKILLS = ".agents/skills";
+
+/** Every file under `dir`, skipping build output, dependencies, copies and generated trees. */
 function walk(dir: string, out: string[] = []): string[] {
   for (const entry of readdirSync(join(ROOT, dir), { withFileTypes: true })) {
     const rel = dir ? posix.join(dir, entry.name) : entry.name;
     if (entry.isDirectory()) {
-      if (SKIP_DIRS.has(entry.name)) continue;
+      if (SKIP_DIRS.has(entry.name) || dir === VENDORED_SKILLS) continue;
       walk(rel, out);
     } else if (entry.isFile() || entry.isSymbolicLink()) {
       out.push(rel);

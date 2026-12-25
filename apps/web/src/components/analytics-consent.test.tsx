@@ -54,6 +54,20 @@ describe("AnalyticsConsent", () => {
     expect(analytics.stop).toHaveBeenCalledWith();
   });
 
+  it("asks the page for room only while it is shown", async () => {
+    // index.css reads this variable; jsdom has no layout, so only its presence counts here.
+    const room = () => document.documentElement.style.getPropertyValue("--analytics-banner-space");
+    const user = userEvent.setup();
+    await renderWithProviders(<AnalyticsConsent analytics={analyticsDouble()} enabled />, {
+      initialPath: "/login",
+    });
+    expect(room()).not.toBe("");
+
+    await user.click(screen.getByRole("button", { name: m.analytics_consent_refuse() }));
+
+    expect(room()).toBe("");
+  });
+
   it("starts after acceptance, tracks SPA navigation, and stops after withdrawal", async () => {
     const analytics = analyticsDouble();
     const store = createStore();

@@ -73,19 +73,19 @@ describe("useRequireSignedIn", () => {
       signedInAs: true,
     });
 
-    await waitFor(() => expect(router.state.location.pathname).toBe("/"), { timeout: 1000 });
+    await new Promise((resolve) => setTimeout(resolve, PAST_CONFIRM_WINDOW_MS));
+    expect(router.state.location.pathname).toBe("/");
   });
 
   it("does not redirect while the session is still pending — the cold-load guard", async () => {
     const { router } = await renderWithProviders(<GateProbe />, {
-      initialPath: "/post/deep-link",
+      initialPath: "/discover",
       signedInAs: false,
       sessionPending: true,
     });
 
-    await waitFor(() => expect(router.state.location.pathname).toBe("/post/deep-link"), {
-      timeout: 1000,
-    });
+    await new Promise((resolve) => setTimeout(resolve, PAST_CONFIRM_WINDOW_MS));
+    expect(router.state.location.pathname).toBe("/discover");
   });
 
   it("exempts the legal pages — a sign-in gate that hides the terms is its own problem", async () => {
@@ -94,9 +94,8 @@ describe("useRequireSignedIn", () => {
       signedInAs: false,
     });
 
-    await waitFor(() => expect(router.state.location.pathname).toBe("/privacy"), {
-      timeout: 1000,
-    });
+    await new Promise((resolve) => setTimeout(resolve, PAST_CONFIRM_WINDOW_MS));
+    expect(router.state.location.pathname).toBe("/privacy");
   });
 
   it("exempts the password-reset pages — a gate would lock out the recovery flow", async () => {
@@ -109,9 +108,8 @@ describe("useRequireSignedIn", () => {
         signedInAs: false,
       });
 
-      await waitFor(() => expect(router.state.location.pathname).toBe(path), {
-        timeout: 1000,
-      });
+      await new Promise((resolve) => setTimeout(resolve, PAST_CONFIRM_WINDOW_MS));
+      expect(router.state.location.pathname).toBe(path);
     }
   });
 
@@ -124,9 +122,8 @@ describe("useRequireSignedIn", () => {
       signedInAs: false,
     });
 
-    await waitFor(() => expect(router.state.location.pathname).toBe("/appeal"), {
-      timeout: 1000,
-    });
+    await new Promise((resolve) => setTimeout(resolve, PAST_CONFIRM_WINDOW_MS));
+    expect(router.state.location.pathname).toBe("/appeal");
   });
 
   /**

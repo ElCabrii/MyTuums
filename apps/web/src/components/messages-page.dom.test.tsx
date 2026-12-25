@@ -7,6 +7,7 @@ import { messagesUnreadQueryOptions } from "@/lib/query-definitions";
 import { MessagesPage } from "@/components/messages-page";
 import { renderWithProviders } from "@/test/render";
 import { createTestQueryClient } from "@/test/factories";
+import { m } from "@/paraglide/messages.js";
 import type { QueryClient } from "@tanstack/react-query";
 
 type RestBody = object;
@@ -98,6 +99,30 @@ it("each conversation row shows its own unread count, capped past ninety-nine", 
   expect(
     screen.getAllByRole("link").filter((a) => a.getAttribute("href")?.startsWith("/messages/c-")),
   ).toHaveLength(3);
+});
+
+// Wave 13: Arabic and Hebrew rows were laid out left to right. "You:" and the time are ours.
+it("lets a name and a preview choose their own direction, apart from “You:” and the time", async () => {
+  const row = conversationRow();
+  api.conversations.mockResolvedValue({
+    items: [
+      {
+        ...row,
+        user: { ...row.user, name: "נועם כהן" },
+        lastMessage: { ...row.lastMessage, senderId: "viewer-1", body: "مرحبا @other!" },
+      },
+    ],
+    nextCursor: null,
+  });
+  api.unreadCount.mockResolvedValue({ unreadCount: 0, requestCount: 0 });
+
+  await renderPage(createTestQueryClient());
+
+  expect(await screen.findByText("נועם כהן")).toHaveAttribute("dir", "auto");
+  expect(screen.getByText("مرحبا @other!")).toHaveAttribute("dir", "auto");
+  for (const ours of [`${m.messages_you()}:`, m.post_just_now()]) {
+    expect(screen.getByText(ours).closest('[dir="auto"]')).toBeNull();
+  }
 });
 
 it("the tab title mirrors the unread total and drops the prefix when it clears", async () => {

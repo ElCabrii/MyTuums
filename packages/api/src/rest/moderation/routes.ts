@@ -1,9 +1,8 @@
 import type { OpenAPIHono } from "@hono/zod-openapi";
 import { localeFromRequest } from "@my-tuums/auth";
 import type { Context } from "hono";
-import { openAppeal } from "../../appeal-intake.js";
+import { checkAppeal, openAppeal } from "../../appeal-intake.js";
 import { reviewAppeal } from "../../appeal-review.js";
-import { AppError } from "../../errors.js";
 import {
   banUser,
   type ModerationContext,
@@ -32,6 +31,7 @@ import {
 import { RATE_LIMITS, rateLimitCapability } from "../../rate-limit.js";
 import type { UserRole } from "../../roles.js";
 import {
+  member,
   noNulInput,
   rateLimit,
   requireLegalConsent,
@@ -43,6 +43,7 @@ import {
 import {
   banUserRoute,
   blockUserRoute,
+  checkAppealRoute,
   getCaseRoute,
   listAuditLogRoute,
   listBlockedRoute,
@@ -70,12 +71,6 @@ import {
   wireQueue,
   wireRoster,
 } from "./wire.js";
-
-function member(c: Context<RestEnv>) {
-  const user = c.get("user");
-  if (!user) throw new AppError("UNAUTHORIZED");
-  return user;
-}
 
 /** What the effect helpers need; the caller's headers pick the email locale. */
 function moderationContext(c: Context<RestEnv>): ModerationContext {
@@ -148,6 +143,19 @@ export function registerModerationRoutes(app: OpenAPIHono<RestEnv>) {
       charge: (key) => rateLimitCapability(services, RATE_LIMITS.report, key),
     });
     return c.json({ appealId: result.appealId, status: result.status }, 200);
+  });
+
+  // Signed out for the same reason. It spends the read budget of the same key,
+  // so reloading the page never uses up the tries at submitting.
+  app.openapi({ ...checkAppealRoute, middleware: [noNulInput()] }, async (c) => {
+    const services = c.get("services");
+    const result = await checkAppeal(services.db, {
+      ...c.req.valid("json"),
+      sessionUserId: c.get("session")?.user.id,
+      appealToken: services.appealToken,
+      charge: (key) => rateLimitCapability(services, RATE_LIMITS.read, key),
+    });
+    return c.json({ appealable: result.appealable }, 200);
   });
 
   app.openapi({ ...previewAppealRoute, middleware: limited(RATE_LIMITS.read) }, async (c) => {

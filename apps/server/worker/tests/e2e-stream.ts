@@ -1,4 +1,5 @@
 import { WorkerEntrypoint, RpcTarget } from "cloudflare:workers";
+import { fakeGaming } from "../../../../packages/api/src/testing/gaming.js";
 import { streamFixtureKey, streamFixtureUpload } from "../../../../e2e/stream-fixture.js";
 
 class Video extends RpcTarget {
@@ -41,3 +42,8 @@ export default class StreamFixture extends WorkerEntrypoint<{ MEDIA: R2Bucket }>
     return new Video(this.env.MEDIA, uid);
   }
 }
+
+/** MyTuums-Gaming behind a real RPC binding, answered by the fake the API suites use. */
+export class GamingFixture extends WorkerEntrypoint {}
+// RPC reaches only what is on the prototype, so the fake's methods go there.
+Object.assign(GamingFixture.prototype, fakeGaming().service);

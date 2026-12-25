@@ -39,6 +39,37 @@ describe("GamePage", () => {
     }
   });
 
+  // "Unfavorite, pressed" said two opposite things. The name stays, the state changes.
+  it("names the favorite button the same whether it is on or off", async () => {
+    for (const viewerHasFavoritedGame of [false, true]) {
+      const queryClient = createTestQueryClient();
+      queryFixtures(queryClient).game.page("hades", makeGamePageData({ viewerHasFavoritedGame }));
+
+      const { unmount } = await renderWithProviders(<GamePage slug="hades" />, {
+        queryClient,
+        signedInAs: true,
+      });
+
+      expect(
+        screen.getByRole("button", {
+          name: m.game_favorite_action(),
+          pressed: viewerHasFavoritedGame,
+        }),
+      ).toBeInTheDocument();
+      unmount();
+    }
+  });
+
+  it("announces a game that is not out yet as still to come", async () => {
+    const queryClient = createTestQueryClient();
+    const year = new Date().getFullYear() + 1;
+    queryFixtures(queryClient).game.page("hades", makeGamePageData({ firstReleaseYear: year }));
+
+    await renderWithProviders(<GamePage slug="hades" />, { queryClient, signedInAs: true });
+
+    expect(screen.getByText(m.game_releases_in({ year }))).toBeInTheDocument();
+  });
+
   it("renders the not-found card for a slug the catalog does not know", async () => {
     const queryClient = createTestQueryClient();
     // Seed the cache with a failed read — the atom observes the error state
@@ -66,7 +97,11 @@ describe("GamePage", () => {
       signedInAs: true,
     });
 
-    expect(screen.getByText(m.game_not_found())).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: m.game_not_found() })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: m.game_back_to_games() })).toHaveAttribute(
+      "href",
+      "/games",
+    );
     expect(screen.queryByRole("heading", { name: "Hades" })).not.toBeInTheDocument();
   });
 

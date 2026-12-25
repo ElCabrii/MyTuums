@@ -8,7 +8,8 @@ and preview. The deployment entrypoint is `index.ts`; resource identities are in
 `createWorkerRequestHandler`: exact-origin and environment admission first, trusted
 edge identity, `/live` and `/health` probes, normalized admin endpoint denial, the
 `/monitoring` error beacon, auth, REST, media, the message event stream and gated static assets, registered in that
-order. `/live` answers without the database; `/health` pings Postgres. Hono matches routes on the
+order. `/live` answers without the database; `/health` pings Postgres and names the
+deployed release (`RELEASE`, a variable only the deploy command sets). Hono matches routes on the
 canonical path; the media key is read from the raw URL instead, so Hono never
 normalizes it.
 The native client version gate runs for `/api/v1` before maintenance, session
@@ -44,7 +45,9 @@ Better Call 1.4.6 router (`onRequest` runs before `getBody`) and exercised in `.
 streams retain a 413 response even if the framework translates their read error.
 Unused and failed bodies are cancelled. Appeal bodies retain the 16 KiB
 limit and require a declared length. Media fails closed on a session-store
-outage; only the page shell preserves the existing fail-open presentation rule.
+outage, except game covers and link-card images: they are public, so no session
+is looked up for them. Only the page shell preserves the existing fail-open
+presentation rule.
 
 Configure static assets with `run_worker_first: true` and no automatic SPA
 fallback. The handler explicitly fetches an uncompressed index document after
@@ -195,7 +198,8 @@ cap except the multipart profile-image `PUT /api/v1/me/images/{kind}`, the
 multipart `POST /api/v1/posts`, and the multipart `POST /api/v1/messages`, which share session-gated large-body
 admission, ceiling and exclusive slot.
 The OpenAPI file is generated from the contract in `packages/api/src/rest/contract.ts`.
-The web app may import only the error body, `packages/api/src/rest/schema.ts`.
+Of that directory the web app imports only the error codes, `packages/api/src/rest/codes.ts`,
+and the types of the error body, `packages/api/src/rest/schema.ts`.
 `application.ts` composes Access validation, the HTTP boundary, real auth/REST,
 image authorizers and video capability delivery, database health and public page
 metadata. Construct it with one environment's services, asset binding and media
@@ -217,6 +221,21 @@ deadlock or serialization failure (`40P01`, `40001`) logs at `warn`. Its configu
 only the preview or production origin/account/Stream tuple and requires the auth
 and appeal secrets, the Stream token and all three OAuth credential pairs;
 `WEB_PUSH_PUBLIC_KEY` is optional (without it the UI reports push unavailable).
+`GAMING_API` (the MyTuums-Gaming Service Binding) is optional too: without it linking answers 503
+and profiles list linked accounts without their data. Add it to `services` in the hosted Wrangler
+configurations only once the target Worker is deployed, in exactly this shape (Gaming reads
+`props` to know the caller, `gamingInternalPropsSchema` in `packages/gaming-contract/src/rpc.ts`):
+
+```jsonc
+// wrangler.<env>.jsonc, with <env> = preview or production
+{
+  "binding": "GAMING_API",
+  "service": "mytuums-gaming-<env>-api",
+  "entrypoint": "GamingInternalService",
+  "props": { "caller": "core-app", "environment": "<env>" },
+}
+```
+
 It exports the three Durable Object classes: `RateLimitCounter`,
 `AuthRateLimitCounter` and `MessageHub`. The video binding targets the Workflow
 owned by the separate jobs Worker; this Worker runs no Cron and applies no

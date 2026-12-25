@@ -10,7 +10,7 @@ import { createDisplayVariant, ImageError, type Crop } from "@/lib/media";
 import { refreshSession } from "@/lib/session-sync";
 import { validateBio, validateDisplayName } from "@/lib/auth-validation";
 import { authErrorAtom, authPendingAtom } from "@/atoms/auth";
-import { viewerAtom, viewerHandleAtom } from "@/atoms/session";
+import { viewerAtom, viewerHandleAtom, viewerIdAtom } from "@/atoms/session";
 import { localizeApiError } from "@/lib/api-error-message";
 import { reportClientError } from "@/lib/monitoring";
 import { m } from "@/paraglide/messages.js";
@@ -65,7 +65,7 @@ export const hydrateProfileEditAtom = atom(null, (get, set) => {
 });
 
 /**
- * Drops the cached `user.byUsername` entry for the signed-in person.
+ * Drops the cached profile of the signed-in person.
  *
  * Necessary because none of these writes go through the query mutation layer:
  * the profile page reads a *query*, and nothing invalidates it when the session
@@ -147,7 +147,7 @@ export const saveProfileAtom = atom(null, async (get, set): Promise<boolean> => 
  * stored display object rather than sent as separate state. The original stays
  * untouched, which is what lets a future re-crop start from the full image.
  *
- * The upload procedure writes the user row itself, past Better Auth, so the
+ * The upload route writes the user row itself, past Better Auth, so the
  * session the client holds is stale the moment this resolves — hence
  * `refreshSession()` rather than the `waitFor*` helpers, which only outlast a
  * refetch something else already started. The refresh is also what brings the
@@ -157,20 +157,27 @@ export const saveProfileAtom = atom(null, async (get, set): Promise<boolean> => 
 export const uploadImageAtom = atom(
   null,
   async (
-    _get,
+    get,
     set,
     { kind, file, crop }: { kind: ImageKind; file: File; crop?: Crop },
   ): Promise<boolean> => {
+    const viewerId = get(viewerIdAtom);
+    const viewerChanged = () => get(viewerIdAtom) !== viewerId;
     set(authErrorAtom, null);
     set(imageUploadingAtom, kind);
     try {
       const display = await createDisplayVariant(file, kind, crop);
+      // Encoding is slow enough to outlast a sign-out, and the request goes out
+      // as whoever is signed in by then.
+      if (viewerChanged()) return false;
       await putApiV1MeImagesKind(kind, { original: file, display });
 
       await refreshSession();
       set(invalidateOwnProfileAtom);
       return true;
     } catch (err) {
+      // `authErrorAtom` is also what the sign-in form shows.
+      if (viewerChanged()) return false;
       set(
         authErrorAtom,
         messageForUploadError(

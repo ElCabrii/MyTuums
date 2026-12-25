@@ -26,7 +26,7 @@ export interface RateLimitResult {
   retryAfterSeconds: number;
 }
 
-/** The counter procedures consume budget from and tests substitute. */
+/** The counter routes consume budget from and tests substitute. */
 export interface RateLimiter {
   consume(key: string, policy: RateLimitPolicy): Promise<RateLimitResult>;
 }
@@ -41,6 +41,13 @@ const MINUTE = 60_000;
 export const RATE_LIMITS = {
   /** Feed and profile reads. Generous: scrolling paginates. */
   read: { name: "read", limit: 300, windowMs: MINUTE },
+  /**
+   * Building a ranked feed. It scores up to 500 posts and stores a snapshot,
+   * by far the heaviest read, so it can't share the `read` budget. A visit
+   * builds one and then pages through it, so 30 leaves room for quick filter
+   * changes; reading a snapshot that exists stays a `read`.
+   */
+  feedSnapshot: { name: "feedSnapshot", limit: 30, windowMs: MINUTE },
   /** Likes. A human can't out-click this; a script can. */
   like: { name: "like", limit: 120, windowMs: MINUTE },
   /**
@@ -126,20 +133,26 @@ export const RATE_LIMITS = {
    */
   markRead: { name: "notification", limit: 60, windowMs: MINUTE },
   /**
-   * Link preview unfurls (issue #260). The one policy that can spend an
-   * *outbound* request per call — a fetch of an author-chosen URL, bounded in
-   * size and time (see LINK_CARD_* in constants). Its own namespace so burning
-   * it cannot lock a caller out of reading feeds.
+   * Link preview views (issue #260). Its own namespace so burning it cannot
+   * lock a caller out of reading feeds.
    *
    * 300, the same budget as `read`, because this middleware charges a unit on
    * EVERY call — a cache hit consumes the budget exactly like a first fetch,
    * and the feed asks for a card per post: at 20 posts a page, a tier of 60
    * was three pages of card-bearing posts inside one window, silently
-   * dropping every card after them. Only the rare first view of a URL costs
-   * an outbound request; the tier is sized for the views, not the fetches,
-   * which the per-URL revalidation window already bounds.
+   * dropping every card after them. The tier is sized for the views; the
+   * outbound fetches behind a few of them are `linkCardFetch`'s.
    */
   linkCard: { name: "linkCard", limit: 300, windowMs: MINUTE },
+  /**
+   * Fetching the page behind a link preview: an *outbound* request to an
+   * author-chosen URL, bounded in size and time (see LINK_CARD_* in constants).
+   * Charged inside `resolveLinkCard`, only when no fresh card is stored, so a
+   * stored card is free. Past it the link shows without a preview instead of
+   * failing. 30 covers a whole page of 20 posts whose links nobody has opened
+   * yet, and stops one account from keeping the fetcher busy with made-up URLs.
+   */
+  linkCardFetch: { name: "linkCardFetch", limit: 30, windowMs: MINUTE },
   /**
    * Sending private messages (issue #408). A conversation is a burst-y,
    * chat-shaped habit — a live exchange legitimately sends far more per minute
@@ -168,34 +181,22 @@ export const RATE_LIMITS = {
    * once, so a handful a minute only bounds a client stuck in a loop.
    */
   accountDeletion: { name: "accountDeletion", limit: 5, windowMs: MINUTE },
+  /**
+   * Linking, changing and unlinking a gaming account. Each can call the Gaming
+   * service, and a completed link makes it call the provider.
+   */
+  gamingLink: { name: "gamingLink", limit: 10, windowMs: MINUTE },
+  /** Asking for a sync now. Gaming has its own 15-minute cooldown per link. */
+  gamingRefresh: { name: "gamingRefresh", limit: 10, windowMs: MINUTE },
 } as const satisfies Record<string, RateLimitPolicy>;
 
 /**
- * Capability-keyed rate limiting — the session-less sibling of `rateLimit`.
+ * Spends one request of `policy`'s budget for `key`, or refuses. The REST
+ * middleware keys it on the account or, signed out, on the client's IP.
  *
- * `rateLimit` keys on `context.user`, which only exists after
- * `protectedProcedure` has run; this variant keys on a capability string the
- * caller presented, so it can throttle a `baseProcedure` call. It is the
- * budget `moderation.appealOpen` consumes: `appeal:<nonce>` on the
- * signed-out token branch, `appeal:<actionId>` on the signed-in branch —
- * never a session, which the token branch cannot have by construction, and
- * never an IP, so the "no anonymous IP fallback" property holds here too.
- *
- * Deliberately not a middleware: a middleware must know its key before the
- * handler runs, and the appeal key exists only after the handler's own
- * branch work — an HMAC verify for the token path, the removal lookup for
- * the signed-in path. Deriving it earlier would mean running that work
- * twice, and for the signed-in path that is duplicating the very query the
- * budget exists to protect. So the handler calls this at the exact point
- * the key comes into existence, and the budget gates everything after it.
- *
- * Same consume-and-throw shape as `rateLimit` (same message, same
- * `retryAfterSeconds` data), so a caller cannot tell which variant refused
- * them.
- *
- * The parameter is the limiter slice of `Context`, not the whole thing: the
- * caller is `./appeal-intake.ts`, which deliberately declares a narrower
- * context than a procedure gets, and this function has never needed more.
+ * An appeal calls it from inside its handler with `appeal:<nonce>` or
+ * `appeal:<actionId>`: that key exists only after the token is verified or the
+ * removal is found, and it is never an IP.
  */
 export async function rateLimitCapability(
   context: Pick<Context, "rateLimiter">,
@@ -203,7 +204,6 @@ export async function rateLimitCapability(
   key: string,
 ): Promise<void> {
   const result = await context.rateLimiter.consume(`${policy.name}:${key}`, policy);
-
   if (!result.allowed) {
     throw new AppError("TOO_MANY_REQUESTS", {
       message: "You're doing that too fast. Try again in a moment.",

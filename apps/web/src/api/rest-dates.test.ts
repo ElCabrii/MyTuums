@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { replaceEqualDeep } from "@tanstack/react-query";
 import type {
-  GetApiV1Me200,
   GetApiV1MeFollowRequests200,
   GetApiV1Notifications200,
   GetApiV1SearchPosts200,
@@ -14,7 +14,6 @@ import type {
 import {
   hydrateFollowListPage,
   hydrateFollowRequestPage,
-  hydrateMe,
   hydrateNotificationListPage,
   hydratePostPage,
   hydrateProfile,
@@ -32,49 +31,7 @@ import {
   makeUserSummary,
 } from "@/test/factories";
 
-describe("account and profile date hydration", () => {
-  it("revives every nullable date on the caller's account", () => {
-    // SAFETY: the JSON round trip writes the dates as ISO text, which is
-    // exactly what the wire type declares.
-    const me = JSON.parse(
-      JSON.stringify({
-        id: "u1",
-        name: "Alex",
-        email: "alex@example.com",
-        emailVerified: true,
-        image: null,
-        createdAt: new Date("2026-01-02T03:04:05.000Z"),
-        updatedAt: new Date("2026-01-03T03:04:05.000Z"),
-        username: "alex",
-        displayUsername: "Alex",
-        role: "user",
-        banned: false,
-        banReason: null,
-        banExpires: null,
-        twoFactorEnabled: false,
-        lastLoginMethod: "email",
-        dateOfBirth: new Date("1995-01-01T00:00:00.000Z"),
-        bio: null,
-        bannerImage: null,
-        imageOriginal: null,
-        bannerImageOriginal: null,
-        themePreference: "dark",
-        localePreference: "en",
-        legalAcceptedAt: null,
-        legalVersion: null,
-        isPrivate: false,
-      }),
-    ) as GetApiV1Me200;
-
-    expect(me.createdAt).toBe("2026-01-02T03:04:05.000Z");
-    const hydrated = hydrateMe(me);
-    expect(hydrated.createdAt).toBeInstanceOf(Date);
-    expect(hydrated.updatedAt).toBeInstanceOf(Date);
-    expect(hydrated.dateOfBirth?.toISOString()).toBe("1995-01-01T00:00:00.000Z");
-    expect(hydrated.banExpires).toBeNull();
-    expect(hydrated.legalAcceptedAt).toBeNull();
-  });
-
+describe("profile date hydration", () => {
   it("revives a profile's createdAt", () => {
     // SAFETY: the JSON round trip writes `createdAt` as ISO text.
     const profile = JSON.parse(JSON.stringify(makeProfile())) as GetApiV1UsersUsername200;
@@ -222,6 +179,16 @@ describe("post page and thread date hydration", () => {
     expect(hydrated.nextCursor).toBe("next");
     const branch = hydrated.continuations?.[0]?.items[0];
     expect(branch?.createdAt).toBeInstanceOf(Date);
+  });
+
+  // Otherwise every refetch re-renders every card in the feed.
+  it("gives React Query nothing new when a refetch repeats the page", () => {
+    // SAFETY: the same JSON round trip as above.
+    const wire = () =>
+      JSON.parse(JSON.stringify(makePostListPage({ items: [reposted] }))) as PostReplyPage;
+    const cached = hydratePostPage(wire());
+
+    expect(replaceEqualDeep(cached, hydratePostPage(wire()))).toBe(cached);
   });
 
   it("adds no continuations key to a page the server sent without one", () => {

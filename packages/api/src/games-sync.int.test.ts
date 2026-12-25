@@ -3,15 +3,20 @@ import { closeDb, db, local } from "./testing/runtime.js";
 
 import { game, mediaIntent } from "@my-tuums/db/schema";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
-import { GAMES_CATALOG_SIZE, GAMES_TWITCH_SIZE } from "./constants.js";
+import {
+  GAME_SLUG_MAX_LENGTH,
+  GAME_SUMMARY_MAX_LENGTH,
+  GAMES_CATALOG_SIZE,
+  GAMES_TWITCH_SIZE,
+} from "./constants.js";
 import {
   addGameToCatalog,
   syncGamesCatalog,
   UnknownIgdbGameError,
-  upsertGames,
   type AddGameResult,
   type StagedGameRow,
 } from "./games-sync.js";
+import { upsertGames } from "./testing/games.js";
 import type { IgdbGameRow, IgdbTransport, TwitchTopGame } from "./igdb.js";
 import { testStorage, testStorageObjects, truncateAll } from "./testing/harness.js";
 
@@ -160,9 +165,10 @@ function doomGames(): Map<number, IgdbGameRow> {
       10,
       {
         id: 10,
-        name: "DOOM",
+        // Postgres refuses a NUL, so one left in would fail the whole catalog.
+        name: "DO\u0000OM",
         slug: "doom",
-        summary: "  The 1993 classic.  ",
+        summary: "  The 1993\u0000 classic.  ",
         first_release_date: Date.UTC(1993, 11, 10) / 1000,
         cover: { image_id: "co1993" },
         genres: [{ name: " Shooter " }, { name: "" }, { name: "Shooter" }],
@@ -283,6 +289,13 @@ afterAll(async () => {
   await closeDb();
 });
 
+/** The slugs these games hold now, in the order asked. */
+async function slugsOf(...ids: number[]) {
+  const rows = await db.select({ igdbId: game.igdbId, slug: game.slug }).from(game);
+  const slugs = new Map(rows.map((row) => [row.igdbId, row.slug]));
+  return ids.map((id) => slugs.get(id));
+}
+
 describe("syncGamesCatalog", () => {
   it("fills the 5000-game directory from IGDB without assigning extra Twitch ranks", async () => {
     const catalog = doomCatalog();
@@ -311,7 +324,7 @@ describe("syncGamesCatalog", () => {
   it("preserves existing rows when unavailable popularity records leave too few valid games", async () => {
     const catalog = doomCatalog();
     catalog.games.delete(FILLER_BASE + GAMES_CATALOG_SIZE - 3);
-    await upsertGames(db, [stagedRow({ igdbId: 10 })], new Date());
+    await upsertGames(db, [stagedRow({ igdbId: 10 })]);
     const before = await db.select().from(game);
     testStorageObjects.clear();
     await expect(runSync(catalog)).rejects.toThrow(
@@ -322,7 +335,7 @@ describe("syncGamesCatalog", () => {
   });
 
   it("preserves the catalog and covers when IGDB cannot fill the target", async () => {
-    await upsertGames(db, [stagedRow({ igdbId: 10 })], new Date());
+    await upsertGames(db, [stagedRow({ igdbId: 10 })]);
     const before = await db.select().from(game);
     testStorageObjects.clear();
     await expect(runSync({ ...doomCatalog(), popularIds: [10, 20, 10] })).rejects.toThrow(
@@ -347,6 +360,7 @@ describe("syncGamesCatalog", () => {
     expect(rows).toHaveLength(GAMES_CATALOG_SIZE);
     const byId = new Map(rows.map((row) => [row.igdbId, row]));
     expect(byId.get(10)).toMatchObject({
+      name: "DOOM",
       slug: "doom",
       // The lower IGDB id keeps the bare key; the 2016 collider takes the
       // year suffix.
@@ -470,11 +484,9 @@ describe("syncGamesCatalog", () => {
   });
 
   it("is fail-closed: a run whose API fails leaves the previous catalog byte-identical", async () => {
-    await upsertGames(
-      db,
-      [stagedRow({ igdbId: 10, name: "DOOM", hashtagKey: "doom", slug: "doom" })],
-      new Date(),
-    );
+    await upsertGames(db, [
+      stagedRow({ igdbId: 10, name: "DOOM", hashtagKey: "doom", slug: "doom" }),
+    ]);
     const before = await db.select().from(game);
     testStorageObjects.clear();
 
@@ -485,6 +497,41 @@ describe("syncGamesCatalog", () => {
     // THE pin (Q28): every row unchanged — not "still present", identical.
     expect(await db.select().from(game)).toEqual(before);
     // And nothing reached the bucket either.
+    expect([...testStorageObjects.keys()]).toEqual([]);
+  });
+
+  it("gives a dropped game's slug to the game IGDB names now, new or already known", async () => {
+    // IGDB no longer returns 901 to 903. Game 10, new here, and game 20, known
+    // under an older slug, now hold two of theirs. It returns 904 with no slug.
+    const filler = fillerGame(FILLER_BASE).slug;
+    await upsertGames(db, [
+      stagedRow({ igdbId: 20, slug: "doom-4" }),
+      stagedRow({ igdbId: 901, slug: "doom" }),
+      stagedRow({ igdbId: 902, slug: "doom-2016" }),
+      stagedRow({ igdbId: 903, slug: "doom-2016-902" }),
+      stagedRow({ igdbId: 904, slug: filler }),
+    ]);
+    const catalog = doomCatalog();
+    catalog.games.set(904, { id: 904, name: "No slug", slug: "" });
+
+    await runSync(catalog);
+
+    expect(await slugsOf(10, 20, FILLER_BASE)).toEqual(["doom", "doom-2016", filler]);
+    // 902 cannot take `doom-2016-902`: 903 holds it.
+    expect(await slugsOf(901, 902, 903)).toEqual(["doom-901", "doom-2016-902-2", "doom-2016-902"]);
+    expect(await slugsOf(904)).toEqual([`${filler}-904`]);
+  });
+
+  it("refuses two games IGDB returns under one slug, before any write", async () => {
+    await upsertGames(db, [stagedRow({ igdbId: 10 })]);
+    const before = await db.select().from(game);
+    testStorageObjects.clear();
+    const catalog = doomCatalog();
+    catalog.games.set(20, { ...catalog.games.get(20)!, slug: "doom" });
+
+    await expect(runSync(catalog)).rejects.toThrow(/duplicate slug "doom"/);
+
+    expect(await db.select().from(game)).toEqual(before);
     expect([...testStorageObjects.keys()]).toEqual([]);
   });
 
@@ -645,15 +692,14 @@ describe("syncGamesCatalog", () => {
 
 describe("addGameToCatalog", () => {
   const NOSTALE = 55220;
-  const SEEDED_AT = new Date("2026-01-01T00:00:00Z");
 
   /** The game the issue names, hydrated the way IGDB answers it. */
   function nostaleRow(): IgdbGameRow {
     return {
       id: NOSTALE,
-      name: "NosTale",
+      name: "Nos\u0000Tale",
       slug: "nostale",
-      summary: " An anime-style MMORPG. ",
+      summary: " An anime\u0000-style MMORPG. ",
       first_release_date: Date.UTC(2007, 5, 29) / 1000,
       cover: { image_id: "co55220" },
       genres: [{ name: " RPG " }, { name: "" }, { name: "RPG" }],
@@ -679,11 +725,9 @@ describe("addGameToCatalog", () => {
   }
 
   it("publishes the requested game beside verbatim incumbents, cover uploaded and intent consumed", async () => {
-    await upsertGames(
-      db,
-      [stagedRow({ igdbId: 10, name: "DOOM", hashtagKey: "doom", popularityRank: 2 })],
-      SEEDED_AT,
-    );
+    await upsertGames(db, [
+      stagedRow({ igdbId: 10, name: "DOOM", hashtagKey: "doom", popularityRank: 2 }),
+    ]);
     testStorageObjects.clear();
 
     const result = await runAdd({
@@ -730,8 +774,39 @@ describe("addGameToCatalog", () => {
     expect(await db.select().from(mediaIntent)).toEqual([]);
   });
 
+  it("never stores half an emoji where a long summary is cut", async () => {
+    const kept = `${"a".repeat(GAME_SUMMARY_MAX_LENGTH - 1)}😀`;
+    const long = { ...nostaleRow(), summary: `${kept} and more`, cover: null };
+    await runAdd({ top: [], games: new Map([[NOSTALE, long]]), covers: new Map() });
+
+    const [stored] = await db.select({ summary: game.summary }).from(game);
+    expect(stored?.summary).toBe(kept);
+  });
+
+  it("gives the added game its slug and moves the game that held it aside, once", async () => {
+    const longest = "a".repeat(GAME_SLUG_MAX_LENGTH);
+    await upsertGames(db, [
+      stagedRow({ igdbId: 10, slug: "nostale" }),
+      stagedRow({ igdbId: 11, slug: longest }),
+    ]);
+
+    await runAdd({
+      top: [],
+      games: new Map([[NOSTALE, nostaleRow()]]),
+      covers: new Map([["co55220", JPEG]]),
+    });
+    expect(await slugsOf(NOSTALE, 10)).toEqual(["nostale", "nostale-10"]);
+
+    // The next run leaves that game alone, and a moved slug still fits the page's address.
+    await runAdd(
+      { top: [], games: new Map([[77, { ...fillerGame(77), slug: longest }]]), covers: new Map() },
+      77,
+    );
+    expect(await slugsOf(10, 77, 11)).toEqual(["nostale-10", longest, `${"a".repeat(117)}-11`]);
+  });
+
   it("refuses an unknown igdb id and leaves the published catalog untouched", async () => {
-    await upsertGames(db, [stagedRow({ igdbId: 10 })], SEEDED_AT);
+    await upsertGames(db, [stagedRow({ igdbId: 10 })]);
     const before = await db.select().from(game);
 
     await expect(runAdd({ top: [], games: new Map(), covers: new Map() })).rejects.toBeInstanceOf(
@@ -742,7 +817,7 @@ describe("addGameToCatalog", () => {
   });
 
   it("fails the run when the cover download fails, publishing nothing", async () => {
-    await upsertGames(db, [stagedRow({ igdbId: 10 })], SEEDED_AT);
+    await upsertGames(db, [stagedRow({ igdbId: 10 })]);
     const before = await db.select().from(game);
     testStorageObjects.clear();
 
@@ -757,7 +832,7 @@ describe("addGameToCatalog", () => {
   });
 
   it("is a no-op for a game the catalog already holds", async () => {
-    await upsertGames(db, [stagedRow({ igdbId: NOSTALE, name: "NosTale" })], SEEDED_AT);
+    await upsertGames(db, [stagedRow({ igdbId: NOSTALE, name: "NosTale" })]);
     const before = await db.select().from(game);
 
     const result = await runAdd({

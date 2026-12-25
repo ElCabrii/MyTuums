@@ -653,6 +653,12 @@ importers:
       '@my-tuums/db':
         specifier: workspace:*
         version: link:../db
+      '@my-tuums/gaming-contract':
+        specifier: workspace:*
+        version: link:../gaming-contract
+      '@my-tuums/observability':
+        specifier: workspace:*
+        version: link:../observability
       drizzle-orm:
         specifier: ^0.45.4
         version: 0.45.4(@cloudflare/workers-types@5.20261211.1)(@opentelemetry/api@1.9.1)(@types/pg@8.23.1)(kysely@0.29.9)(pg@8.23.1)
@@ -782,6 +788,25 @@ importers:
       zod:
         specifier: 'catalog:'
         version: 4.6.7
+
+  packages/gaming-contract:
+    dependencies:
+      zod:
+        specifier: 'catalog:'
+        version: 4.6.7
+    devDependencies:
+      '@my-tuums/tsconfig':
+        specifier: workspace:*
+        version: link:../tsconfig
+      '@types/node':
+        specifier: 'catalog:'
+        version: 24.19.5
+      '@typescript/native':
+        specifier: 'catalog:'
+        version: typescript@7.0.2
+      vitest:
+        specifier: ^5.1.2
+        version: 5.1.2(@opentelemetry/api@1.9.1)(@types/node@24.19.5)(jsdom@31.3.0(@noble/hashes@2.5.0))(vite@8.4.3(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
 
   packages/observability:
     devDependencies:

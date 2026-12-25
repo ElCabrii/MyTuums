@@ -95,7 +95,7 @@ type SessionWithDeclaredFields = ReturnType<typeof realAuthClient.useSession> & 
       bio: string | null;
       bannerImage: string | null;
       // The untouched original beside each uploaded image, returned by the
-      // session (`input: false` server-side — only the upload procedure may
+      // session (`input: false` server-side — only the upload route may
       // write it). The profile page's re-crop offer seeds the editor from it
       // and stays quiet without one (issue #246).
       imageOriginal: string | null;

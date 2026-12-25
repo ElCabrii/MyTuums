@@ -3,14 +3,10 @@ import userEvent from "@testing-library/user-event";
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { createStore } from "jotai";
 import { SearchBox } from "@/components/search-box";
-import {
-  debounceMs,
-  debouncedSearchQueryAtom,
-  searchHighlightAtom,
-  searchInputAtom,
-} from "@/atoms/search";
+import { debouncedSearchQueryAtom, searchHighlightAtom, searchInputAtom } from "@/atoms/search";
 import type { SearchTypeahead } from "@/lib/api-types";
-import { getGetApiV1SearchTypeaheadQueryKey } from "@/api/generated/api";
+import { debounceMs } from "@/lib/debounce";
+import { typeaheadQueryOptions } from "@/atoms/search";
 import { createTestQueryClient, makeUserSummary } from "@/test/factories";
 import { renderWithProviders } from "@/test/render";
 
@@ -27,7 +23,7 @@ import { renderWithProviders } from "@/test/render";
 async function openSuggestions(query: string, payload: SearchTypeahead) {
   const store = createStore();
   const queryClient = createTestQueryClient();
-  queryClient.setQueryData(getGetApiV1SearchTypeaheadQueryKey({ q: query }), payload);
+  queryClient.setQueryData(typeaheadQueryOptions(query).queryKey, payload);
   store.set(searchInputAtom, query);
   store.set(debouncedSearchQueryAtom, query);
 
@@ -50,6 +46,7 @@ describe("SearchBox suggestions", () => {
     // substring rather than the exact computed name.
     expect(screen.getByRole("option", { name: /Alex Mercer/ })).toBeInTheDocument();
     expect(screen.getByRole("option", { name: "See all results" })).toBeInTheDocument();
+    expect(screen.getByText("Alex Mercer")).toHaveAttribute("dir", "auto");
   });
 
   it("navigates to the profile on a user-row click and dismisses the list", async () => {
@@ -152,7 +149,7 @@ describe("SearchBox debounce and keyboard contract", () => {
     const queryClient = createTestQueryClient();
     // Seed the multi-word typeahead so the debounced query resolves from the
     // cache instead of hitting the network once the debounce lands.
-    queryClient.setQueryData(getGetApiV1SearchTypeaheadQueryKey({ q: "hello world" }), {
+    queryClient.setQueryData(typeaheadQueryOptions("hello world").queryKey, {
       users: [],
       games: [],
       posts: [],
@@ -181,7 +178,7 @@ describe("SearchBox debounce and keyboard contract", () => {
   it("updates the input immediately but lands only the final debounced query after 300 ms", async () => {
     const store = createStore();
     const queryClient = createTestQueryClient();
-    queryClient.setQueryData(getGetApiV1SearchTypeaheadQueryKey({ q: "ab" }), {
+    queryClient.setQueryData(typeaheadQueryOptions("ab").queryKey, {
       users: [makeUserSummary({ name: "Able User", username: "able" })],
       games: [],
       posts: [],
@@ -288,6 +285,20 @@ describe("SearchBox debounce and keyboard contract", () => {
     expect(router.state.location.search).toMatchObject({ q: "hello" });
     expect(screen.queryByRole("option")).not.toBeInTheDocument();
   });
+
+  // Safari marks the Enter that accepts composed text only with key code 229.
+  it.each([{ isComposing: true }, { keyCode: 229 }])(
+    "leaves Enter to an input method that is still composing (%o)",
+    async (composing) => {
+      const { router, user } = await openSuggestions("にほん", { users: [], games: [], posts: [] });
+
+      fireEvent.keyDown(screen.getByRole("combobox"), { key: "Enter", ...composing });
+      expect(router.state.location.pathname).toBe("/");
+
+      await user.keyboard("{Enter}");
+      expect(router.state.location.search).toMatchObject({ q: "にほん" });
+    },
+  );
 
   it("reopens suggestions on the first real focus after Enter navigation", async () => {
     const { user } = await openSuggestions("hello", {

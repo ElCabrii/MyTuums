@@ -1,5 +1,6 @@
 import { accountDeletionRoutes } from "./account/contract.js";
 import { gameRoutes } from "./games/contract.js";
+import { gamingRoutes } from "./gaming/contract.js";
 import { messageRoutes } from "./messages/contract.js";
 import { moderationRoutes } from "./moderation/contract.js";
 import { nativeRoutes } from "./native/contract.js";
@@ -12,6 +13,7 @@ import { videoRoutes } from "./videos/contract.js";
 
 export * from "./account/contract.js";
 export * from "./games/contract.js";
+export * from "./gaming/contract.js";
 export * from "./notifications/contract.js";
 export * from "./push/contract.js";
 export * from "./search/contract.js";
@@ -49,4 +51,5 @@ export const restRoutes = [
   ...moderationRoutes,
   ...nativeRoutes,
   ...accountDeletionRoutes,
+  ...gamingRoutes,
 ] as const;

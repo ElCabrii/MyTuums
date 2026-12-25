@@ -14,6 +14,7 @@ import {
   requireDeploymentBranch,
   requireTestedTree,
   waitForPreviewChecks,
+  type ReadRepository,
 } from "./preview-deploy-checks.js";
 import {
   LIVE_MODE,
@@ -31,7 +32,7 @@ import {
   type PgEnvironment,
   type PgTarget,
 } from "./target.js";
-import { runPgMigrate } from "./migrate.js";
+import { assertMigrationHistory, runPgMigrate } from "./migrate.js";
 import { runPgGrant } from "./grant.js";
 import type { EnvironmentName } from "../src/environment-identity.js";
 
@@ -129,11 +130,15 @@ export interface PgDeployInput {
    * flag: the first step keeps the live mode, or refuses during a freeze.
    */
   maintenance: MaintenanceMode | undefined;
+  /** The app's `/health` names it, so the last step can tell it from the version it replaces. */
+  release: string;
 }
 
 export interface PgDeployStep {
   description: string;
   run: () => Promise<void>;
+  /** The Worker this step puts live. */
+  worker?: string;
 }
 
 function pnpm(args: string[]): void {
@@ -202,6 +207,19 @@ async function readDatabaseState(
       .enum(["preview", "production", "development", "test"])
       .safeParse(result.rows[0]?.environment);
     return { marker: parsed.success ? parsed.data : null, accounts };
+  } finally {
+    await client.end().catch(() => {});
+  }
+}
+
+async function checkMigrationHistory(target: PgTarget): Promise<void> {
+  const client = new pg.Client({
+    connectionString: target.url,
+    application_name: "mytuums-deploy",
+  });
+  await client.connect();
+  try {
+    await assertMigrationHistory(client);
   } finally {
     await client.end().catch(() => {});
   }
@@ -428,6 +446,7 @@ export function pgDeploySteps(
   };
   const planned = (app: "@my-tuums/jobs" | "@my-tuums/server") =>
     workerDeployArgs(app, `wrangler.${target}.jsonc`, maintenance ?? LIVE_MODE);
+  const release = ["--var", `RELEASE:${input.release}`];
 
   const steps: PgDeployStep[] = [
     {
@@ -445,6 +464,11 @@ export function pgDeploySteps(
     {
       description: `check ${target} database and bucket identity markers, and that the database holds the copied accounts`,
       run: () => checkMarkers(input),
+    },
+    // The migrations step refuses the same, but only once the new link fetcher is live.
+    {
+      description: `check the committed migrations against those the ${target} database ran`,
+      run: () => checkMigrationHistory(input.migrationTarget),
     },
     {
       description: `check ${workerName(target, "app")} has the DATABASE_URL secret`,
@@ -517,16 +541,21 @@ export function pgDeploySteps(
       : []),
     {
       description: `pnpm ${planned("@my-tuums/jobs").join(" ")}`,
+      worker: workerName(target, "jobs"),
       run: () =>
         Promise.resolve(
           pnpm(workerDeployArgs("@my-tuums/jobs", `wrangler.${target}.jsonc`, mode())),
         ),
     },
     {
-      description: `pnpm ${planned("@my-tuums/server").join(" ")}`,
+      description: `pnpm ${[...planned("@my-tuums/server"), ...release].join(" ")}`,
+      worker: workerName(target, "app"),
       run: () =>
         Promise.resolve(
-          pnpm(workerDeployArgs("@my-tuums/server", `wrangler.${target}.jsonc`, mode())),
+          pnpm([
+            ...workerDeployArgs("@my-tuums/server", `wrangler.${target}.jsonc`, mode()),
+            ...release,
+          ]),
         ),
     },
   ];
@@ -549,16 +578,38 @@ export function pgDeploySteps(
         ),
     });
     steps.push({
-      description: `wait for ${input.webOrigin}/health to report ok`,
-      run: () => waitForHealthy(input.webOrigin),
+      description: `wait for ${input.webOrigin}/health to report ok for ${input.release}`,
+      run: () => waitForHealthy(input.webOrigin, fetch, { release: input.release }),
     });
   } else {
     steps.push({
       description: `verify ${input.webOrigin}/health through Access`,
-      run: () => Promise.resolve(),
+      run: () => verifyPreviewHealth(input.webOrigin, input.release),
     });
   }
   return steps;
+}
+
+/**
+ * Preview answers only through Cloudflare Access, so this needs the service token of
+ * docs/operations.md. Without it nothing can be read, and the deploy says so.
+ */
+export async function verifyPreviewHealth(
+  origin: string,
+  release: string,
+  env: NodeJS.ProcessEnv = process.env,
+  send: typeof fetch = fetch,
+): Promise<void> {
+  const { CF_ACCESS_CLIENT_ID: id, CF_ACCESS_CLIENT_SECRET: secret } = env;
+  if (id && secret) {
+    const headers = { "CF-Access-Client-Id": id, "CF-Access-Client-Secret": secret };
+    return waitForHealthy(origin, send, { headers, release });
+  }
+  // In CI an annotation, or a green job would hide it.
+  console.warn(
+    `${env.GITHUB_ACTIONS ? "::warning::" : ""}NOT VERIFIED: ${origin}/health was not read. Set CF_ACCESS_CLIENT_ID ` +
+      "and CF_ACCESS_CLIENT_SECRET, or open it through Access before reopening writes.",
+  );
 }
 
 const appSchema = z.object({
@@ -570,7 +621,10 @@ function readAppConfig(target: PgDeployTarget) {
   return appSchema.parse(unstable_readConfig({ config: appConfigPath(target) }));
 }
 
-/** What a browser error report names: "0.10.7+f273c208", or the version alone without a commit. */
+/**
+ * What `/health` and a browser error report name: "0.10.7+f273c208", or the version alone without a
+ * commit.
+ */
 export function appRelease(version: string, commit?: string): string {
   return commit ? `${version}+${commit.slice(0, 8)}` : version;
 }
@@ -580,22 +634,61 @@ function packageVersion(): string {
   return z.object({ version: z.string() }).parse(JSON.parse(manifest)).version;
 }
 
-/** Resolves to the commit it admitted. */
-async function assertDeployment(target: PgDeployTarget): Promise<string> {
-  const git = (...args: string[]) =>
-    execFileSync("git", args, { cwd: root, encoding: "utf8" }).trim();
-  const branch =
-    process.env.WORKERS_CI_BRANCH ?? process.env.GITHUB_REF_NAME ?? git("branch", "--show-current");
-  const commit = z
+const readGit = (...args: string[]) =>
+  execFileSync("git", args, { cwd: root, encoding: "utf8" }).trim();
+
+/** The build, the migrations and wrangler all use the files on disk: they must be `commit`'s. */
+export function requireCheckout(commit: string, git = readGit): void {
+  // The tree first: a commit made between the two reads still moves HEAD.
+  const changes = git("status", "--porcelain");
+  const head = git("rev-parse", "HEAD");
+  if (head === commit && !changes) return;
+  throw new PgDeployError(
+    `Deployment requires an unchanged, clean checkout of ${commit}. ` +
+      (changes ? `Local changes:\n${changes}` : `HEAD is ${head}.`),
+  );
+}
+
+/** An older commit, such as a re-run workflow's, must not replace the newer release that is live. */
+export async function requireBranchTip(
+  commit: string,
+  branch: string,
+  read: ReadRepository,
+  allowRollback: boolean,
+): Promise<void> {
+  const tip = z
+    .object({ object: z.object({ sha: z.string() }) })
+    .parse(JSON.parse(await read(`git/ref/heads/${branch}`))).object.sha;
+  if (tip === commit) return;
+  if (!allowRollback)
+    throw new PgDeployError(
+      `${branch} on GitHub is at ${tip}, not ${commit}; nothing was changed. Deploy its latest ` +
+        "commit, or pass --allow-rollback to deploy this one on purpose.",
+    );
+  console.log(`Rollback: deploying ${commit} although ${branch} on GitHub is at ${tip}.`);
+}
+
+/** The commit CI names, or the checkout's. */
+function deploymentCommit(): string {
+  return z
     .string()
     .regex(/^[a-f0-9]{40}$/)
-    .parse(process.env.WORKERS_CI_COMMIT_SHA ?? process.env.GITHUB_SHA ?? git("rev-parse", "HEAD"));
-  requireDeploymentBranch(target, branch);
-  if (git("rev-parse", "HEAD") !== commit || git("status", "--porcelain")) {
-    throw new Error(
-      "Deployment requires an unchanged, clean checkout on the target's allowed branch.",
+    .parse(
+      process.env.WORKERS_CI_COMMIT_SHA ?? process.env.GITHUB_SHA ?? readGit("rev-parse", "HEAD"),
     );
-  }
+}
+
+async function assertDeployment(
+  target: PgDeployTarget,
+  commit: string,
+  allowRollback: boolean,
+): Promise<void> {
+  const branch =
+    process.env.WORKERS_CI_BRANCH ??
+    process.env.GITHUB_REF_NAME ??
+    readGit("branch", "--show-current");
+  requireDeploymentBranch(target, branch);
+  requireCheckout(commit);
   const headers = githubHeaders(process.env.GITHUB_TOKEN);
   const read = repositoryReader(headers);
   await waitForPreviewChecks(
@@ -605,15 +698,37 @@ async function assertDeployment(target: PgDeployTarget): Promise<string> {
     await currentCheckSuite(headers),
     () => requireTestedTree(commit, branch, target, read),
   );
-  return commit;
+  // After the wait: a newer commit can land while the checks run.
+  await requireBranchTip(commit, branch, read, allowRollback);
+}
+
+/** The build and the migrations take minutes, so the checkout is read again before every step. */
+export async function runSteps(steps: PgDeployStep[], checkCheckout: () => void): Promise<void> {
+  const live: string[] = [];
+  for (const step of steps) {
+    console.log(step.description);
+    try {
+      checkCheckout();
+      await step.run();
+    } catch (error) {
+      if (!live.length || !(error instanceof Error)) throw error;
+      throw new PgDeployError(
+        `${error.message}\nALREADY LIVE with this release: ${live.join(" and ")}. ` +
+          `Not finished: "${step.description}" and every step after it. Fix the cause and run the deploy again.`,
+        { cause: error },
+      );
+    }
+    if (step.worker) live.push(step.worker);
+  }
 }
 
 export async function runPgDeploy(options: {
   target: PgDeployTarget;
   dryRun: boolean;
   maintenance: MaintenanceMode | undefined;
+  allowRollback: boolean;
 }): Promise<void> {
-  const { target, dryRun, maintenance } = options;
+  const { target, dryRun, maintenance, allowRollback } = options;
   const environments = readPgEnvironments();
   const environment = environments[target];
   const app = readAppConfig(target);
@@ -622,20 +737,18 @@ export async function runPgDeploy(options: {
   if (migrationUrl !== undefined) {
     migrationTarget = resolvePgTarget({ DATABASE_URL: migrationUrl });
   } else if (dryRun) {
-    // Dry runs need no secret; the recorded host is enough to print the plan.
-    migrationTarget = {
-      // No login and no secret: the recorded host and branch stand in for it.
-      url: `postgres://dry-run.${environment.branch}@${environment.host}/mytuums`,
-      host: environment.host,
-      database: "mytuums",
-      direct: true,
-    };
+    // Dry runs need no login and no secret: the recorded host and branch stand in for them.
+    migrationTarget = resolvePgTarget({
+      DATABASE_URL: `postgres://dry-run.${environment.branch}@${environment.host}/postgres`,
+    });
   } else {
     throw new PgDeployError(
       "Set MIGRATION_DATABASE_URL to the migration login's direct connection before deploying.",
     );
   }
 
+  const commit = deploymentCommit();
+  const release = appRelease(packageVersion(), commit);
   const input: PgDeployInput = {
     target,
     environment,
@@ -643,6 +756,7 @@ export async function runPgDeploy(options: {
     webOrigin: app.vars.WEB_ORIGIN,
     migrationTarget,
     maintenance,
+    release,
   };
   const steps = pgDeploySteps(input);
   if (dryRun) {
@@ -650,7 +764,7 @@ export async function runPgDeploy(options: {
     return;
   }
 
-  const commit = await assertDeployment(target);
+  await assertDeployment(target, commit, allowRollback);
   if (
     !process.env.VITE_GOOGLE_CLIENT_ID ||
     process.env.VITE_SOCIAL_PROVIDERS !== "google,discord,twitch"
@@ -661,16 +775,13 @@ export async function runPgDeploy(options: {
   }
   process.env.VITE_WEB_ORIGIN = app.vars.WEB_ORIGIN;
   process.env.VITE_GOOGLE_ANALYTICS = app.vars.GOOGLE_ANALYTICS;
-  process.env.VITE_APP_RELEASE = appRelease(packageVersion(), commit);
+  process.env.VITE_APP_RELEASE = release;
   console.log(`Deploying verified ${target} commit to Postgres ${targetLabel(migrationTarget)}.`);
-  for (const step of steps) {
-    console.log(step.description);
-    await step.run();
-  }
+  await runSteps(steps, () => requireCheckout(commit));
   console.log(
     target === "production"
       ? "Production is deployed on Postgres and /health reports ok. Verify provider behavior before reopening writes or schedules."
-      : "Preview deployment commands completed. Verify preview /health through Access and provider behavior before reopening writes or schedules.",
+      : "Preview deployment commands completed. Verify provider behavior before reopening writes or schedules.",
   );
 }
 
@@ -681,12 +792,14 @@ if (import.meta.url === `file://${process.argv[1]}`) {
         target: { type: "string", default: "preview" },
         "dry-run": { type: "boolean", default: false },
         maintenance: { type: "string" },
+        "allow-rollback": { type: "boolean", default: false },
       },
     });
     await runPgDeploy({
       target: z.enum(["preview", "production"]).parse(values.target),
       dryRun: values["dry-run"] === true,
       maintenance: z.enum(MAINTENANCE_MODES).optional().parse(values.maintenance),
+      allowRollback: values["allow-rollback"] === true,
     });
   } catch (error) {
     console.error(
