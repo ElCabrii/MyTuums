@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { IMAGE_LIMITS, POST_ATTACHMENT_MAX_BYTES } from "@my-tuums/api/constants";
+import { pickedImageMaxBytes } from "@my-tuums/api/post-image";
 import {
   IMAGE_ACCEPT,
   ImageError,
@@ -72,16 +73,47 @@ function pngFileWithHeader(width: number, height: number): File {
   return new File([bytes], "pic.png", { type: "image/png" });
 }
 
+/** A JPEG that says its size only after `exifBytes` of EXIF, the way phones write it. */
+function jpegWithExif(width: number, height: number, exifBytes: number): File {
+  const be16 = (value: number) => [value >> 8, value & 0xff];
+  return new File(
+    [
+      Uint8Array.of(0xff, 0xd8, 0xff, 0xe1, ...be16(exifBytes + 2)),
+      new Uint8Array(exifBytes),
+      Uint8Array.of(0xff, 0xc0, 0, 11, 8, ...be16(height), ...be16(width), 1, 1, 0x11, 0),
+    ],
+    "photo.jpg",
+    { type: "image/jpeg" },
+  );
+}
+
+/** Reads a stored file back; jsdom's File has no arrayBuffer. */
+function bytesOf(stored: File): Promise<Uint8Array> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (reader.result instanceof ArrayBuffer) resolve(new Uint8Array(reader.result));
+      else reject(new Error("unreadable"));
+    };
+    reader.onerror = () => reject(reader.error ?? new Error("unreadable"));
+    reader.readAsArrayBuffer(stored);
+  });
+}
+
+/** An encoder's answer: `size` bytes of `type`. */
+const encoded = (type: string, size: number) => new Blob([new Uint8Array(size)], { type });
+
 /**
  * Stubs the three browser primitives `createDisplayVariant` reaches for, so
  * the encode path can be exercised in jsdom (which implements none of them).
+ * `toBlob` is the canvas's answers in order, or a function of what was asked.
  */
 function stubEncodePath({
   toBlob,
   width = 100,
   height = 100,
 }: {
-  toBlob: Blob | Blob[];
+  toBlob: Blob | Blob[] | ((type: string, canvas: { width: number; height: number }) => Blob);
   width?: number;
   height?: number;
 }) {
@@ -100,12 +132,23 @@ function stubEncodePath({
   );
   const blobs = Array.isArray(toBlob) ? toBlob : [toBlob];
   let encodeIndex = 0;
-  vi.spyOn(HTMLCanvasElement.prototype, "toBlob").mockImplementation((callback: BlobCallback) => {
-    callback(blobs[Math.min(encodeIndex, blobs.length - 1)] ?? null);
+  vi.spyOn(HTMLCanvasElement.prototype, "toBlob").mockImplementation(function (
+    this: HTMLCanvasElement,
+    callback: BlobCallback,
+    type = "image/png",
+  ) {
+    const answer = blobs[Math.min(encodeIndex, blobs.length - 1)];
+    callback(answer instanceof Blob ? answer : answer(type, this));
     encodeIndex += 1;
   });
   return contextDouble;
 }
+
+/** Safari: no WebP encoder, so asking for WebP silently gets a PNG, five times a JPEG here. */
+const safariEncoder = (type: string, canvas: { width: number; height: number }) =>
+  type === "image/jpeg"
+    ? encoded("image/jpeg", Math.ceil((canvas.width * canvas.height) / 4))
+    : encoded("image/png", Math.ceil((canvas.width * canvas.height * 5) / 4));
 
 describe("IMAGE_ACCEPT", () => {
   it("offers exactly the types the server will accept, and never SVG", () => {
@@ -609,6 +652,16 @@ describe("createDisplayVariant", () => {
     expect(encoded.name).toBe("avatar-display.png");
   });
 
+  it("keeps a JPEG a JPEG at full size on Safari, which has no WebP encoder", async () => {
+    const context = stubEncodePath({ toBlob: safariEncoder, width: 7680, height: 2560 });
+
+    const banner = await createDisplayVariant(file("image/jpeg"), "banner");
+
+    expect(banner.type).toBe("image/jpeg");
+    expect(banner.name).toBe("banner-display.jpeg");
+    expect(context.drawImage.mock.calls.map((call) => call.slice(-2))).toEqual([[3840, 1280]]);
+  });
+
   it("allows a photographic-sized PNG fallback for the full-resolution banner", async () => {
     // A browser without WebP encoding can produce a multi-megabyte PNG. This
     // is larger than the old 2 MB banner cap, but within the re-derived 8 MB.
@@ -619,7 +672,7 @@ describe("createDisplayVariant", () => {
       height: 1280,
     });
 
-    const encoded = await createDisplayVariant(file("image/jpeg"), "banner");
+    const encoded = await createDisplayVariant(file("image/png"), "banner");
 
     expect(encoded.size).toBe(size);
     expect(encoded.type).toBe("image/png");
@@ -636,7 +689,7 @@ describe("createDisplayVariant", () => {
       height: 1280,
     });
 
-    const encoded = await createDisplayVariant(file("image/jpeg"), "banner");
+    const encoded = await createDisplayVariant(file("image/png"), "banner");
 
     expect(encoded.size).toBe(4 * 1024 * 1024);
     expect(context.drawImage).toHaveBeenCalledTimes(2);
@@ -659,14 +712,58 @@ describe("createPostAttachment", () => {
   // the property that makes issue #207 hold — what comes back is the
   // encoder's output alone, never the picked bytes.
 
-  it("rejects a source over the attachment byte cap, before decoding it", async () => {
+  it("shrinks a photo heavier than an attachment, but never reads one over 25 MB", async () => {
+    stubEncodePath({ toBlob: encoded("image/webp", 64) });
+    const heavy = file("image/jpeg", POST_ATTACHMENT_MAX_BYTES + 1);
+    expect((await createPostAttachment(heavy)).size).toBe(64);
+
+    const decode = vi.fn();
+    globalThis.createImageBitmap = decode;
+    for (const refused of [
+      file("image/jpeg", pickedImageMaxBytes("image/jpeg") + 1),
+      // A GIF is posted as it is, so nothing would shrink it.
+      file("image/gif", POST_ATTACHMENT_MAX_BYTES + 1),
+    ]) {
+      await expect(createPostAttachment(refused)).rejects.toMatchObject({ problem: "size" });
+    }
+    expect(decode).not.toHaveBeenCalled();
+  });
+
+  it("finds a photo's size behind its EXIF, and refuses over 50 megapixels before decoding", async () => {
     const decode = vi.fn();
     globalThis.createImageBitmap = decode;
 
-    await expect(
-      createPostAttachment(file("image/png", POST_ATTACHMENT_MAX_BYTES + 1)),
-    ).rejects.toMatchObject({ problem: "size" });
+    await expect(createPostAttachment(jpegWithExif(9000, 6000, 20_000))).rejects.toMatchObject({
+      problem: "size",
+    });
     expect(decode).not.toHaveBeenCalled();
+  });
+
+  it("keeps a JPEG photo a JPEG at full resolution on Safari, not a PNG with a quarter of its pixels", async () => {
+    // As PNG, 12 megapixels weigh 15 MB here: over the cap, and halved before.
+    const context = stubEncodePath({ toBlob: safariEncoder, width: 4032, height: 3024 });
+
+    const photo = await createPostAttachment(file("image/jpeg"));
+
+    expect(photo.type).toBe("image/jpeg");
+    expect(context.drawImage.mock.calls.map((call) => call.slice(-2))).toEqual([[4032, 3024]]);
+    // Other sources may be transparent, which only PNG keeps there.
+    expect((await createPostAttachment(file("image/png"))).type).toBe("image/png");
+  });
+
+  it("copies a GIF without its metadata and without a worker, which jsdom does not have", async () => {
+    const header = [0x47, 0x49, 0x46, 0x38, 0x39, 0x61, 2, 0, 2, 0, 0, 0, 0];
+    const comment = [0x21, 0xfe, 4, 0x41, 0x6c, 0x65, 0x78, 0];
+    const frame = [0x2c, 0, 0, 0, 0, 2, 0, 2, 0, 0, 2, 2, 0x4c, 0x01, 0];
+
+    const stored = await createPostAttachment(
+      new File([Uint8Array.of(...header, ...comment, ...frame, 0x3b)], "wave.gif", {
+        type: "image/gif",
+      }),
+    );
+
+    expect(await bytesOf(stored)).toEqual(Uint8Array.of(...header, ...frame, 0x3b));
+    expect(stored).toMatchObject({ name: "wave.gif", type: "image/gif" });
   });
 
   it("uploads only canvas-produced bytes — the picked bytes never survive", async () => {
@@ -690,19 +787,7 @@ describe("createPostAttachment", () => {
       new File([exifBytes], "vacation.jpg", { type: "image/jpeg" }),
     );
 
-    // jsdom's File has no arrayBuffer; FileReader is the one read path it
-    // implements (the same reason `readFirstBytes` uses it).
-    const storedBytes = await new Promise<Uint8Array>((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onload = () => {
-        if (reader.result instanceof ArrayBuffer) resolve(new Uint8Array(reader.result));
-        else reject(new Error("unreadable"));
-      };
-      reader.onerror = () => reject(reader.error ?? new Error("unreadable"));
-      reader.readAsArrayBuffer(stored);
-    });
-
-    expect(storedBytes).toEqual(encodedBytes);
+    expect(await bytesOf(stored)).toEqual(encodedBytes);
     expect(stored.size).not.toBe(exifBytes.length);
     // The picker's name survives as a label; the declared type is the
     // encoder's truth.
@@ -729,11 +814,11 @@ describe("createPostAttachment", () => {
     expect(small.drawImage.mock.calls[0]?.slice(-2)).toEqual([100, 50]);
   });
 
-  it("downscales an oversized PNG fallback until it fits the attachment cap", async () => {
+  it.each(["image/png", "image/webp"])("halves a heavy %s until it fits the cap", async (type) => {
     const context = stubEncodePath({
       toBlob: [
-        new Blob([new Uint8Array(POST_ATTACHMENT_MAX_BYTES + 1)], { type: "image/png" }),
-        new Blob([new Uint8Array(POST_ATTACHMENT_MAX_BYTES - 1)], { type: "image/png" }),
+        encoded(type, POST_ATTACHMENT_MAX_BYTES + 1),
+        encoded(type, POST_ATTACHMENT_MAX_BYTES - 1),
       ],
       width: 2048,
       height: 1024,

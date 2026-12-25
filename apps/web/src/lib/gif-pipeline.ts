@@ -17,7 +17,9 @@ declare module "gifenc" {
 }
 
 /**
- * Decode → composite → crop/scale → re-encode, for one animated GIF.
+ * Decode → composite → crop/scale → re-encode, for one animated GIF: a profile
+ * picture, or a post image wider or taller than an attachment may be. Every other
+ * post GIF is copied (`gif-metadata.ts`).
  *
  * `canvas.toBlob()` — what every other type in `lib/media.ts` re-encodes
  * through — exports a single still frame; it cannot be the animation path

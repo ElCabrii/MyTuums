@@ -15,7 +15,7 @@ const VALID_PNG_BYTES = Uint8Array.from(
   (character) => character.charCodeAt(0),
 );
 
-const limits = { maxBytes: 1_000, maxCount: 2, maxTotalBytes: 10_000 };
+const limits = { maxCount: 2, maxTotalBytes: 10_000 };
 
 const validPng = (name: string) => new File([VALID_PNG_BYTES], name, { type: "image/png" });
 const notAnImage = new File([new Uint8Array(32)], "fake.png", { type: "image/png" });
@@ -29,6 +29,14 @@ function pngOfSize(width: number, height: number): File {
   view.setUint32(29, crc32(bytes.subarray(12, 29)));
   return new File([bytes], `${width}x${height}`, { type: "image/png" });
 }
+
+/** A complete one-component JPEG whose picture data takes `scanBytes`. */
+const jpeg = (scanBytes: number) => [
+  Uint8Array.of(0xff, 0xd8, 0xff, 0xc0, 0, 11, 8, 0, 2, 0, 2, 1, 1, 0x11, 0),
+  Uint8Array.of(0xff, 0xda, 0, 8, 1, 1, 0, 0, 63, 0),
+  new Uint8Array(scanBytes),
+  Uint8Array.of(0xff, 0xd9),
+];
 
 beforeEach(() => {
   installTestPostAttachment((file: File) => Promise.resolve(file));
@@ -65,5 +73,17 @@ describe("stageImages", () => {
 
     const huge = await stageImages([pngOfSize(9000, 6000)], [], limits);
     expect(huge).toEqual({ next: [], error: "invalid" });
+  });
+
+  it("takes a heavy HDR phone photo, which carries a second picture after the first", async () => {
+    installTestPostAttachment(() => Promise.resolve(validPng("shrunk")));
+    const photo = new File([...jpeg(6 * 1024 * 1024), ...jpeg(1_000)], "IMG_1.jpg", {
+      type: "image/jpeg",
+    });
+
+    const { next, error } = await stageImages([photo], [], limits);
+
+    expect(next.map(({ file }) => file.name)).toEqual(["shrunk"]);
+    expect(error).toBeNull();
   });
 });

@@ -9,8 +9,9 @@ import {
   type ImageKind,
 } from "@my-tuums/api/constants";
 import { imageDimensions } from "@my-tuums/api/dimensions";
-import { acceptPostImage } from "@my-tuums/api/post-image";
+import { acceptPostImage, pickedImageMaxBytes } from "@my-tuums/api/post-image";
 import type { ComposerAttachment } from "@/atoms/composer";
+import { gifWithoutMetadata } from "@/lib/gif-metadata";
 import { calculateDisplayLayout, ImageError, type Crop } from "@/lib/media-layout";
 import { createAnimatedGifVariant } from "@/lib/gif-variant-client";
 
@@ -50,9 +51,9 @@ export {
  *   profile-media authorization.
  * - A post attachment keeps NO original. Posts are feed-wide content served to
  *   any signed-in viewer, so the only object stored is the one this module
- *   re-encodes — and a canvas encode carries no metadata by construction: no
- *   EXIF block, no GPS coordinates, no camera info survive into the bytes we
- *   hold (issue #207).
+ *   makes. A still is re-encoded, and a canvas encode carries no metadata by
+ *   construction: no EXIF block, no GPS coordinates, no camera info survive into
+ *   the bytes we hold (issue #207). A GIF is copied without its metadata blocks.
  *
  * None of this is trusted by the server, which sniffs the magic bytes of
  * whatever actually arrives (`packages/api/src/image.ts`,
@@ -102,59 +103,56 @@ export async function validateImageFile(file: File, kind: ImageKind): Promise<vo
 
 /**
  * The pre-decode refusals shared by every upload slot: an allowlisted type, a
- * non-empty source within `maxBytes`, and — from header bytes alone, before
- * any decode — a megapixel ceiling.
+ * non-empty source within `maxBytes`, and — from the header alone, before
+ * any decode — a megapixel ceiling. Returns the bytes it read.
  *
  * The megapixel check exists because a 400 MP flat-colour PNG is ~200 KB and
  * decodes to a gigabyte of pixels; the byte cap never sees it. It has to run
  * before *any* caller decodes — including the crop editor, which decodes to
  * measure the source, so a bomb would freeze the tab merely by being selected.
  * The server enforces the same ceilings; rejecting here saves the browser the
- * decode. A file whose header is unparseable (a JPEG with a huge EXIF block
- * pushes the SOF past the first 64 bytes) simply skips the pre-check — the
- * server still holds the line.
+ * decode. It reads the whole file because a JPEG gives its size only after its
+ * EXIF, and a phone's EXIF holds a thumbnail. A file whose header is unparseable
+ * skips the pre-check — the server still holds the line.
  */
 async function refuseBeforeDecode(
   file: File,
   maxBytes: number,
   maxMegapixels: number,
-): Promise<void> {
+): Promise<Uint8Array<ArrayBuffer>> {
   if (!isAllowedType(file.type)) throw new ImageError("type");
   if (file.size === 0 || file.size > maxBytes) {
     throw new ImageError("size");
   }
 
-  const header = await readFirstBytes(file, 64);
-  const headerDims = header ? imageDimensions(header, file.type) : null;
+  const bytes = await readFileBytes(file);
+  const headerDims = imageDimensions(bytes, file.type);
   if (headerDims && headerDims.width * headerDims.height > maxMegapixels * 1_000_000) {
     throw new ImageError("size");
   }
+  return bytes;
 }
 
 /**
- * The first `max` bytes of a file, or `null` when the platform cannot read
- * them (some engines lack `File.prototype.arrayBuffer`, and a sliced blob even
- * more so — FileReader is the one path every engine implements).
+ * The type to ask the canvas for: WebP, or JPEG for a JPEG source where the browser
+ * has no WebP encoder. Safari silently answers with PNG there, so heavy for a photo
+ * that it had to lose three quarters of its pixels to fit. A JPEG has no transparency
+ * to keep. A blank canvas tells, without making Safari encode the whole photo twice.
  */
-function readFirstBytes(file: File, max: number): Promise<Uint8Array | null> {
-  return new Promise((resolve) => {
-    const reader = new FileReader();
-    reader.onload = () =>
-      resolve(reader.result instanceof ArrayBuffer ? new Uint8Array(reader.result) : null);
-    reader.onerror = () => resolve(null);
-    reader.readAsArrayBuffer(file.slice(0, max));
-  });
+async function encodeTypeFor(file: File): Promise<string> {
+  if (file.type !== "image/jpeg") return "image/webp";
+  const probe = await toBlob(document.createElement("canvas"), 1).catch(() => null);
+  return probe?.type === "image/webp" ? "image/webp" : "image/jpeg";
 }
 
 /**
- * Re-encodes `file` to a WebP (or a PNG on a browser without WebP encode
- * support) no larger than the slot's display bounds, never scaling up.
+ * Re-encodes `file` no larger than the slot's display bounds, never scaling up: to
+ * WebP, or on a browser without WebP encode support to JPEG (from a JPEG) or PNG.
  *
- * WebP because it is in `ALLOWED_IMAGE_TYPES`, is markedly smaller than PNG for
- * photographs, and is supported by every browser this app targets. Banners are
- * always encoded 3:1 (see `calculateDisplayLayout`); how that composition is
- * framed on a profile — and how much of it survives at the widest and
- * narrowest viewports — is owned by `lib/banner-frame.ts`. The crop editor
+ * WebP because it is in `ALLOWED_IMAGE_TYPES` and is markedly smaller than PNG for
+ * photographs. Banners are always encoded 3:1 (see `calculateDisplayLayout`); how
+ * that composition is framed on a profile — and how much of it survives at the
+ * widest and narrowest viewports — is owned by `lib/banner-frame.ts`. The crop editor
  * fixes that source-region outline in place and moves the image beneath it.
  *
  * With a `crop` — what the editor in
@@ -195,6 +193,7 @@ export async function createDisplayVariantImpl(
 
     const context = canvas.getContext("2d");
     if (!context) throw new ImageError("decode");
+    const encodeType = await encodeTypeFor(file);
     let blob: Blob;
     while (true) {
       // Assigning canvas dimensions clears the canvas, so the draw precedes
@@ -221,32 +220,29 @@ export async function createDisplayVariantImpl(
       blob = await toBlob(
         canvas,
         kind === "avatar" ? AVATAR_DISPLAY_VARIANT_WEBP_QUALITY : DISPLAY_VARIANT_WEBP_QUALITY,
+        encodeType,
       );
       if (blob.size <= IMAGE_LIMITS[kind].maxDisplayBytes) break;
 
-      // Browsers without WebP encoding silently return lossless PNG. A noisy
-      // 3840x1280 PNG can exceed the display byte cap even though its dimensions
-      // are valid, so retry at half resolution. This preserves a 1920px-wide
-      // sample on the first retry and guarantees progress for unusually large
-      // fallbacks without raising the upload/storage budget.
-      if (blob.type !== "image/png" || (canvas.width === 1 && canvas.height === 1)) {
-        throw new ImageError("size");
-      }
+      // Valid dimensions do not bound the bytes: a noisy 3840x1280 banner can
+      // exceed the display byte cap, a PNG fallback most of all. Retry at half
+      // resolution. This preserves a 1920px-wide sample on the first retry and
+      // guarantees progress without raising the upload/storage budget.
+      if (canvas.width === 1 && canvas.height === 1) throw new ImageError("size");
       canvas.width = Math.max(1, Math.floor(canvas.width / 2));
       canvas.height = Math.max(1, Math.floor(canvas.height / 2));
     }
 
-    // `canvas.toBlob` falls back to `image/png` when WebP encode is
-    // unsupported — silently, with no error — so the type must be read off the
+    // `canvas.toBlob` falls back to `image/png` when it cannot encode the type
+    // asked for — silently, with no error — so the type must be read off the
     // result, never asserted. Labelling PNG bytes as WebP is exactly the
     // declared-vs-actual mismatch the server's sniffer rejects, and the user
     // would then see "that file doesn't look like an image" about a file the
-    // browser itself just produced. Both types are in the allowlist; anything
-    // else is not a File worth sending.
-    const type = blob.type;
-    if (type !== "image/webp" && type !== "image/png") throw new ImageError("decode");
-    const extension = type === "image/webp" ? "webp" : "png";
-    return new File([blob], `${kind}-display.${extension}`, { type });
+    // browser itself just produced. A type outside the allowlist is not a File
+    // worth sending.
+    const { type } = blob;
+    if (!isAllowedType(type)) throw new ImageError("decode");
+    return new File([blob], `${kind}-display.${type.slice("image/".length)}`, { type });
   } finally {
     // Bitmaps hold decoded pixel data outside the JS heap; without this an
     // avatar preview loop would retain every image the user auditioned.
@@ -295,21 +291,26 @@ export function installTestDisplayVariant<Creator>(creator: Creator): void {
 }
 
 /**
- * Re-encodes a picked post attachment into the only object a post stores.
+ * Turns a picked post attachment into the only object a post stores.
  *
  * Unlike the profile slots there is no original beside it: post attachments
  * are feed-wide content any signed-in viewer can fetch, so the stored bytes
- * are exactly what this returns — freshly encoded raster with no metadata by
- * construction (issue #207). A phone photo's EXIF block — GPS coordinates,
- * camera and device info, timestamps — never reaches storage, because a
- * canvas encode cannot reproduce metadata: it emits pixels and nothing else.
+ * are exactly what this returns. A still is freshly encoded raster with no
+ * metadata by construction (issue #207). A phone photo's EXIF block — GPS
+ * coordinates, camera and device info, timestamps — never reaches storage,
+ * because a canvas encode cannot reproduce metadata: it emits pixels and nothing
+ * else.
  *
  * The output honours the same bounds the server enforces on an accepted
  * attachment: never scaled up, at most 4096 px per side, and the byte loop
  * keeps shrinking until the result fits `POST_ATTACHMENT_MAX_BYTES`. WebP at
- * the display variant's quality; PNG where a browser lacks WebP encoding —
- * both alpha-capable, so a transparent PNG survives as transparency instead
- * of being flattened onto black by a JPEG step.
+ * the display variant's quality. Where a browser lacks WebP encoding, a JPEG
+ * stays a JPEG and the rest becomes PNG, so a transparent picture survives as
+ * transparency instead of being flattened onto black by a JPEG step.
+ *
+ * A GIF already within those bounds is copied without its metadata: encoding its
+ * frames again made a small one many times heavier. Only one with a side over
+ * 4096 px goes through the codec.
  *
  * The returned File keeps the picker's name: it is transient — the server
  * mints its own object key and never persists a filename — and keeping it
@@ -317,9 +318,16 @@ export function installTestDisplayVariant<Creator>(creator: Creator): void {
  * `type`, not its name, is what tells the truth about the bytes.
  */
 export async function createPostAttachmentImpl(file: File): Promise<File> {
-  await refuseBeforeDecode(file, POST_ATTACHMENT_MAX_BYTES, POST_ATTACHMENT_MAX_MEGAPIXELS);
+  const bytes = await refuseBeforeDecode(
+    file,
+    pickedImageMaxBytes(file.type),
+    POST_ATTACHMENT_MAX_MEGAPIXELS,
+  );
 
   if (file.type === "image/gif") {
+    if (acceptPostImage(bytes, file.type).ok) {
+      return new File(gifWithoutMetadata(bytes), file.name, { type: file.type });
+    }
     return createAnimatedGifVariant(file, {
       maxWidth: POST_ATTACHMENT_MAX_WIDTH,
       maxHeight: POST_ATTACHMENT_MAX_HEIGHT,
@@ -344,6 +352,7 @@ export async function createPostAttachmentImpl(file: File): Promise<File> {
     const context = canvas.getContext("2d");
     if (!context) throw new ImageError("decode");
 
+    const encodeType = await encodeTypeFor(file);
     let blob: Blob;
     while (true) {
       // Assigning the dimensions clears the canvas, so redraw precedes every
@@ -352,27 +361,25 @@ export async function createPostAttachmentImpl(file: File): Promise<File> {
       canvas.height = height;
       context.drawImage(bitmap, 0, 0, width, height);
 
-      blob = await toBlob(canvas, DISPLAY_VARIANT_WEBP_QUALITY);
+      blob = await toBlob(canvas, DISPLAY_VARIANT_WEBP_QUALITY, encodeType);
       if (blob.size <= POST_ATTACHMENT_MAX_BYTES) break;
 
-      // Browsers without WebP encoding silently return lossless PNG, whose
-      // photographic sizes can exceed the cap despite valid dimensions.
-      // Retry at half resolution — preserving progress toward the cap —
-      // instead of refusing; 1x1 is where giving up is the honest answer.
-      if (blob.type !== "image/png" || (width === 1 && height === 1)) {
-        throw new ImageError("size");
-      }
+      // A detailed picture can exceed the cap despite valid dimensions, a
+      // lossless PNG fallback most of all. Retry at half resolution —
+      // preserving progress toward the cap — instead of refusing; 1x1 is
+      // where giving up is the honest answer.
+      if (width === 1 && height === 1) throw new ImageError("size");
       width = Math.max(1, Math.floor(width / 2));
       height = Math.max(1, Math.floor(height / 2));
     }
 
     // Read the type off the result, never assert webp — `canvas.toBlob`
-    // falls back to PNG silently when WebP encode is unsupported, and
+    // falls back to PNG silently when it cannot encode the type asked for, and
     // labelling one as the other is exactly the declared-vs-actual mismatch
-    // the server's sniffer rejects. Both types are in the allowlist; anything
-    // else is not a File worth sending.
-    const type = blob.type;
-    if (type !== "image/webp" && type !== "image/png") throw new ImageError("decode");
+    // the server's sniffer rejects. A type outside the allowlist is not a File
+    // worth sending.
+    const { type } = blob;
+    if (!isAllowedType(type)) throw new ImageError("decode");
     return new File([blob], file.name, { type });
   } finally {
     // Bitmaps hold decoded pixel data outside the JS heap; release it even
@@ -395,14 +402,14 @@ export function installTestPostAttachment<Processor>(processor: Processor): void
 }
 
 /** Reads selected bytes through the browser's FileReader contract (jsdom included). */
-function readFileBytes(file: File): Promise<Uint8Array> {
+function readFileBytes(file: File): Promise<Uint8Array<ArrayBuffer>> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => {
       if (reader.result instanceof ArrayBuffer) resolve(new Uint8Array(reader.result));
-      else reject(new Error("Unable to read the selected image."));
+      else reject(new ImageError("decode"));
     };
-    reader.onerror = () => reject(reader.error ?? new Error("Unable to read the selected image."));
+    reader.onerror = () => reject(new ImageError("decode"));
     reader.readAsArrayBuffer(file);
   });
 }
@@ -417,14 +424,14 @@ function readFileBytes(file: File): Promise<Uint8Array> {
 export async function stageImages(
   files: File[],
   staged: ComposerAttachment[],
-  limits: { maxBytes: number; maxCount: number; maxTotalBytes: number },
+  limits: { maxCount: number; maxTotalBytes: number },
 ): Promise<{ next: ComposerAttachment[]; error: "invalid" | "limit" | null }> {
   const next = [...staged];
   let totalBytes = next.reduce((sum, attachment) => sum + attachment.file.size, 0);
   let error: "invalid" | "limit" | null = null;
 
   for (const file of files) {
-    if (file.size <= 0 || file.size > limits.maxBytes) {
+    if (file.size <= 0 || file.size > pickedImageMaxBytes(file.type)) {
       error ??= "invalid";
       continue;
     }
@@ -436,8 +443,8 @@ export async function stageImages(
 
     let accepted: boolean;
     try {
-      // A long side is no reason to refuse: processing shrinks it below.
-      accepted = acceptPostImage(await readFileBytes(file), file.type, { anySide: true }).ok;
+      // A long side or a heavy still is no reason to refuse: processing shrinks it below.
+      accepted = acceptPostImage(await readFileBytes(file), file.type, { picked: true }).ok;
     } catch {
       accepted = false;
     }
@@ -446,10 +453,10 @@ export async function stageImages(
       continue;
     }
 
-    // What joins the draft is the re-encoded object, never the picked bytes:
-    // processing strips EXIF/GPS metadata by construction and bounds what an
-    // upload can weigh. A processing failure is the same refusal as a
-    // byte-level one — the file simply never joins.
+    // What joins the draft is the processed object, never the picked bytes:
+    // processing strips EXIF/GPS metadata and bounds what an upload can weigh.
+    // A processing failure is the same refusal as a byte-level one — the file
+    // simply never joins.
     let processed: File;
     try {
       processed = await createPostAttachment(file);
@@ -491,14 +498,14 @@ async function decode(file: File): Promise<ImageBitmap> {
   }
 }
 
-function toBlob(canvas: HTMLCanvasElement, quality: number): Promise<Blob> {
+function toBlob(canvas: HTMLCanvasElement, quality: number, type = "image/webp"): Promise<Blob> {
   return new Promise((resolve, reject) => {
     canvas.toBlob(
       (blob) => {
         if (blob) resolve(blob);
         else reject(new ImageError("decode"));
       },
-      "image/webp",
+      type,
       quality,
     );
   });

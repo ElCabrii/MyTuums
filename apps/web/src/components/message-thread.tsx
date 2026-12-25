@@ -81,7 +81,6 @@ import {
 import { preflightVideo, videoRejectionMessage } from "@/lib/video-preflight";
 import {
   MESSAGE_BODY_MAX_LENGTH,
-  MESSAGE_IMAGE_MAX_BYTES,
   MESSAGE_IMAGE_MAX_COUNT,
   MESSAGE_IMAGE_MAX_TOTAL_BYTES,
   MESSAGE_VOICE_MAX_DURATION_MS,
@@ -798,7 +797,6 @@ function Composer({
     setMediaError(null);
     setValidating(true);
     const { next, error } = await stageImages(files, images, {
-      maxBytes: MESSAGE_IMAGE_MAX_BYTES,
       maxCount: MESSAGE_IMAGE_MAX_COUNT,
       maxTotalBytes: MESSAGE_IMAGE_MAX_TOTAL_BYTES,
     });

@@ -2,7 +2,6 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useAtomValue, useSetAtom } from "jotai";
 import { AlertCircle, ChevronLeft, ChevronRight, Loader2, Send, X } from "lucide-react";
 import {
-  POST_ATTACHMENT_MAX_BYTES,
   POST_ATTACHMENT_MAX_COUNT,
   POST_ATTACHMENT_MAX_TOTAL_BYTES,
   POST_MAX_LENGTH,
@@ -179,7 +178,6 @@ export function ComposerForm({
 
     const isSameDraft = draftGuard(mentionScope);
     const { next, error } = await stageImages(files, attachments, {
-      maxBytes: POST_ATTACHMENT_MAX_BYTES,
       maxCount: POST_ATTACHMENT_MAX_COUNT,
       maxTotalBytes: POST_ATTACHMENT_MAX_TOTAL_BYTES,
     });
