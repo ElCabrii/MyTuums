@@ -236,6 +236,27 @@ function postPngWithChunk(type: string, payload: readonly number[]): Uint8Array 
   return new Uint8Array(Buffer.concat([POST_PNG.subarray(0, 33), chunk, POST_PNG.subarray(33)]));
 }
 
+/**
+ * A real JPEG that declares `side` × `side` pixels, behind `prefix` and a comment. Whoever takes a
+ * length after the first code of `prefix`, which has none, lands on the 16 × 16 frame header that
+ * the comment holds.
+ */
+function jpegBehind(prefix: readonly number[], side: number): Uint8Array {
+  const comment = Buffer.alloc(2 + 0xffff);
+  comment.set([0xff, 0xfe, 0xff, 0xff]);
+  const jpeg = Buffer.concat([
+    POST_JPEG.subarray(0, 2),
+    Buffer.from(prefix),
+    comment,
+    POST_JPEG.subarray(2),
+  ]);
+  const frame = jpeg.lastIndexOf(Buffer.of(0xff, 0xc0));
+  jpeg.writeUInt16BE(side, frame + 5);
+  jpeg.writeUInt16BE(side, frame + 7);
+  jpeg.set([0xff, 0xc0, 0x00, 0x11, 0x08, 0x00, 0x10, 0x00, 0x10], 4 + jpeg.readUInt16BE(4));
+  return new Uint8Array(jpeg);
+}
+
 /** Rewrites the dimensions of a real PNG fixture and keeps its IHDR CRC valid. */
 function postPngWithDimensions(width: number, height: number): Uint8Array {
   const bytes = new Uint8Array(POST_PNG);
@@ -447,6 +468,29 @@ describe("acceptImage", () => {
       ok: true,
       type: "image/gif",
     });
+  });
+});
+
+// Wave 11A: such a file passed as 16 × 16, and Chromium decoded its real size. The two-byte codes
+// are there twice, so that what is misread as their length ends inside the comment.
+describe("a JPEG with a small fake size in a comment", () => {
+  it.each([
+    ["a fill byte", [0xff], "size"],
+    ["TEM", [0xff, 0x01, 0xff, 0x01], "size"],
+    ["a restart marker", [0xff, 0xd0, 0xff, 0xd0], "size"],
+    ["stuffed scan data", [0xff, 0x00, 0xff, 0x00], "content"],
+    ["a reserved marker", [0xff, 0x02, 0xff, 0x02], "content"],
+    ["a second start of image", [0xff, 0xd8, 0xff, 0xd8], "content"],
+  ] as const)("is refused by every upload check behind %s", (_name, prefix, reason) => {
+    const bomb = jpegBehind(prefix, 20_000);
+
+    for (const kind of ["avatar", "banner"] as const) {
+      for (const variant of ["original", "display"] as const) {
+        expect(acceptImage(bomb, "image/jpeg", kind, variant)).toEqual({ ok: false, reason });
+      }
+    }
+    // Posts, messages and link previews, where a check of the structure comes first.
+    expect(acceptPostImage(bomb, "image/jpeg").ok).toBe(false);
   });
 });
 
