@@ -4,6 +4,7 @@ import { queryFixtures } from "@/test/query-fixtures";
 import { renderWithProviders, type RenderWithProvidersOptions } from "@/test/render";
 import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { onlineManager } from "@tanstack/react-query";
 import { createStore } from "jotai";
 import { authErrorAtom, authPendingAtom } from "@/atoms/auth";
 import { linkedAccountsQueryKey } from "@/atoms/linked-accounts";
@@ -365,9 +366,83 @@ describe("PasskeySection", () => {
     await user.click(
       screen.getByRole("button", { name: m.passkey_delete_label({ name: "Laptop" }) }),
     );
+    await user.click(screen.getByRole("button", { name: m.passkey_delete_submit() }));
     await waitFor(() =>
       expect(authClient.passkey.deletePasskey).toHaveBeenCalledWith({ id: "key-1" }),
     );
+  });
+
+  const deleteRefused = {
+    data: null,
+    error: { message: "Passkey not found", status: 404, statusText: "Not Found" },
+  };
+
+  /** Opens the question on the only passkey; returns the button that asked and the one that answers. */
+  async function openDeleteDialog(user: ReturnType<typeof userEvent.setup>) {
+    const queryClient = createTestQueryClient();
+    queryClient.setQueryData(passkeysQueryKey, [{ id: "key-1", name: "Laptop" }]);
+    await renderWithProviders(<PasskeySection />, { queryClient, signedInAs: true });
+    const opener = screen.getByRole("button", { name: m.passkey_delete_label({ name: "Laptop" }) });
+    await user.click(opener);
+    return {
+      opener,
+      dialog: screen.getByRole("dialog", { name: m.passkey_delete_title({ name: "Laptop" }) }),
+      submit: screen.getByRole("button", { name: m.passkey_delete_submit() }),
+    };
+  }
+
+  // Wave 9C: one press on the bin deleted a passkey, with no way back.
+  it("asks before deleting a passkey, and can be retried when the server refuses", async () => {
+    vi.mocked(authClient.passkey.deletePasskey).mockResolvedValueOnce(deleteRefused);
+    vi.mocked(authClient.passkey.listUserPasskeys).mockResolvedValue({ data: [], error: null });
+    const user = userEvent.setup();
+    const { opener, dialog } = await openDeleteDialog(user);
+
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(dialog).not.toBeInTheDocument());
+    expect(authClient.passkey.deletePasskey).not.toHaveBeenCalled();
+    await waitFor(() => expect(opener).toHaveFocus());
+
+    await user.click(opener);
+    const submit = screen.getByRole("button", { name: m.passkey_delete_submit() });
+    await user.click(submit);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Passkey not found");
+    expect(submit).toHaveFocus();
+
+    await user.keyboard("{Enter}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(await screen.findByText(m.passkey_empty())).toBeInTheDocument();
+    // The button that asked left with its row.
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: m.passkey_add() })).toHaveFocus(),
+    );
+  });
+
+  it("holds the question open for the server's answer, but not for the network", async () => {
+    let answer!: () => void;
+    vi.mocked(authClient.passkey.deletePasskey).mockImplementationOnce(
+      () => new Promise((resolve) => (answer = () => resolve(deleteRefused))),
+    );
+    const user = userEvent.setup();
+    const { dialog, submit } = await openDeleteDialog(user);
+
+    await user.click(submit);
+    await waitFor(() => expect(authClient.passkey.deletePasskey).toHaveBeenCalledOnce());
+    await user.keyboard("{Escape}");
+    expect(dialog).toBeInTheDocument();
+    act(() => answer());
+    expect(await screen.findByRole("alert")).toHaveTextContent("Passkey not found");
+
+    onlineManager.setOnline(false);
+    try {
+      await user.click(submit);
+      await user.keyboard("{Escape}");
+      await waitFor(() => expect(dialog).not.toBeInTheDocument());
+      expect(authClient.passkey.deletePasskey).toHaveBeenCalledOnce();
+    } finally {
+      act(() => onlineManager.setOnline(true));
+    }
+    await waitFor(() => expect(authClient.passkey.deletePasskey).toHaveBeenCalledTimes(2));
   });
 
   it("keeps the rename editor and the typed name open when the rename fails", async () => {
