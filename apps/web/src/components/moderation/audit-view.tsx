@@ -13,7 +13,12 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { actionBadgeVariant, actionIcon, actionLabel } from "@/components/moderation/labels";
+import {
+  actionBadgeVariant,
+  actionIcon,
+  actionLabel,
+  roleLabel,
+} from "@/components/moderation/labels";
 import { UserAvatar } from "@/components/user-avatar";
 import { RelativeTime } from "@/components/relative-time";
 import { formatDateTime } from "@/lib/format";
@@ -33,8 +38,8 @@ import { getLocale } from "@/paraglide/runtime.js";
  * inside its own container, and a second card-shaped rendering for narrow
  * screens would put every actor and target name into the DOM twice — which is
  * exactly the kind of duplicate an accessible-name lookup then trips over.
- * What makes it fit instead is the column budget: the action reason wraps and
- * clamps, and the timestamp is the short relative form with the exact instant
+ * What makes it fit instead is the column budget: the action reason wraps, never
+ * cut short, and the timestamp is the short relative form with the exact instant
  * on hover.
  */
 export function AuditView() {
@@ -97,9 +102,53 @@ function AuditSkeleton() {
   );
 }
 
-/** One audit row: the action, its reason/note, and the actor and target it involved. */
+const DURATION_UNITS = [
+  ["year", 365 * 24 * 60 * 60],
+  ["day", 24 * 60 * 60],
+  ["hour", 60 * 60],
+] as const;
+
+/** "7 days", "1 year": the largest unit that divides the length, hours if none does. */
+function formatDuration(seconds: number, locale: string): string {
+  const [unit, size] =
+    DURATION_UNITS.find((entry) => seconds % entry[1] === 0) ?? DURATION_UNITS[2];
+  return new Intl.NumberFormat(locale, { style: "unit", unit, unitDisplay: "long" }).format(
+    seconds / size,
+  );
+}
+
+/** How a case or an appeal ended. An unknown code reads as itself, as in `labels.ts`. */
+function outcomeLabel(outcome: string): string {
+  switch (outcome) {
+    case "actioned":
+      return m.moderation_report_resolved_actioned();
+    case "dismissed":
+      return m.moderation_report_resolved_dismissed();
+    case "upheld":
+      return m.moderation_appeal_status_upheld();
+    case "overturned":
+      return m.moderation_appeal_status_overturned();
+    default:
+      return outcome;
+  }
+}
+
+/** What the action decided: the role it gave, how long it lasts, or how it ended. */
+function decisionLabel(details: AuditEntry["details"], locale: string): string | null {
+  if (details.oldRole && details.newRole) {
+    return m.moderation_audit_role({
+      oldRole: roleLabel(details.oldRole),
+      newRole: roleLabel(details.newRole),
+    });
+  }
+  if (details.durationSeconds) return formatDuration(details.durationSeconds, locale);
+  return details.outcome ? outcomeLabel(details.outcome) : null;
+}
+
+/** One audit row: the action, what it decided and why, and the people it involved. */
 function AuditRow({ entry }: { entry: AuditEntry }) {
   const locale = getLocale();
+  const decision = decisionLabel(entry.details, locale);
 
   return (
     <TableRow>
@@ -108,8 +157,9 @@ function AuditRow({ entry }: { entry: AuditEntry }) {
           {actionIcon(entry.action)}
           {actionLabel(entry.action)}
         </Badge>
+        {decision && <p className="mt-1.5 text-xs font-medium">{decision}</p>}
         {(entry.reason || entry.note) && (
-          <p className="text-muted-foreground mt-1.5 line-clamp-2 text-xs">
+          <p className="text-muted-foreground mt-1.5 text-xs wrap-anywhere whitespace-pre-line">
             {entry.reason ?? entry.note}
           </p>
         )}

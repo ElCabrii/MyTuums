@@ -672,6 +672,7 @@
   "moderation_audit_when": "Quand",
   "moderation_audit_none": "—",
   "moderation_audit_post": "Post {id}",
+  "moderation_audit_role": "{newRole} (avant : {oldRole})",
   "moderation_forbidden_title": "Accès refusé",
   "moderation_forbidden_body": "Cette page est réservée aux modérateurs et au personnel.",
   "moderation_action_post_removed": "Post supprimé",
