@@ -173,6 +173,19 @@ maintenance. Everything in it is untrusted: anyone can forge a report, and a for
   refused sign-in re-send the link, which is the whole recovery path; the
   resend and the failure states are worded generically so neither becomes an
   account-existence oracle.
+- **Two-factor protects the password, not the other ways in.** With it on, an
+  email or handle and password get a session only after a code (authenticator
+  app, email or backup code), unless the person trusted that browser in the last
+  30 days. Google, its One Tap, Discord and Twitch never ask for a MyTuums code:
+  the app relies on the provider's own sign-in, and on whatever second factor the
+  person set up there. A passkey does not ask either, because it is the second
+  factor. Better Auth works this way (its two-factor hook runs only on
+  `/sign-in/email` and `/sign-in/username`) and it is kept on purpose. So an
+  account with two-factor on is only as safe as the provider accounts that can
+  open it, and a provider need not be linked beforehand: one that reports the
+  account's address as verified links itself at that sign-in (see
+  `trustedOrigins` below). `auth.int.test.ts` pins the password half,
+  `auth-linking.int.test.ts` the provider half.
 - **OAuth credentials are all-or-nothing per provider.** A half-configured
   pair must not render a button that fails at the token exchange; the server
   refuses to boot on one.

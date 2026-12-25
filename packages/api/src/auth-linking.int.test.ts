@@ -285,6 +285,25 @@ describe("Google sign-in to an existing verified account", () => {
   });
 });
 
+describe("provider sign-in to an account with two-factor on", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it.each(["discord", "twitch", "google"] as const)(
+    "gives a session through %s without asking for a code",
+    async (provider) => {
+      const test = await testHelpers();
+      const email = `two-factor+${randomUUID()}@example.com`;
+      await test.saveUser(test.createUser({ email, emailVerified: true }));
+      await db.update(user).set({ twoFactorEnabled: true }).where(eq(user.email, email));
+      const { cookie } = await signInThrough(provider, email, true);
+      const session = await providerAuth.api.getSession({ headers: new Headers({ cookie }) });
+      expect(session?.user).toMatchObject({ email, twoFactorEnabled: true });
+    },
+  );
+});
+
 /** What a provider hands over besides the identity must not reach the database. */
 describe("what is kept from a provider", () => {
   const NO_TOKENS = {
