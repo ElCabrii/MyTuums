@@ -86,6 +86,10 @@ test("mobile messages have no invisible delete target and require a hold then an
       response.ok(),
   );
   await actions.getByRole("button", { name: "Delete message", exact: true }).click();
+  await page
+    .getByRole("dialog", { name: "Delete this message?" })
+    .getByRole("button", { name: "Delete", exact: true })
+    .click();
   await deleted;
   await expect(message).toHaveCount(0);
   await page.reload();

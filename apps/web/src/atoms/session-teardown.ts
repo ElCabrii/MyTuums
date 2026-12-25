@@ -2,6 +2,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import {
   blockDialogAtom,
   deletePostDialogAtom,
+  deleteMessageDialogAtom,
   editPostDialogAtom,
   reportDialogAtom,
 } from "@/atoms/dialog-targets";
@@ -102,6 +103,7 @@ export function clearViewerState(queryClient: QueryClient): void {
   store.set(reportDialogAtom, null);
   store.set(blockDialogAtom, null);
   store.set(deletePostDialogAtom, null);
+  store.set(deleteMessageDialogAtom, null);
   store.set(editPostDialogAtom, null);
   store.set(shareDialogAtom, null);
 

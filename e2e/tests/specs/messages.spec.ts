@@ -154,6 +154,41 @@ test.describe("messages", () => {
     expect(await pageScroll()).toBeLessThanOrEqual(0);
   });
 
+  // Only a browser drops focus from a button that is switched off, or knows which of
+  // the desktop and touch controls it shows. Both once sent focus to the top of the page.
+  test("deleting a message asks first and keeps the keyboard's place, refused or not", async ({
+    page,
+    db,
+  }) => {
+    const friend = await db.createUser(uniqueUser("regret"));
+    const id = await db.seedConversation(friend.id, await db.getUserId(ALICE.username), 3);
+    await page.goto(`/messages/${id}`);
+    // Alice wrote the last one.
+    const row = page.locator("[data-slot='message-row']").last();
+    const opener = row.getByRole("button", { name: "Delete message" });
+    const dialog = page.getByRole("dialog", { name: "Delete this message?" });
+    const confirm = dialog.getByRole("button", { name: "Delete", exact: true });
+
+    await page.route("**/api/v1/messages/*", (route) =>
+      route.request().method() === "DELETE" ? route.abort() : route.fallback(),
+    );
+    await opener.press("Enter");
+    await confirm.press("Enter");
+    await expect(dialog.getByRole("alert")).toBeVisible();
+    await expect(confirm).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(opener).toBeFocused();
+    await expect(row).toContainText("Message 3 of 3");
+
+    await page.unroute("**/api/v1/messages/*");
+    await opener.press("Enter");
+    await confirm.press("Enter");
+    await expect(row).toHaveText("Message deleted");
+    await expect(row).toBeFocused();
+    await page.reload();
+    await expect(row).toHaveText("Message deleted");
+  });
+
   test("a first message lands as a request, accepting moves it to the inbox, and the reply arrives live", async ({
     page,
     bobPage,

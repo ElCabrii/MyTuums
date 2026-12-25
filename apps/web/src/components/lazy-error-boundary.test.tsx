@@ -110,6 +110,7 @@ it("lets someone dismiss a global dialog that could not load, and tells them aga
         ReportDialog: none,
         BlockDialog: none,
         DeletePostDialog: none,
+        DeleteMessageDialog: none,
         EditPostDialog: none,
         QuoteDialog: none,
         ShareDialog: Stale,

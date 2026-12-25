@@ -12,6 +12,7 @@ import {
   reportDialogAtom,
   blockDialogAtom,
   deletePostDialogAtom,
+  deleteMessageDialogAtom,
   editPostDialogAtom,
   quoteDialogAtom,
 } from "@/atoms/dialog-targets";
@@ -37,6 +38,7 @@ it("#355 loads no global dialog at startup and opens only the requested dialog",
     ReportDialog: deferredDialog("report"),
     BlockDialog: deferredDialog("block"),
     DeletePostDialog: deferredDialog("delete"),
+    DeleteMessageDialog: deferredDialog("delete message"),
     EditPostDialog: deferredDialog("edit"),
     QuoteDialog: deferredDialog("quote"),
     ShareDialog: deferredDialog("share", ShareDialog),
@@ -92,6 +94,10 @@ it("#355 loads no global dialog at startup and opens only the requested dialog",
   await waitFor(() =>
     expect([...loaded]).toEqual(["share", "report", "block", "delete", "edit", "quote"]),
   );
+  act(() => {
+    store.set(deleteMessageDialogAtom, "message-1");
+  });
+  await waitFor(() => expect([...loaded]).toContain("delete message"));
 });
 
 type Store = Awaited<ReturnType<typeof renderWithProviders>>["store"];
@@ -109,6 +115,12 @@ const sendingDialogs = [
     open: (store: Store) => store.set(deletePostDialogAtom, "post-1"),
     submit: m.post_delete_submit(),
     error: m.post_delete_error(),
+  },
+  {
+    dialog: "Delete message",
+    open: (store: Store) => store.set(deleteMessageDialogAtom, "message-1"),
+    submit: m.messages_delete_submit(),
+    error: m.messages_delete_error(),
   },
   {
     dialog: "Block",

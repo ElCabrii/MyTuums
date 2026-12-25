@@ -17,6 +17,7 @@ import type {
   MessageRequestItem,
   SentMessage,
 } from "@/lib/api-types";
+import { deleteMessageDialogAtom } from "@/atoms/dialog-targets";
 import { protectedProductReadyAtom } from "@/atoms/query-readiness";
 import { viewerIdAtom } from "@/atoms/session";
 import {
@@ -493,8 +494,12 @@ export const deleteMessageAtom = atomWithMutation<
         },
       };
     },
-    onError: (_error, _variables, context) => {
-      rollbackIfCurrent(queryClient, get(viewerIdAtom), context);
+    onError: (_error, { messageId }, context) => {
+      const viewerId = get(viewerIdAtom);
+      rollbackIfCurrent(queryClient, viewerId, context);
+      if (!context?.viewerId || viewerId !== context.viewerId) return;
+      // Its dialog shows the error, unless it was closed while the request waited offline.
+      if (get(deleteMessageDialogAtom) !== messageId) toast.error(m.messages_delete_error());
     },
     onSuccess: (_message, _variables, context) => {
       if (!context?.viewerId || get(viewerIdAtom) !== context.viewerId) return;
