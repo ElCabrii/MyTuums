@@ -28,10 +28,10 @@ import { store } from "@/lib/store";
  * server sign-out request that precedes it, or block the other families.
  *
  * What is *not* here: the auth-local flags `signOutAtom` resets
- * (`authErrorAtom`, `twoFactorMethodsAtom`, the two-factor offer). Those are
- * sign-in flow state rather than viewer-owned cache, and two of the three are
- * defined in `atoms/auth.ts` itself — reaching back for them would make this
- * module and its only caller import each other.
+ * (`authErrorAtom`, `twoFactorMethodsAtom`). Those are sign-in flow state
+ * rather than viewer-owned cache, and they are defined in `atoms/auth.ts`
+ * itself — reaching back for them would make this module and its only caller
+ * import each other.
  */
 
 /** Sweeps a family's `remove()` across every param it has ever created. */

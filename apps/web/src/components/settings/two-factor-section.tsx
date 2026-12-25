@@ -20,11 +20,7 @@ import { TotpSecretFallback } from "@/components/settings/totp-secret-fallback";
 import { m } from "@/paraglide/messages.js";
 import { QRCode } from "@/components/lazy-qr-code";
 
-/**
- * The settings card for enrolling, verifying and disabling two-factor. Shares
- * its panel atoms with the `/welcome` one-time offer (see `TwoFactorOffer` in
- * routes/welcome.tsx) so the two enrolments cannot drift.
- */
+/** The settings card for enrolling, verifying and disabling two-factor. */
 export function TwoFactorSection() {
   const viewer = useAtomValue(viewerAtom);
   const panel = useAtomValue(twoFactorPanelAtom);

@@ -41,9 +41,7 @@ export const twoFactorSetupAtom = atom<TwoFactorSetup | null>(null);
  *
  * Collapsed by default: the secret IS the second factor, so it should not sit
  * on screen — over a shoulder, or in a screen share — for people who scanned
- * the QR code and never needed it. Shared atoms rather than component state so
- * the settings card and the `/welcome` offer cannot drift, the same reason the
- * panel atoms above are shared.
+ * the QR code and never needed it.
  *
  * Neither is persisted, and `openTwoFactorPanelAtom` resets both, so the
  * fallback re-collapses whenever enrolment is left or restarted — it can never
