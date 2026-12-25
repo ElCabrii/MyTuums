@@ -125,7 +125,8 @@ Apply retention rules documented in docs/product.md.
 ## Auth & security
 
 Better Auth supports verified password authentication, OAuth,
-passkeys and two-factor authentication.
+passkeys and two-factor authentication. Only a password sign-in asks for a
+two-factor code; provider sign-ins and passkeys never do.
 
 Native apps sign in through the system browser (RFC 8252 with PKCE) and
 receive a Better Auth session as a bearer token (`bearer()` plugin with
@@ -181,6 +182,10 @@ Playwright HTTP and browser journeys against isolated resources.
 Follow TESTING_STRATEGY.md. Verify UI changes in a browser.
 
 ## Decisions log
+
+2026-12-25 — The ranked feeds score only a post's first five different hashtags and ignore what people do on their own posts: an author's likes, reposts and replies add no score, and reposting your own post is no ranked event (needs approval) — a stranger's post stuffed with games outscored a fresh post by a followed author for every fan of one of them (18 against 11, up to 31), and a self-repost made an old post fresh again. A favorite game among the first five tags still scores 18, like a post with that one tag. A feed reads past self-reposts, so 5,000 from one account in a week add up to 60 ms to a first page — rejected: ignoring every tag of a post that has more than five (punishes honest lists, and a stuffer would use five), scoring a self-repost at the post's own date (an old post would still come back, and could hide somebody else's repost), leaving own likes out inside the history query (2 → 44 ms with 5,000 of them).
+
+2026-12-25 — Google, One Tap, Discord and Twitch sign-ins never ask for a MyTuums two-factor code, now documented (needs approval) — Better Auth asks only after a password, and the provider has already authenticated the person. An account with two-factor on is therefore only as safe as the provider accounts that can open it (docs/security.md) — rejected: asking after a provider sign-in, which Better Auth has no option for, so it needs our own hook on the OAuth and One Tap callbacks.
 
 2026-12-24 — A deploy takes only its branch's latest commit on GitHub, from a checkout that does not change meanwhile, and ends when `/health` names that release (needs approval) — re-running an old CI run replaced the newer release that was live, and a healthy answer from the old version passed for the new one. `--allow-rollback` deploys an older commit on purpose; CI never passes it. Preview's `/health` sits behind Cloudflare Access: CI reads it only once `CF_ACCESS_CLIENT_ID` and `CF_ACCESS_CLIENT_SECRET` are added to `ci-fast.yml`, and until then a preview deploy ends with a `NOT VERIFIED` warning — rejected: accepting any healthy version.
 

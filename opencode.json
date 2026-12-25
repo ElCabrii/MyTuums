@@ -6,7 +6,10 @@
       "pnpm dlx *": "deny",
       "pnpx *": "deny",
       "npm exec *": "deny",
-      "bunx *": "deny"
+      "npm x *": "deny",
+      "bunx *": "deny",
+      "bun x *": "deny",
+      "yarn dlx *": "deny"
     }
   },
   "lsp": {

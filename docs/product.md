@@ -37,8 +37,8 @@ with interaction controls replaced by a sign-in link.
 - **Google One Tap.** _Configuration-dependent_ on `VITE_GOOGLE_CLIENT_ID`;
   it is offered only to visitors who have had a session before.
 - OAuth sign-ups arrive without a handle or date of birth, so `/welcome`
-  claims both before the account can be used. Two-factor is offered from
-  Settings; the automatic post-signup offer is dormant.
+  claims both before the account can be used. Two-factor is offered only in
+  Settings.
 - Email verification and password reset use the configured Cloudflare Email
   Service sender. Delivery failures are logged without recipients or capabilities;
   documented temporary failures receive bounded retries. Password accounts need
@@ -476,10 +476,10 @@ immediately and renders as processing until Stream finishes; a failed
 processing renders as unavailable in the thread. Reporting a media message
 snapshots the attachment beside the words, and the moderator's view of it is
 gated on that report — media of unreported messages is reachable by the
-conversation's participants only. The sender can delete their own message —
-a tombstone reads "message deleted", and the conversation's order and any
-report evidence survive; the tombstone hides the attachments with the words, and
-both are erased [after 30 days](#content-people-deleted).
+conversation's participants only. The sender can delete their own message, after
+a confirmation — a tombstone reads "message deleted", and the conversation's order
+and any report evidence survive; the tombstone hides the attachments with the words,
+and both are erased [after 30 days](#content-people-deleted).
 Each side can hide a conversation from their own list. Hidden is not
 sealed: the profile's Message action re-opens the shared history under a
 banner saying the conversation is hidden, and sending a message is what

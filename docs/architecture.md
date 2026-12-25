@@ -604,8 +604,11 @@ for paging.
    top-level posts, plus repost events scored on the original's features with
    the event's timestamp for freshness. Following carries only the viewer's
    and followed accounts' amplifications; global and Discover take any visible
-   reposter. Discover excludes the viewer's own originals but includes followed authors'
-   posts. Candidates are top-level, non-tombstoned posts inside a 7-day
+   reposter. An author's repost of their own post is no event: it neither brings
+   an old post back nor moves a recent one, and never replaces somebody else's
+   repost. The arm reads past those rows: 5,000 from one account in a week add up
+   to 60 ms to a first page. Discover excludes the viewer's own originals but
+   includes followed authors' posts. Candidates are top-level, non-tombstoned posts inside a 7-day
    window, widened to 30 days only when the 7-day pool holds fewer than
    `FEED_RANK_SPARSE_THRESHOLD` rankable candidates; the pool is capped at
    `FEED_RANK_POOL_LIMIT` (500, across both arms — never per arm), and each
@@ -613,8 +616,10 @@ for paging.
    account costs the same as a new one. Tombstoned (removed or deleted) rows
    never rank, and every history input is filtered to currently visible rows —
    hidden content lends no affinity and no topics, and bookmarks are never
-   read. The hashtag scan mirrors the client's linkifier charset and
-   boundaries, and the game filter's SQL prefilter is a superset re-checked
+   read. What the viewer did on their own posts lends none either: those likes and
+   reposts are dropped in JS after the limit, because leaving them out in SQL would
+   read past every one (2 to 44 ms with 5,000 of them). The hashtag scan mirrors
+   the client's linkifier charset and boundaries, and the game filter's SQL prefilter is a superset re-checked
    exactly in JS. A repost that a later visible one replaces is dropped before
    limiting (`rankOriginal`), so viral activity cannot consume the whole
    candidate budget. The original is joined laterally, once per repost, so the
@@ -629,8 +634,12 @@ for paging.
    priority order — favorite-game overlap (12), like affinity (7), the follow
    edge (5), repost affinity and reply-topic interest (3 each), log-scaled and
    capped popularity (3 total) — with exponential freshness decay off an
-   hourly-bucketed clock so scores stay identical across pages. Replying
-   anywhere in a thread counts as topic interest via a depth-bounded thread
+   hourly-bucketed clock so scores stay identical across pages. Overlap reads the
+   first `FEED_RANK_TAGS_PER_POST` (5) different tags of each post, the
+   candidate's and those in the viewer's history, so a post stuffed with games
+   reaches the fans of five at most; search and the game filter read every tag.
+   Popularity leaves out the author's own likes, reposts and replies, which the
+   counts on a card include. Replying anywhere in a thread counts as topic interest via a depth-bounded thread
    walk (root plus immediate parent per thread); the thread's author earns no
    endorsement from it. The repeated-author penalty (`1 / (1 + n * 0.12)`)
    applies after the pure score orders the pool: mild, deterministic, never a
@@ -659,7 +668,8 @@ for paging.
    continues through the remaining eligible authored/repost events newest
    first, without an age or total-post limit. It excludes the snapshot's IDs
    and events newer than the snapshot, and shows each original
-   once, at its latest visible event, in `(event_at, post_id)` keyset order.
+   once, at its latest visible event (an author's repost of their own post is
+   none), in `(event_at, post_id)` keyset order.
    The cursor retains the snapshot binding and adds this continuation key;
    existing offset-only cursors still work. The shared hydrator enforces the
    same live visibility, scope and exact game-token filters. Hidden or
@@ -668,9 +678,9 @@ for paging.
    persisted. The web observes the pagination control near the viewport and
    fetches another page only while the query is idle, retaining the manual
    Load more button. The authored and repost arms each carry the cursor, the
-   order and the limit, and drop a row that a later visible repost replaces
-   (`not exists`), so each walks `post_created_idx` or `post_repost_created_idx`
-   newest first and can stop once the page is full. The repost arm shares the
+   order and the limit, and drop a row that a later visible repost by anyone but
+   the author replaces (`not exists`), so each walks `post_created_idx` or
+   `post_repost_created_idx` newest first and can stop once the page is full. The repost arm shares the
    lateral join above, so a low row estimate no longer makes it sort the whole
    history. An arm still reads the remaining history when Postgres expects less
    than a page from it, and in Following when a search, or a follow list past
