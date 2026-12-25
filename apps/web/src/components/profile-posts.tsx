@@ -133,9 +133,9 @@ export function ProfilePosts() {
       {isOwnProfile && (filter === "all" || filter === "posts") && <PostComposer />}
 
       {/*
-        The selected profile view maps to the corresponding `post.list` mode;
-        the home timelines remain top-level-only. See the input's doc comment
-        in packages/api/src/posts.ts.
+        The selected profile view maps to the filters `feedParams` sends to
+        `GET /api/v1/users/{userId}/posts`; the home timelines remain
+        top-level-only.
       */}
       {filter === "steam" ? (
         <LazyErrorBoundary>

@@ -354,7 +354,7 @@ app's build from the same origin.
 - **Callback URLs given to better-auth must be absolute**
   (`window.location.origin`). A relative one resolves against the API origin
   and dead-ends in dev.
-- **`updateUser` goes through the auth client, never a server procedure.**
+- **`updateUser` goes through the auth client, never an `/api/v1` route.**
   `packages/auth`'s database hooks are the single enforcement point for
   user-field rules.
 - **Never edit `src/components/ui`.** Those are upstream shadcn primitives;

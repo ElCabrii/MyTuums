@@ -15,8 +15,8 @@ import { m } from "@/paraglide/messages.js";
  * `editPostDialogAtom`, so the kebab on any card opens the same instance.
  *
  * v1 is text-only (issue #264): the composer here sends no attachments and
- * the ones the post already has are untouched — `post.edit` rewrites `content`
- * and nothing else, so the images ride along unchanged.
+ * the ones the post already has are untouched — `PATCH /api/v1/posts/{postId}`
+ * rewrites `content` and nothing else, so the images ride along unchanged.
  *
  * The body lives in `EditPostDialogBody`, mounted only while a target is set:
  * the mutation atom is read there, so closing the dialog unmounts its last
@@ -83,7 +83,7 @@ function EditPostDialogBody({
           stays out and the existing attachments are not offered for removal.
           `existingAttachmentCount` is what lets the text be saved down to
           empty on a post that carries images — the same cross-field rule
-          `post.edit` enforces against the row's own attachments. */}
+          the edit route enforces against the row's own attachments. */}
       <div className="min-w-0 pb-2 sm:px-2">
         <ComposerForm
           author={viewer}
@@ -93,8 +93,8 @@ function EditPostDialogBody({
             editPost.mutate({ postId: target.postId, content });
           }}
           isPending={editPost.isPending}
-          // The server's own refusal, not the generic one: every refusal
-          // `post.edit` makes has a distinct reason, and the dialog is the only
+          // The server's own refusal, not the generic one: every refusal the
+          // edit route makes has a distinct reason, and the dialog is the only
           // place it can be said.
           errorMessage={
             editPost.isError ? localizeApiError(editPost.error, m.post_edit_error()) : null

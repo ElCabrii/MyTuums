@@ -765,7 +765,7 @@ describe("PostCard", () => {
       expect(screen.queryByRole("button", { name: m.post_quote() })).not.toBeInTheDocument();
       // The redaction boundary covers the link preview too (issue #260): a
       // redacted original has null content, hence no first URL, so no
-      // `linkCard` probe is ever mounted for it — the card cannot leak what
+      // link-card probe is ever mounted for it — the card cannot leak what
       // the redaction took away.
       expect(postRest.linkCard).not.toHaveBeenCalled();
     });

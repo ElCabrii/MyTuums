@@ -22,9 +22,9 @@ export interface FollowResult {
  * The caches this module writes, listed once so the pre-patch cancel has a
  * single inventory to iterate (issue #127). A person's follow state lives in
  * four shapes at once — their profile object, any follower/following list row,
- * and any `search.users` result row — and {@link patchFollowState} /
+ * and any user-search result row — and {@link patchFollowState} /
  * {@link restoreFollowCaches} sweep exactly these prefixes, plus the
- * ranked-feed suggestion rows inside the `post.list` prefix (issue #305).
+ * ranked-feed suggestion rows inside the post-list prefix (issue #305).
  * {@link beginFollowPatch} cancels this inventory before writing, so a caller
  * can't cancel a shorter list and let an in-flight refetch overwrite the
  * patch with pre-click state.
@@ -44,7 +44,7 @@ export const FOLLOW_CACHE_KEYS = [
 /**
  * A person's follow state is cached in five shapes at once: their profile
  * (a flat object), any follower/following list they appear in (paginated),
- * any `search.users` result row (paginated — the search page renders a
+ * any user-search result row (paginated — the search page renders a
  * live follow button off it), and any ranked-feed Who-to-Follow suggestion
  * row (issue #305 — Discover renders live follow buttons off it). This reads
  * whichever cache happens to hold them rather than from a prop: a prop is a
@@ -79,7 +79,7 @@ export function readCachedIsFollowing(queryClient: QueryClient, userId: string):
   );
 }
 
-/** Finds a cached profile by user id — `byUsername` entries are keyed by username, so the match is a scan. */
+/** Finds a cached profile by user id — profile entries are keyed by username, so the match is a scan. */
 function cachedProfile(queryClient: QueryClient, userId: string): Profile | undefined {
   return queryClient
     .getQueriesData<Profile>({ queryKey: profileQueryKeyPrefix })
@@ -117,7 +117,7 @@ function setFollowFlagInListCaches(
 }
 
 /**
- * Same sweep as {@link setFollowFlagInListCaches}, over `search.users` rows.
+ * Same sweep as {@link setFollowFlagInListCaches}, over user-search rows.
  * Search rows carry no follower counts — only the viewer-relative flag — so
  * the flip is the whole patch. Without it, a search-result button would sit
  * stale until the results were refetched.
@@ -147,7 +147,7 @@ function setFollowFlagInSearchCaches(
 /**
  * Whether a cached query holds ranked suggestion rows at all (issue #305).
  * The `beginFollowPatch` cancel predicate uses this so a follow click
- * cancels only the `post.list` entries that actually carry suggestions —
+ * cancels only the post-list entries that actually carry suggestions —
  * never the whole feed inventory on every click.
  */
 export function queryHoldsSuggestions(query: Query): boolean {
@@ -273,7 +273,7 @@ export interface FollowSnapshot {
    */
   viewerFollowingDelta: number | undefined;
   /**
-   * This person's suggestion rows, one per `post.list` entry that held one
+   * This person's suggestion rows, one per post-list entry that held one
    * (issue #305). A single flag cannot restore them: a row the profile and
    * list caches never saw may hold a different value, and every row carries
    * its own `hasRequested` besides the flag — so each row's own pre-update
@@ -293,7 +293,7 @@ export interface SuggestionRowSnapshot {
 }
 
 /**
- * Captures this person's suggestion rows across the `post.list` entries —
+ * Captures this person's suggestion rows across the post-list entries —
  * at most one row per entry, the first page hit wins per entry since every
  * page of one ranking repeats the same snapshot block.
  */
@@ -378,7 +378,7 @@ export function beginFollowPatch(
 ): FollowSnapshot {
   // Cancelling the exact keys this module is about to write stops an in-flight
   // refetch landing after the patch and overwriting it with pre-click server
-  // state. The suggestion rows ride the shared `post.list` prefix, so they
+  // state. The suggestion rows ride the shared post-list prefix, so they
   // are cancelled by predicate — only entries actually carrying suggestions
   // (see `queryHoldsSuggestions`), never the whole feed inventory.
   for (const queryKey of FOLLOW_CACHE_KEYS) {

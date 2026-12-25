@@ -921,8 +921,8 @@ function PostActions({
 /**
  * Suspend, ban (staff), or lift whatever the account is already under.
  *
- * The lift is staff-only, matching `unbanUser`'s `staffProcedure` gate
- * server-side (`packages/api/src/moderation.ts`) — the same reasoning as Ban
+ * The lift is staff-only, matching the unban route's own gate
+ * (`packages/api/src/rest/moderation/routes.ts`) — the same reasoning as Ban
  * below: a moderator who saw the button would have it 403 on click.
  */
 function UserActions({

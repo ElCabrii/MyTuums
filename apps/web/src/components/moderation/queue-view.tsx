@@ -179,7 +179,7 @@ function personOf(preview: CasePreview) {
  * scanned, not read, and severity is the only thing in it that decides order
  * of work.
  *
- * The second line is the target preview `moderation.queue` now returns. It is
+ * The second line is the target preview the queue route returns. It is
  * what makes the list triageable at all: a row of counts and reason codes
  * says how much is waiting but nothing about which case to open first, so the
  * only way to find the one that matters was to open every one of them.

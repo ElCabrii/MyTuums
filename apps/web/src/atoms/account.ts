@@ -290,7 +290,7 @@ export const saveLocalePreferenceAtom = atom(
  *
  * Goes through `authClient.updateUser` like the preferences above — `isPrivate`
  * is an `additionalFields` boolean the server accepts. The session carries it
- * back (returned fields), and `byUsername` reads it from the row, so the
+ * back (returned fields), and the profile route reads it from the row, so the
  * profile's locked branch flips once the viewer's own profile query is
  * invalidated below.
  */
@@ -310,7 +310,7 @@ export const saveIsPrivateAtom = atom(
         return false;
       }
 
-      // The viewer's own profile header reads `isPrivate` off `byUsername`,
+      // The viewer's own profile header reads `isPrivate` off the profile query,
       // not off the session — invalidate it so the toggle reflects without a
       // reload. The handle is stable across this write, unlike a handle
       // change, so no family removal is needed.

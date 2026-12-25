@@ -82,10 +82,10 @@ function ReplyBox(props: ComponentProps<typeof ReplyComposer>) {
 /**
  * The `/post/$postId` page: the ancestor chain above the focused post, the
  * post itself, the reply composer, and the reply feed. Since 0.4.0 this is
- * the app's PUBLIC page — a signed-out visitor reads the thread (the
- * anonymous read modes of `post.thread`/`post.list`), sees the reply and
- * like counts as plain text, and is offered the sign-in link instead of the
- * composer (which self-gates to null without a session anyway).
+ * the app's PUBLIC page — a signed-out visitor reads the thread
+ * (`GET /api/v1/posts/{postId}` and its `/replies` answer anyone), sees the
+ * reply and like counts as plain text, and is offered the sign-in link instead
+ * of the composer (which self-gates to null without a session anyway).
  */
 export function ThreadPage() {
   const { postId } = routeApi.useParams();

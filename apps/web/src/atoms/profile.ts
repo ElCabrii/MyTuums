@@ -6,7 +6,7 @@ import { profileQueryOptions } from "@/lib/query-definitions";
 /**
  * One query atom per handle, shared by every component that reads that
  * handle's profile. `ProfileLayout` and `ProfilePosts` both need
- * `user.byUsername`; before this they issued the query independently and
+ * `profileQueryOptions`; before this they issued the query independently and
  * relied on TanStack's key-based dedup to collapse them into one request.
  * That worked, but it was incidental — two components that happen to build
  * the same query key. Reading `profileAtomFamily(username)` from both makes

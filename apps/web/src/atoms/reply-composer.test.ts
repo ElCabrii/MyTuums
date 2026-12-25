@@ -78,7 +78,7 @@ describe("createReplyAtomFamily", () => {
 
     expect(singletonStore.get(replyDraftAtomFamily("parent-1"))).toBe("");
     // Two prefixes: the reply list / profile feed under the post lists, and the
-    // parent's (and every ancestor's) `replyCount` under `post.thread`.
+    // parent's (and every ancestor's) `replyCount` under the threads.
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: postListQueryKeyPrefix });
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: threadQueryKeyPrefix });
 

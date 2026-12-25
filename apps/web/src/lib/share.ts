@@ -14,7 +14,7 @@ export function postPermalinkUrl(postId: string): string {
 /**
  * Copies the permalink to the clipboard and confirms it with a toast — a
  * silent clipboard write would leave the reader unsure anything happened.
- * Client-side only by design; there is no procedure to call and nothing to
+ * Client-side only by design; there is no route to call and nothing to
  * persist. A clipboard that refuses (permissions, insecure context) must not
  * masquerade as success — the link is NOT on it yet.
  */

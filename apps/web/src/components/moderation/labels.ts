@@ -71,7 +71,7 @@ export function roleLabel(role: string): string {
 /**
  * Translates a report-reason code into user-facing copy. The codes are the
  * contract (checked into `report`'s check constraint in packages/db and
- * accepted verbatim by `moderation.report`) — the fallback keeps an unknown
+ * accepted verbatim by `POST /api/v1/reports`) — the fallback keeps an unknown
  * code rendering as itself.
  */
 export function reasonLabel(reason: string): string {

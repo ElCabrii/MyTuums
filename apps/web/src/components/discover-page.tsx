@@ -38,7 +38,7 @@ const FILTER_DEBOUNCE_MS = 300;
  * game filter the feedback asked for, and the Who-to-Follow module above the
  * posts.
  *
- * Both filters compose as AND through `post.list`'s `q` + `gameSlug` (the
+ * Both filters compose as AND through the feed route's `q` + `gameSlug` (the
  * game slug resolves server-side to its hashtag key and matches `#key` in
  * post text, the same substring rule the `#tag` search link uses). A hashtag
  * click lands here as `?game=slug`; the game picker below writes the same

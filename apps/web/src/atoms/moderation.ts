@@ -65,7 +65,8 @@ function restMutation<TData, TVariables>(options: MutationOptions<TData, Error, 
 
 /**
  * A reference to a moderation case target — what the queue rows hold, what the
- * dialogs carry, and the payload of `moderation.case`.
+ * dialogs carry, and the path of
+ * `GET /api/v1/moderation/cases/{targetType}/{targetId}`.
  */
 export type { CaseRef } from "@/lib/query-definitions";
 
@@ -131,8 +132,8 @@ export const auditLogAtom = atomWithInfiniteQuery((get) => ({
 /**
  * One query atom per case. Keyed on the case ref (encoded) so the queue rows
  * that open the case dialog and the dialog's own refetch share a single
- * observer — an action invalidating `moderation.case` refreshes exactly the
- * open case.
+ * observer — an action invalidating `moderationCaseKeyPrefix` refreshes exactly
+ * the open case.
  */
 const caseFamily = atomFamily((key: string) =>
   atomWithQuery((get) => ({
@@ -171,7 +172,7 @@ let teamSearchTimer: ReturnType<typeof setTimeout> | undefined;
 export const setTeamSearchAtom = atom(null, (_get, set, q: string) => {
   set(teamSearchInputAtom, q);
   // Canonicalised here for the same reasons as `setSearchQueryAtom`: the
-  // procedure trims its own input, so equivalent queries should share one
+  // route trims its own input, so equivalent queries should share one
   // cache key and whitespace alone should stay disabled rather than becoming
   // a request the server must reject.
   const normalized = q.trim();

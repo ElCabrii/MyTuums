@@ -24,10 +24,10 @@ import { getLocale } from "@/paraglide/runtime.js";
 
 /**
  * The audit log — every moderation action, newest first, keyset-paginated.
- * Staff-only (the tab is hidden below staff, and `moderation.auditLog` denies
- * below staff server-side regardless). The four-state skeleton is the shared
- * `PaginatedState`; the loaded state's rows live in a table, which is this
- * component's own content.
+ * Staff-only (the tab is hidden below staff, and the server refuses
+ * `GET /api/v1/moderation/actions` below staff regardless). The four-state
+ * skeleton is the shared `PaginatedState`; the loaded state's rows live in a
+ * table, which is this component's own content.
  *
  * A table, and only a table, at every width: `Table` scrolls horizontally
  * inside its own container, and a second card-shaped rendering for narrow

@@ -167,7 +167,7 @@ export function makeThread(overrides: Partial<Thread> = {}): Thread {
 
 /**
  * A minimal moderation queue row — mirrors the merged-case shape
- * `moderation.queue` returns (`packages/api/src/moderation-queue.ts`'s
+ * `GET /api/v1/moderation/cases` returns (`packages/api/src/moderation-queue.ts`'s
  * `MergedCase`). No open reports and no appeal by default; a real case
  * always has at least one of the two.
  *
@@ -233,8 +233,8 @@ export function makeUserPreview(
 
 /**
  * A minimal moderation case detail for the post branch — the shape
- * `moderation.case` returns for a post target (raw content, tombstone
- * fields, the moderator's author projection).
+ * `GET /api/v1/moderation/cases/post/{targetId}` returns (raw content,
+ * tombstone fields, the moderator's author projection).
  */
 export function makeModerationCaseDetail(
   overrides: Partial<Extract<ModerationCaseDetail["target"], { kind: "post" }>> = {},
@@ -244,7 +244,7 @@ export function makeModerationCaseDetail(
     targetType: "post",
     targetId: crypto.randomUUID(),
     reports: [],
-    // A plain empty list: `moderation.case` returns every open appeal against
+    // A plain empty list: the case route returns every open appeal against
     // the target, so the field is an array whose emptiness is the "no open
     // appeal" case. (It used to be a single appeal typed as always-present,
     // which needed a cast here to stay truthful about the wire's null.)
@@ -277,10 +277,10 @@ export function makeModerationCaseDetail(
 
 /**
  * A minimal moderation case detail for the user branch — the shape
- * `moderation.case` returns for a user target (role and ban state, no raw
- * content). A distinct factory from {@link makeModerationCaseDetail} rather
- * than a union parameter: the two branches share almost no fields, and a
- * caller always knows which one it's building.
+ * `GET /api/v1/moderation/cases/user/{targetId}` returns (role and ban state,
+ * no raw content). A distinct factory from {@link makeModerationCaseDetail}
+ * rather than a union parameter: the two branches share almost no fields, and
+ * a caller always knows which one it's building.
  */
 export function makeUserModerationCaseDetail(
   overrides: Partial<Extract<ModerationCaseDetail["target"], { kind: "user" }>> = {},
@@ -313,7 +313,7 @@ export function makeUserModerationCaseDetail(
 }
 
 /**
- * A minimal moderation report row — `moderation.case`'s `reports` shape.
+ * A minimal moderation report row — the case detail's `reports` shape.
  * Unresolved (`resolvedAt: null`) by default so the Actions card renders;
  * a test pinning a resolved state overrides the resolution fields.
  */
@@ -335,7 +335,7 @@ export function makeModerationReport(
   };
 }
 
-/** A minimal audit-log entry — `moderation.auditLog`'s row shape, no actor/target by default. */
+/** A minimal audit-log row of `GET /api/v1/moderation/actions`, no actor/target by default. */
 export function makeAuditEntry(overrides: Partial<AuditEntry> = {}): AuditEntry {
   return {
     id: crypto.randomUUID(),
@@ -356,7 +356,7 @@ export function makeAuditEntry(overrides: Partial<AuditEntry> = {}): AuditEntry 
   };
 }
 
-/** A minimal moderation-team roster entry — `moderation.team`'s row shape. */
+/** A minimal moderation-team roster row of `GET /api/v1/moderation/team-members`. */
 export function makeTeamMember(overrides: Partial<TeamMember> = {}): TeamMember {
   return {
     id: crypto.randomUUID(),
@@ -369,7 +369,7 @@ export function makeTeamMember(overrides: Partial<TeamMember> = {}): TeamMember 
   };
 }
 
-/** A minimal notification row — `notification.list`'s shape, a like by default. */
+/** A minimal row of `GET /api/v1/notifications`, a like by default. */
 export function makeNotification(overrides: Partial<NotificationItem> = {}): NotificationItem {
   return {
     id: crypto.randomUUID(),
@@ -388,7 +388,7 @@ export function makeNotification(overrides: Partial<NotificationItem> = {}): Not
   };
 }
 
-/** One ranked-feed follow suggestion — a `post.list` ranking row (issue #305). */
+/** One ranked-feed follow suggestion — a post-list ranking row (issue #305). */
 export function makeRankSuggestion(overrides: Partial<RankingSuggestion> = {}): RankingSuggestion {
   return {
     id: crypto.randomUUID(),
@@ -414,7 +414,7 @@ export function makeRanking(overrides: Partial<RankingMetadata> = {}): RankingMe
 }
 
 /**
- * One `post.list` page — chronological by default (`ranking: null`, no
+ * One post-list page — chronological by default (`ranking: null`, no
  * continuations), so existing feed fixtures keep reading as the
  * chronological contract they always pinned.
  */

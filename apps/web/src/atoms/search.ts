@@ -121,7 +121,7 @@ export const searchUsersFamily = atomFamily((q: string) =>
   }),
 );
 
-/** Same shape as {@link searchUsersFamily}, over `search.posts` results. */
+/** Same shape as {@link searchUsersFamily}, over post search results. */
 export const searchPostsFamily = atomFamily((q: string) =>
   atomWithInfiniteQuery((get) => {
     const base = searchPostsQueryOptions(q);

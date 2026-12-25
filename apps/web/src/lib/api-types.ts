@@ -59,13 +59,12 @@ export type UserSummary = FollowListUser;
 export type Profile = ProfileData;
 
 /**
- * The `search.typeahead` payload, now REST (`GET /api/v1/search/typeahead`)
- * with its dates hydrated by `src/api/rest-dates.ts`: up to five matching
- * profiles, plus a legacy always-empty `posts` field kept for rolling-deploy
- * compatibility.
+ * The `GET /api/v1/search/typeahead` payload with its dates hydrated by
+ * `src/api/rest-dates.ts`: up to five matching profiles, plus a legacy
+ * always-empty `posts` field kept for rolling-deploy compatibility.
  */
 export type { SearchPostsPage, SearchTypeahead, SearchUsersPage };
-/** One page of `search.users` — a keyset-paginated slice of user matches. */
+/** One user match in a page of `GET /api/v1/search/users`. */
 export type SearchUser = SearchUsersPage["items"][number];
 
 /**

@@ -152,7 +152,7 @@ export function MessageThreadPane({ conversationId }: { conversationId: string }
   // burn the reader's unread state.
   //
   // The sender does NOT gate this: the cursor advances through the newest
-  // displayed message even when it is the viewer's own — `message.send`
+  // displayed message even when it is the viewer's own — sending a message
   // never moves `lastReadAt`, so a reply sitting above an unacknowledged
   // incoming message must still clear it. The server accepts advancing
   // through an owned message.

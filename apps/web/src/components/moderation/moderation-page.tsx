@@ -13,7 +13,7 @@ import { m } from "@/paraglide/messages.js";
 /**
  * The moderation desk — queue for moderators and up, audit log and team for
  * staff and up. The route body, not the route: the gate is client-side
- * convenience (server procedures re-check every call), so the page renders
+ * convenience (the server re-checks every call), so the page renders
  * the forbidden card rather than redirecting when the role is missing.
  *
  * Wider than the reading pages (`max-w-4xl` against the feed's `max-w-2xl`):

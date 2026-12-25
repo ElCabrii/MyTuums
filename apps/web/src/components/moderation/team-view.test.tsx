@@ -132,7 +132,7 @@ describe("TeamView — set-role dialog", () => {
 
   it("submits the picked role for the opened member and closes the dialog", async () => {
     moderationApi.setRole.mockResolvedValue({ userId: "mod-1", role: "staff" });
-    // `setRole`'s `onSuccess` invalidates `moderation.team` (`atoms/moderation.ts`), and unlike
+    // `setRoleAtom`'s `onSuccess` invalidates the team query (`atoms/moderation.ts`), and unlike
     // the other files here the team query IS actively mounted, so this actually refetches —
     // an unstubbed resolution here logs React Query's "query data cannot be undefined" warning.
     moderationApi.team.mockResolvedValue({ items: [] });
@@ -208,8 +208,8 @@ describe("TeamView — set-role dialog", () => {
 
   it("offers a staff viewer only roles below their rank other than the target's current role", async () => {
     // Mirrors the server rule this dialog is a client mirror of
-    // (`packages/api/src/moderation.ts`'s `setRole`: granting staff or above
-    // requires admin, else FORBIDDEN). A staff viewer outranks this
+    // (`packages/api/src/moderation-actions.ts`'s `setRole`: granting staff or
+    // above requires admin, else FORBIDDEN). A staff viewer outranks this
     // moderator target, so Change role is offered, but the granted set must
     // stop at moderator — reverting `grantable` to always `ALL_ROLES` would
     // leave a staff viewer able to hand out staff/admin and this test is the
@@ -300,7 +300,7 @@ describe("TeamView — the account lookup", () => {
 
   it("promotes an account picked out of the lookup", async () => {
     moderationApi.setRole.mockResolvedValue({ userId: "user-1", role: "moderator" });
-    // Both queries are invalidated by `setRole`'s onSuccess and both are
+    // Both queries are invalidated by `setRoleAtom`'s onSuccess and both are
     // mounted here, so both actually refetch (see the roster test above).
     moderationApi.team.mockResolvedValue({ items: [] });
     moderationApi.searchUsers.mockResolvedValue({ items: [] });

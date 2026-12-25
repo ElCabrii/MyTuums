@@ -14,7 +14,7 @@ import { m } from "@/paraglide/messages.js";
  * Changing the @handle.
  *
  * The warning is not decoration. Every profile URL, every link anyone has ever
- * shared, and the `user.byUsername` cache key are all derived from this one
+ * shared, and the profile query's cache key are all derived from this one
  * column — changing it silently 404s the old address for everybody else. There
  * is no redirect from the old handle to the new one and no reservation of it,
  * so somebody else can claim it immediately afterwards.

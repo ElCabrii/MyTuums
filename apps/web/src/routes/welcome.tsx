@@ -29,7 +29,7 @@ export const Route = createFileRoute("/welcome")({
  * Where a sign-up finishes becoming a complete account.
  *
  * OAuth gives us a name, an email and an avatar but no handle — and this app's
- * profile URLs, follow lists and `user.byUsername` lookups are all keyed on
+ * profile URLs, follow lists and profile lookups are all keyed on
  * one. And every account must declare a date of birth to stand against the
  * 15+ rule (see `needsDobAtom`), which a social sign-up and any pre-rule
  * account has not done. `useRequireHandle` (mounted in `__root.tsx`) sends any

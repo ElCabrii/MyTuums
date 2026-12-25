@@ -170,7 +170,7 @@ export const sessionSettledAtom = atom((get) => get(sessionSettledStateAtom));
  *
  * The `username` plugin leaves `user.username` null on social sign-up and
  * offers no way to generate one, but every profile URL, follow list and
- * `user.byUsername` lookup keys on that column. Such an account has no profile
+ * profile lookup keys on that column. Such an account has no profile
  * page, cannot be followed, and used to fall through `header.tsx`'s
  * `user && handle` branch into rendering "Log in"/"Register" *while signed in*.
  *
