@@ -66,6 +66,9 @@ See [../TESTING_STRATEGY.md](../TESTING_STRATEGY.md).
   the real application boundary. Certificate lookup and synthetic Stream upload creation are the only permitted
   outbound requests; both are fulfilled locally. This models an already-authenticated Access visitor;
   production-entrypoint tests separately prove missing/invalid assertions fail.
+- `GAMING_API` is a real service binding, answered over RPC by `fakeGaming`, the fake
+  the API suites use (`GamingFixture` in `../apps/server/worker/tests/e2e-stream.ts`).
+  It accepts any well-formed Steam answer; checking a real one is MyTuums-Gaming's job.
 - Better Auth's limiter is disabled only in this fixture, because one client IP
   drives the whole suite. The API limiter uses the real Durable Object. Native
   auth counter enforcement has its own runtime tests.

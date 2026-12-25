@@ -607,7 +607,10 @@ safe-area inset.
   includes reposts without a separate `includeReposts` flag.
 - A profile carries a display name, lowercase handle, bio (160 characters),
   avatar, banner, join date, follower/following counts, and earned badges. Bios
-  use the same safe linkification as posts and replies.
+  use the same safe linkification as posts and replies. A display name, like a
+  group's name, must show something and can hold no control characters or marks
+  that reorder the text around it. A name that comes from a sign-in provider is
+  cleaned instead of refused.
 - Profiles are addressed by handle. A profile hidden by a block reads as "no
   such user"; a banned profile resolves to a suspended stub instead, without
   its authored profile fields, relationship counts or badges. A private
@@ -906,7 +909,11 @@ because each has a defined inverse.
 
 An appeal is opened one of two ways: from the link in the notification email,
 which works **signed out** (a banned user cannot sign in) for 7 days, or from a signed-in
-author's removed-post stub. A signed-in appellant is shown the post being
+author's removed-post stub. Before showing the form, the page checks whether
+the decision can still be appealed: a link that is expired, already used, or
+about a decision since undone or replaced says so at once, before anyone writes
+an appeal. If the check itself fails (no connection, maintenance, too many
+requests), the form shows anyway, and submitting decides. A signed-in appellant is shown the post being
 appealed — its original text, its images and the stated reason — above the
 form; signed out, the form stands alone, because a removal notice describes a
 post only its author may see. The removal email itself names the post the same
@@ -916,7 +923,8 @@ as such, and is reviewed by any moderator **except the one who took the
 original action, the appellant themselves, and anyone who does not outrank the
 account concerned**. Overturning an appeal applies the inverse action, which —
 like any action — emails the user. An appeal's own text is between 10 and 2000
-characters. If a moderator reverses the contested action directly, the appeal
+characters; the page and the server count the minimum the same way, so 😀 is one
+character, not two. If a moderator reverses the contested action directly, the appeal
 closes as `reversed` and leaves the queue; the inverse action still emails the
 affected user, but the appeal is not recorded as having been reviewed. If a
 newer moderation action replaces the contested action, the appeal closes as

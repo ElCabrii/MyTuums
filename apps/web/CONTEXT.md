@@ -425,7 +425,7 @@ app's build from the same origin.
 - **Moderation, blocks, reports and appeals are REST (plan 005 area 7).** The
   queue, case, audit log, team roster, user lookup, the blocked list and every
   action (report, block/unblock, remove/restore, resolve, suspend, ban, unban,
-  set role, appeal open/preview/review) go through the generated client. Their
+  set role, appeal check/open/preview/review) go through the generated client. Their
   query options live in `src/lib/query-definitions.ts`, and the cache prefixes
   the action sweeps invalidate (`moderationQueueKeyPrefix`, `moderationCaseKeyPrefix`,
   `moderationAuditLogKeyPrefix`, `moderationTeamKeyPrefix`,
@@ -438,10 +438,11 @@ app's build from the same origin.
   cast. The mutation atoms in `src/atoms/moderation.ts` keep their old variable
   shapes (`{ postId, reason }`) and map them to path and body in `mutationFn`.
   Failures are `RestApiError`s: the appeal page reads `status`/`code` from one
-  (`BAD_REQUEST` → invalid link, `UNAUTHORIZED` → sign-in prompt). Component
+  (`BAD_REQUEST` → invalid link, `UNAUTHORIZED` → sign-in prompt); from the check
+  that runs before the form, only `BAD_REQUEST` counts. Component
   tests stub the surface with `src/test/moderation-rest.ts` (one `vi.fn` per
   route, called with the pathname, query and parsed body). The audit log's
-  `details` names five typed fields; the UI reads none of them.
+  `details` names five typed fields; the log shows all but `reporterCount`.
 - **A link preview card belongs to its URL, not to the viewer (issue #260).**
   `PostCard` asks `firstLinkUrl` (exported by `linked-text.tsx`, the same
   scanner that renders the inline links) for the first URL only, and

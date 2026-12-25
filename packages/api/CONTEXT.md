@@ -21,7 +21,7 @@ mapping); `src/rest/contract.ts` and `src/rest/server.ts` assemble them, and
 (`post-service.ts`, `message-service.ts`, `videoAction`, …) with shared input
 rules (`post-input.ts`, `message-input.ts`, `moderation-inputs.ts`), so a rule
 has one definition. Areas: posts and feeds, videos, messages and groups,
-moderation (twenty routes; `POST /api/v1/appeals` is the signed-out write),
+moderation (twenty-one routes; `POST /api/v1/appeals` is the signed-out write),
 notifications, push, games, search, linked gaming accounts, and account/users/follows.
 `/events/messages` (the MessageHub stream) is not part of the API.
 
@@ -183,9 +183,10 @@ error-code enum for it.
 
 ### Gates and limits
 
-- **Exactly two REST routes are reachable without a session and are not public
-  reads.** `POST /api/v1/appeals` takes an HMAC token, because a banned user cannot
-  sign in to appeal; `POST /api/v1/native/sessions` takes a native app's one-time
+- **Exactly three REST routes are reachable without a session and are not public
+  reads.** `POST /api/v1/appeals` and its check, `POST /api/v1/appeals/checks`, take
+  an HMAC token, because a banned user cannot sign in to appeal;
+  `POST /api/v1/native/sessions` takes a native app's one-time
   PKCE code. Session-optional
   reads (`publicReadGates`) are the post thread, the reply modes of the post
   list, the link card and the public game directory. `src/rest/rest-gates.int.test.ts`
@@ -231,6 +232,7 @@ error-code enum for it.
   exists, then read. The common tail checks eligibility inside its conditional
   insert; the unique `token_nonce` and open-per-action indexes are the backstop.
   Nonce reuse beats an action match, and a reviewed appeal is final for fresh links.
+  `checkAppeal` uses the same adapters and refusals, without a lock or a write.
 
 ### Moderation
 

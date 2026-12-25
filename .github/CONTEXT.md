@@ -77,10 +77,11 @@ gates and the operator fallback are in
   and Rust generation, compilation and smoke tests) only when the spec, native
   transform, generator/test scripts or smoke sources change. It cleans old and
   generated clients on the shared runner. The native clients decode an unknown
-  error `code` instead of failing: Swift through the generator's
-  `enumUnknownDefaultCase`, Kotlin and Rust through an open string that
-  `scripts/native-openapi.jq` substitutes for the enum, so a new API error code is
-  additive for installed apps. The canonical spec keeps the exact enum.
+  error `code`, and a new value in a success answer, instead of failing: Swift through
+  the generator's `enumUnknownDefaultCase`, Kotlin and Rust through an open string that
+  `scripts/native-openapi.jq` substitutes for the enum, so both are additive for
+  installed apps. A one-value enum stays closed, because it tells the variants of a
+  union apart. The canonical spec keeps the exact enums.
 - `API compatibility` compares the PR's spec with its base using oasdiff and
   reports breaking changes. Errors fail unless the PR has `api-breaking`;
   adding or removing a label reruns the compatibility workflow. Its own tests

@@ -52,6 +52,7 @@ URLs remain disabled.
 | `POST /api/v1/native/sessions`             | a native app redeeming its one-time code; PKCE-bound, single-use, rate-limited by client address — see [native sign-in](native-auth.md)        |
 | `POST /monitoring`                         | the browser's error beacon — see [below](#the-browser-error-beacon-post-monitoring)                                                            |
 | `POST /api/v1/appeals`                     | the appeal intake: capability-gated, not session-gated — see below                                                                             |
+| `POST /api/v1/appeals/checks`              | whether that appeal would be accepted; same capability, writes nothing — see below                                                             |
 | post thread, list (reply modes), link card | session-optional reads; the list admits an anonymous caller only on its `parentId`/`continuationRootId` modes — the permalink's halves         |
 
 **`/api/auth/admin/*` returns 404 before the auth handler sees it.** The
@@ -117,7 +118,16 @@ oversized body (411/413). It is not unguarded — it is
   comparison performed before any database work, and only a holder of a valid
   link can get past it to consume budget.
 
-The route itself only validates the input shape. Everything the paragraph
+`POST /api/v1/appeals/checks` takes the same token or post id without a reason, needs
+no session either, and answers whether opening that appeal would be accepted now. It
+is not a new oracle: it runs the same target resolution and refusal expression as
+`openAppeal`, so a caller learns only what submitting would have told them, in the
+same words. It takes no lock, writes nothing and never spends the link; submitting
+decides again. It is a `POST` so that the token stays in the body, out of URLs and
+logs. Its body is bounded like any small REST body (413); the 411 rule stays specific
+to opening an appeal.
+
+Both routes only validate the input shape. Everything the capability list
 above describes is enforced in `packages/api/src/appeal-intake.ts`, which owns
 intake as one module: the two capability sources (the email link, and a
 signed-in author's own removed post — never a session on the token path, and
@@ -303,8 +313,8 @@ maintenance. Everything in it is untrusted: anyone can forge a report, and a for
   FORBIDDEN from every route — which is what covers the creation paths the
   sign-up hook cannot see (OAuth, passkey, and accounts predating the record).
   Deliberately reachable without consent, all outside the API: accepting, the
-  `/welcome` claim, signing out, and the documents themselves. So is
-  `POST /api/v1/appeals` — a banned
+  `/welcome` claim, signing out, and the documents themselves. So are
+  `POST /api/v1/appeals` and `POST /api/v1/appeals/checks` — a banned
   account must be able to appeal without first being asked to accept
   anything.
 - **A client cannot choose which documents it accepted, or when.** Consent sent
@@ -470,7 +480,9 @@ The Cloudflare client-IP contract is documented by
 exists after the handler's own branch work (an HMAC verify, or the removal
 lookup), so deriving it earlier would mean doing that work twice. It is never
 keyed on an IP, so the "no anonymous IP-keyed bucket" property holds there
-too.
+too. Opening an appeal spends `report:appeal:…` (20 a minute) and checking one
+spends `read:appeal:…` (300 a minute) on the same key, so reloading the page never
+uses up the tries at submitting.
 
 The twenty-two policies in `packages/api/src/rate-limit.ts` are per-minute:
 read 300, feedSnapshot 30, like 120, bookmark 120, favoriteGame 120, follow 60,

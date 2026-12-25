@@ -221,9 +221,11 @@ clients must check HTTP 426 before decoding typed errors.
 threaded on the context, never imported as module globals, so tests substitute
 fakes and one suite's limiter state cannot bleed into another's.
 
-Routes require a session, with two exceptions: the public reads
+Routes require a session, with three exceptions: the public reads
 (`publicReadGates`: the post thread and reply modes, link cards, the game
-directory) and the capability-gated `POST /api/v1/appeals`. See
+directory), the capability-gated `POST /api/v1/appeals` with its check
+(`POST /api/v1/appeals/checks`), and a native app's code exchange
+(`POST /api/v1/native/sessions`). See
 [security.md](security.md). Liveness and health are plain HTTP at `/live` and
 `/health`, not API routes.
 
@@ -524,7 +526,9 @@ need the Access-protected deployed checks.
    `packages/api/src/appeal-intake.ts`. The HMAC email link works signed out;
    the removed-post stub requires the author's session. Each way in proves
    its capability and spends its own budget before normalizing to an action,
-   appellant and nonce. One Postgres transaction conditionally inserts and reads the
+   appellant and nonce. Before it shows the form, the page asks
+   `POST /api/v1/appeals/checks`, which resolves the same target and gives the same
+   refusal without a lock or a write. One Postgres transaction conditionally inserts and reads the
    refusal if no row was created. The insert checks appealability, ownership,
    current/latest state and prior appeals. Nonce reuse takes precedence over
    an action match; a final review prevents fresh-link retries too. Shared
