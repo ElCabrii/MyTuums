@@ -1,7 +1,7 @@
 import { AppError } from "./errors.js";
 import { desc, eq, sql } from "drizzle-orm";
 import type { PgDatabase } from "@my-tuums/db";
-import { appeal, moderationAction, post } from "@my-tuums/db/schema";
+import { appeal, moderationAction, post, user } from "@my-tuums/db/schema";
 import type { AppealTokenSigner } from "./appeal-token.js";
 import { APPEALABLE_ACTIONS } from "./constants.js";
 import { moderationActionState } from "./moderation-state.js";
@@ -20,13 +20,16 @@ export interface OpenAppealArgs extends AppealRequest {
   charge?: (key: string) => Promise<void>;
 }
 
+/** Everything but the reason: what decides whether an appeal may be opened. */
+export type CheckAppealArgs = Omit<OpenAppealArgs, "reason">;
+
 interface AppealTarget {
   actionId: string;
   appellantId: string;
   nonce: string;
 }
 
-async function fromEmailToken(args: OpenAppealArgs, token: string): Promise<AppealTarget> {
+async function fromEmailToken(args: CheckAppealArgs, token: string): Promise<AppealTarget> {
   const payload = await args.appealToken.verify(token);
   if (!payload) {
     throw new AppError("BAD_REQUEST", {
@@ -39,7 +42,7 @@ async function fromEmailToken(args: OpenAppealArgs, token: string): Promise<Appe
 
 async function fromRemovedPostStub(
   db: PgDatabase,
-  args: OpenAppealArgs,
+  args: CheckAppealArgs,
   postId: string,
 ): Promise<AppealTarget> {
   if (!args.sessionUserId) throw new AppError("UNAUTHORIZED");
@@ -74,8 +77,22 @@ async function fromRemovedPostStub(
   };
 }
 
+/** The action and the account an appeal names, from whichever proof was given. */
+async function appealTarget(db: PgDatabase, args: CheckAppealArgs): Promise<AppealTarget> {
+  if ((args.token ? 1 : 0) + (args.postId ? 1 : 0) !== 1) {
+    throw new AppError("BAD_REQUEST", {
+      message: "Provide either an appeal link or the removed post.",
+    });
+  }
+  return args.token
+    ? fromEmailToken(args, args.token)
+    : fromRemovedPostStub(db, args, args.postId!);
+}
+
 function refusalExpression(target: AppealTarget) {
   return sql<string | null>`case
+    when not exists (select 1 from ${user} where ${user.id} = ${target.appellantId})
+      then 'This appeal link is no longer valid.'
     when ${moderationAction.action} not in (${sql.join(
       APPEALABLE_ACTIONS.map((action) => sql`${action}`),
       sql`, `,
@@ -96,16 +113,29 @@ function refusalExpression(target: AppealTarget) {
     else null end`;
 }
 
-/** Open one appeal from either capability: an emailed link or the author's removed post. */
-export async function openAppeal(db: PgDatabase, args: OpenAppealArgs) {
-  if ((args.token ? 1 : 0) + (args.postId ? 1 : 0) !== 1) {
+/**
+ * What {@link openAppeal} would answer now, so the page can say so before
+ * anyone writes a reason. It takes no lock and writes nothing: opening the
+ * appeal decides again.
+ */
+export async function checkAppeal(db: PgDatabase, args: CheckAppealArgs) {
+  const target = await appealTarget(db, args);
+  const [action] = await db
+    .select({ refusal: refusalExpression(target) })
+    .from(moderationAction)
+    .where(eq(moderationAction.id, target.actionId))
+    .limit(1);
+  if (!action || action.refusal) {
     throw new AppError("BAD_REQUEST", {
-      message: "Provide either an appeal link or the removed post.",
+      message: action?.refusal ?? "This appeal link is no longer valid.",
     });
   }
-  const target = args.token
-    ? await fromEmailToken(args, args.token)
-    : await fromRemovedPostStub(db, args, args.postId!);
+  return { appealable: true as const };
+}
+
+/** Open one appeal from either capability: an emailed link or the author's removed post. */
+export async function openAppeal(db: PgDatabase, args: OpenAppealArgs) {
+  const target = await appealTarget(db, args);
 
   return withTransactionRetry(() =>
     db.transaction(async (tx) => {

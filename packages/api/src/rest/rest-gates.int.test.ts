@@ -35,8 +35,8 @@ const routes = [
   ...videoRoutes,
   ...gamingRoutes,
 ].filter(
-  // Excluded because it has no gates: a banned account cannot sign in to appeal.
-  (route) => route.operationId !== "openAppeal",
+  // Excluded because they have no gates: a banned account cannot sign in to appeal.
+  (route) => route.operationId !== "openAppeal" && route.operationId !== "checkAppeal",
 );
 
 function concretePath(path: string) {
