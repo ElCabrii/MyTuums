@@ -312,12 +312,14 @@ export function installTestDisplayVariant<Creator>(creator: Creator): void {
  * frames again made a small one many times heavier. Only one with a side over
  * 4096 px goes through the codec.
  *
+ * Aborting `signal` ends the codec's worker, or a still's next encode, and rejects.
+ *
  * The returned File keeps the picker's name: it is transient — the server
  * mints its own object key and never persists a filename — and keeping it
  * leaves the composer's preview labels stable across processing. The File's
  * `type`, not its name, is what tells the truth about the bytes.
  */
-export async function createPostAttachmentImpl(file: File): Promise<File> {
+export async function createPostAttachmentImpl(file: File, signal?: AbortSignal): Promise<File> {
   const bytes = await refuseBeforeDecode(
     file,
     pickedImageMaxBytes(file.type),
@@ -328,13 +330,18 @@ export async function createPostAttachmentImpl(file: File): Promise<File> {
     if (acceptPostImage(bytes, file.type).ok) {
       return new File(gifWithoutMetadata(bytes), file.name, { type: file.type });
     }
-    return createAnimatedGifVariant(file, {
-      maxWidth: POST_ATTACHMENT_MAX_WIDTH,
-      maxHeight: POST_ATTACHMENT_MAX_HEIGHT,
-      maxBytes: POST_ATTACHMENT_MAX_BYTES,
-    });
+    return createAnimatedGifVariant(
+      file,
+      {
+        maxWidth: POST_ATTACHMENT_MAX_WIDTH,
+        maxHeight: POST_ATTACHMENT_MAX_HEIGHT,
+        maxBytes: POST_ATTACHMENT_MAX_BYTES,
+      },
+      signal,
+    );
   }
 
+  signal?.throwIfAborted();
   const bitmap = await decode(file);
 
   try {
@@ -355,6 +362,7 @@ export async function createPostAttachmentImpl(file: File): Promise<File> {
     const encodeType = await encodeTypeFor(file);
     let blob: Blob;
     while (true) {
+      signal?.throwIfAborted();
       // Assigning the dimensions clears the canvas, so redraw precedes every
       // encode attempt — including the retries below.
       canvas.width = width;
@@ -392,11 +400,12 @@ export async function createPostAttachmentImpl(file: File): Promise<File> {
  * Live binding so test harnesses can substitute a no-op attachment processor
  * and exercise composer flows without running the real image pipeline.
  */
-export let createPostAttachment: (file: File) => Promise<File> = createPostAttachmentImpl;
+export let createPostAttachment: (file: File, signal?: AbortSignal) => Promise<File> =
+  createPostAttachmentImpl;
 
 /** Test seam: swaps the attachment processor the composer calls through. */
 export function installTestPostAttachment<Processor>(processor: Processor): void {
-  // SAFETY: test processors implement the (file) => Promise<File> contract
+  // SAFETY: test processors implement the (file, signal) => Promise<File> contract
   // and resolve the upload object the composer forwards to the transport.
   createPostAttachment = processor as typeof createPostAttachment;
 }
@@ -420,17 +429,24 @@ function readFileBytes(file: File): Promise<Uint8Array<ArrayBuffer>> {
  * for a file refused (the first one is kept, staging continues after it) or
  * "limit" for a count or total-size stop (it overrides "invalid" and ends the
  * batch, keeping the files staged so far).
+ *
+ * `onProgress` gets the position of each file as its turn comes, from 1. Aborting
+ * `signal` ends the batch: the caller drops what this returns.
  */
 export async function stageImages(
   files: File[],
   staged: ComposerAttachment[],
   limits: { maxCount: number; maxTotalBytes: number },
+  { signal, onProgress }: { signal?: AbortSignal; onProgress?: (position: number) => void } = {},
 ): Promise<{ next: ComposerAttachment[]; error: "invalid" | "limit" | null }> {
   const next = [...staged];
   let totalBytes = next.reduce((sum, attachment) => sum + attachment.file.size, 0);
   let error: "invalid" | "limit" | null = null;
 
-  for (const file of files) {
+  for (const [index, file] of files.entries()) {
+    if (signal?.aborted) break;
+    onProgress?.(index + 1);
+
     if (file.size <= 0 || file.size > pickedImageMaxBytes(file.type)) {
       error ??= "invalid";
       continue;
@@ -459,7 +475,7 @@ export async function stageImages(
     // simply never joins.
     let processed: File;
     try {
-      processed = await createPostAttachment(file);
+      processed = await createPostAttachment(file, signal);
     } catch {
       error ??= "invalid";
       continue;

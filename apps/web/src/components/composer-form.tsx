@@ -102,9 +102,12 @@ export function ComposerForm({
    */
   verifyVideo?: VideoVerifier;
 }) {
-  const attachmentSelectionRef = useRef(0);
+  /** The images being prepared, and whether the draft they were picked for still stands. */
+  const stagingRef = useRef<{ controller: AbortController; isSameDraft: () => boolean }>(null);
+  const [staging, setStaging] = useState<{ position: number; total: number } | null>(null);
   const [attachmentError, setAttachmentError] = useState<string | null>(null);
-  const [attachmentsAreValidating, setAttachmentsAreValidating] = useState(false);
+  const [videoIsValidating, setVideoIsValidating] = useState(false);
+  const attachmentsAreValidating = videoIsValidating || staging !== null;
   const videoDraft = useAtomValue(videoDraftAtomFamily(mentionScope));
   const selectedVideo = onAttachmentsChange ? videoDraft : null;
   const selectVideo = useSetAtom(selectVideoAtomFamily(mentionScope));
@@ -143,6 +146,19 @@ export function ComposerForm({
     [previewUrls],
   );
 
+  // After each change and on leaving: images whose draft was discarded have nowhere to
+  // go, so stop preparing them. Navigation keeps the draft, and they still join it.
+  useEffect(() => () => {
+    const current = stagingRef.current;
+    if (current && !current.isSameDraft()) current.controller.abort();
+  });
+
+  const cancelStaging = () => {
+    stagingRef.current?.controller.abort();
+    stagingRef.current = null;
+    setStaging(null);
+  };
+
   const updateAttachments = (next: ComposerAttachment[]) => {
     onAttachmentsChange?.(next);
     setAttachmentError(null);
@@ -161,30 +177,35 @@ export function ComposerForm({
       // selection while this one is being judged (issue #404). The draft and
       // the upload transport start only after every check passes.
       setAttachmentError(null);
-      setAttachmentsAreValidating(true);
+      setVideoIsValidating(true);
       let verdict: VideoSelectionVerdict;
       try {
         verdict = await selectVideo(video, verifyVideo);
       } finally {
-        setAttachmentsAreValidating(false);
+        setVideoIsValidating(false);
       }
       setAttachmentError(verdict.accepted ? null : videoRejectionMessage(verdict.reason));
       return;
     }
-    const selectionId = attachmentSelectionRef.current + 1;
-    attachmentSelectionRef.current = selectionId;
+    const current = { controller: new AbortController(), isSameDraft: draftGuard(mentionScope) };
+    stagingRef.current = current;
     setAttachmentError(null);
-    setAttachmentsAreValidating(true);
 
-    const isSameDraft = draftGuard(mentionScope);
-    const { next, error } = await stageImages(files, attachments, {
-      maxCount: POST_ATTACHMENT_MAX_COUNT,
-      maxTotalBytes: POST_ATTACHMENT_MAX_TOTAL_BYTES,
-    });
+    const { next, error } = await stageImages(
+      files,
+      attachments,
+      { maxCount: POST_ATTACHMENT_MAX_COUNT, maxTotalBytes: POST_ATTACHMENT_MAX_TOTAL_BYTES },
+      {
+        signal: current.controller.signal,
+        onProgress: (position) => setStaging({ position, total: files.length }),
+      },
+    );
 
-    if (selectionId !== attachmentSelectionRef.current) return;
-    setAttachmentsAreValidating(false);
-    if (!isSameDraft()) return;
+    // Cancelled, and another selection may be under way.
+    if (stagingRef.current !== current) return;
+    stagingRef.current = null;
+    setStaging(null);
+    if (!current.isSameDraft()) return;
     if (error)
       setAttachmentError(error === "limit" ? m.post_image_limit() : m.post_image_invalid());
     if (next.length !== attachments.length) onAttachmentsChange(next);
@@ -308,6 +329,36 @@ export function ComposerForm({
 
       {onAttachmentsChange && selectedVideo && (
         <ComposerVideo scope={mentionScope} disabled={isPending} />
+      )}
+
+      {onAttachmentsChange && (
+        // Always there: a screen reader can miss a status that arrives with its text.
+        <div className={staging ? "flex items-center gap-2" : "sr-only"}>
+          <p
+            role="status"
+            className="text-muted-foreground flex min-w-0 flex-1 items-center gap-2 text-xs"
+          >
+            {staging && (
+              <>
+                <Loader2
+                  className="size-3.5 shrink-0 animate-spin motion-reduce:animate-none"
+                  aria-hidden="true"
+                />
+                {staging.total === 1
+                  ? m.post_image_preparing()
+                  : m.post_images_preparing({
+                      position: String(staging.position),
+                      total: String(staging.total),
+                    })}
+              </>
+            )}
+          </p>
+          {staging && (
+            <Button type="button" variant="ghost" size="sm" onClick={cancelStaging}>
+              {m.common_cancel()}
+            </Button>
+          )}
+        </div>
       )}
 
       {(attachmentError || errorMessage) && (

@@ -427,6 +427,8 @@
   "post_image_move_right": "Move image {name} right",
   "post_image_invalid": "That image could not be added. Use a PNG, JPEG, WebP, or GIF up to 5 MB.",
   "post_image_limit": "You can attach up to 4 images and 12 MB total.",
+  "post_image_preparing": "Preparing image…",
+  "post_images_preparing": "Preparing image {position} of {total}…",
   "post_attachment_alt": "Attached image {position}",
   "post_attachment_view": "View attached image {position}",
   "post_like": "Like this post",

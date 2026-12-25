@@ -117,11 +117,8 @@ function stubEncodePath({
   width?: number;
   height?: number;
 }) {
-  globalThis.createImageBitmap = vi.fn().mockResolvedValue({
-    width,
-    height,
-    close: vi.fn(),
-  });
+  const bitmap = { width, height, close: vi.fn() };
+  globalThis.createImageBitmap = vi.fn().mockResolvedValue(bitmap);
   const contextDouble = {
     drawImage: vi.fn(() => {}),
   };
@@ -141,7 +138,7 @@ function stubEncodePath({
     callback(answer instanceof Blob ? answer : answer(type, this));
     encodeIndex += 1;
   });
-  return contextDouble;
+  return { ...contextDouble, bitmap };
 }
 
 /** Safari: no WebP encoder, so asking for WebP silently gets a PNG, five times a JPEG here. */
@@ -764,6 +761,22 @@ describe("createPostAttachment", () => {
 
     expect(await bytesOf(stored)).toEqual(Uint8Array.of(...header, ...frame, 0x3b));
     expect(stored).toMatchObject({ name: "wave.gif", type: "image/gif" });
+  });
+
+  it("stops between two encodes when cancelled, and frees the decoded picture", async () => {
+    const controller = new AbortController();
+    const context = stubEncodePath({
+      toBlob: () => {
+        controller.abort();
+        return encoded("image/webp", POST_ATTACHMENT_MAX_BYTES + 1);
+      },
+    });
+
+    await expect(createPostAttachment(file("image/png"), controller.signal)).rejects.toMatchObject({
+      name: "AbortError",
+    });
+    expect(context.drawImage).toHaveBeenCalledTimes(1);
+    expect(context.bitmap.close).toHaveBeenCalledTimes(1);
   });
 
   it("uploads only canvas-produced bytes — the picked bytes never survive", async () => {

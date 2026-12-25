@@ -1,5 +1,5 @@
 import { crc32 } from "node:zlib";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { installTestPostAttachment, stageImages } from "@/lib/media";
 
 /**
@@ -85,5 +85,27 @@ describe("stageImages", () => {
 
     expect(next.map(({ file }) => file.name)).toEqual(["shrunk"]);
     expect(error).toBeNull();
+  });
+
+  it("tells how far it is, and starts no other image once cancelled", async () => {
+    const controller = new AbortController();
+    const processed: string[] = [];
+    installTestPostAttachment((file: File, signal: AbortSignal) => {
+      processed.push(file.name);
+      if (file.name === "b") controller.abort();
+      signal.throwIfAborted();
+      return Promise.resolve(file);
+    });
+    const onProgress = vi.fn();
+
+    await stageImages(
+      ["a", "b", "c"].map(validPng),
+      [],
+      { ...limits, maxCount: 4 },
+      { signal: controller.signal, onProgress },
+    );
+
+    expect(processed).toEqual(["a", "b"]);
+    expect(onProgress.mock.calls).toEqual([[1], [2]]);
   });
 });
