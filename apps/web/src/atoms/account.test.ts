@@ -64,6 +64,7 @@ import {
   passwordChangedAtom,
 } from "@/atoms/account";
 import { sessionAtom } from "@/atoms/session";
+import { sessionsQueryKey } from "@/atoms/sessions";
 
 function setSession(value: AccountSessionFixture) {
   state.value = value;
@@ -209,5 +210,23 @@ describe("changePasswordAtom", () => {
     // Not cleared: retyping everything after a typo would be its own small
     // punishment, and nothing has left the browser that needs scrubbing.
     expect(store.get(newPasswordAtom)).toBe("newpassword1");
+  });
+
+  // Wave 9C: the change ends every other login, and the list below the form went on showing them.
+  it("reloads the list of logins once the password has changed, not when it was refused", async () => {
+    const store = freshStore();
+    const queryClient = store.get(queryClientAtom);
+    queryClient.setQueryData(sessionsQueryKey, []);
+    const isOutdated = () => queryClient.getQueryState(sessionsQueryKey)?.isInvalidated;
+    store.set(currentPasswordAtom, "oldpassword");
+    store.set(newPasswordAtom, "newpassword1");
+    store.set(confirmNewPasswordAtom, "newpassword1");
+
+    changePassword.mockResolvedValueOnce({ data: null, error: { message: "Invalid password" } });
+    await store.set(changePasswordAtom);
+    expect(isOutdated()).toBe(false);
+
+    await store.set(changePasswordAtom);
+    expect(isOutdated()).toBe(true);
   });
 });

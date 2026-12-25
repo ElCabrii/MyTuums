@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { setTestSession, setTestSocialProviders, signedInSession } from "@/test/auth-fixture";
-import { createTestQueryClient } from "@/test/factories";
+import { createTestQueryClient, makeUserSummary } from "@/test/factories";
 import { queryFixtures } from "@/test/query-fixtures";
 import { renderWithProviders } from "@/test/render";
 import { screen, waitFor } from "@testing-library/react";
@@ -11,13 +11,22 @@ import { sessionAtom } from "@/atoms/session";
 import { linkedAccountsQueryKey } from "@/atoms/linked-accounts";
 import { authClient } from "@/lib/auth-client";
 import type { BlockedUser } from "@/lib/api-types";
-import { blockedUsersQueryOptions } from "@/lib/query-definitions";
+import { blockedUsersQueryOptions, followRequestListQueryOptions } from "@/lib/query-definitions";
+import { RestApiError } from "@/api/rest-client";
 import { BlockedUsersSection } from "@/components/settings/blocked-users-section";
+import { FollowRequestsSection } from "@/components/settings/follow-requests-section";
 import { LinkedAccountsSection } from "@/components/settings/linked-accounts-section";
 import { m } from "@/paraglide/messages.js";
 import { installModerationRest, moderationApi } from "@/test/moderation-rest";
 
-installModerationRest();
+/** The follow request routes: every answer a test does not expect fails loudly. */
+const followRequestRest = vi.fn((url: string): Promise<object> => {
+  throw new Error(`Unexpected REST call: ${url}`);
+});
+installModerationRest(followRequestRest);
+
+const serverError = () =>
+  new RestApiError(500, { code: "INTERNAL_SERVER_ERROR", message: "Something broke." });
 
 function makeBlockedUser(overrides: Partial<BlockedUser> & { id: string }): BlockedUser {
   return {
@@ -32,6 +41,19 @@ function makeBlockedUser(overrides: Partial<BlockedUser> & { id: string }): Bloc
     blockedAt: new Date("2026-02-01T00:00:00.000Z"),
     ...overrides,
   };
+}
+
+// These lists stay idle until the session is ready (issue #353) — a store
+// pre-seeded with the driven session, so each render mounts already-enabled
+// and observes the seeded cache instead of a skeleton.
+function readyStore() {
+  const session = signedInSession();
+  setTestSession(session);
+  const store = createStore();
+  // SAFETY: the complete session the fake store holds — the settings
+  // atoms read only whether the viewer may fire, never the store identity.
+  store.set(sessionAtom, session as never);
+  return store;
 }
 
 beforeEach(() => {
@@ -119,19 +141,6 @@ describe("LinkedAccountsSection", () => {
 });
 
 describe("BlockedUsersSection", () => {
-  // The blocked list stays idle until the session is ready (issue #353) — a
-  // store pre-seeded with the driven session, so each render mounts
-  // already-enabled and observes the seeded cache instead of a skeleton.
-  function readyStore() {
-    const session = signedInSession();
-    setTestSession(session);
-    const store = createStore();
-    // SAFETY: the complete session the fake store holds — the settings
-    // atoms read only whether the viewer may fire, never the store identity.
-    store.set(sessionAtom, session as never);
-    return store;
-  }
-
   it("renders loading, a retryable error, and the empty result", async () => {
     const loadingClient = createTestQueryClient();
     queryFixtures(loadingClient).query.loading(blockedUsersQueryOptions().queryKey);
@@ -220,5 +229,64 @@ describe("BlockedUsersSection", () => {
       for (const button of buttons) expect(button).toBeDisabled();
     });
     release();
+  });
+
+  // Wave 9C: a refused unblock left the row as it was, without a word.
+  it("says on the person's row that unblocking failed", async () => {
+    moderationApi.unblockUser.mockRejectedValueOnce(serverError());
+    const queryClient = createTestQueryClient();
+    queryClient.setQueryData(blockedUsersQueryOptions().queryKey, {
+      items: [
+        makeBlockedUser({ id: "casey", name: "Casey" }),
+        makeBlockedUser({ id: "morgan", name: "Morgan" }),
+      ],
+    });
+    await renderWithProviders(<BlockedUsersSection />, {
+      queryClient,
+      store: readyStore(),
+      signedInAs: true,
+    });
+
+    await userEvent.setup().click(screen.getByRole("button", { name: "Unblock Morgan" }));
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(m.settings_blocked_unblock_error());
+    expect(alert.closest("li")).toHaveTextContent("Morgan");
+  });
+});
+
+describe("FollowRequestsSection", () => {
+  // Wave 9C: a refused answer left the row as it was, without a word.
+  it("says on the person's row that the last answer failed, for accept and reject alike", async () => {
+    followRequestRest.mockRejectedValueOnce(serverError()).mockRejectedValueOnce(serverError());
+    const queryClient = createTestQueryClient();
+    queryClient.setQueryData(followRequestListQueryOptions().queryKey, {
+      pages: [
+        {
+          items: ["Casey", "Morgan"].map((name) => ({
+            ...makeUserSummary({ id: name, name }),
+            requestedAt: new Date("2026-02-01T00:00:00.000Z"),
+          })),
+          nextCursor: null,
+        },
+      ],
+      pageParams: [undefined],
+    });
+    await renderWithProviders(<FollowRequestsSection />, {
+      queryClient,
+      store: readyStore(),
+      signedInAs: true,
+    });
+    const user = userEvent.setup();
+
+    await user.click(screen.getByRole("button", { name: "Accept Casey" }));
+    const accepting = await screen.findByRole("alert");
+    expect(accepting).toHaveTextContent(m.settings_privacy_request_answer_error());
+    expect(accepting.parentElement).toHaveTextContent("Casey");
+
+    await user.click(screen.getByRole("button", { name: "Reject Morgan" }));
+    await waitFor(() =>
+      expect(screen.getByRole("alert").parentElement).toHaveTextContent("Morgan"),
+    );
   });
 });

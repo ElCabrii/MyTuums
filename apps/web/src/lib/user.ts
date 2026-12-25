@@ -16,9 +16,10 @@ export function initialsOf(name: string | null | undefined): string {
   const initials = name
     .split(/\s+/)
     .filter(Boolean)
-    .map((part) => part[0])
+    .slice(0, 2)
+    // By code point: `part[0]` is half of an emoji.
+    .map((part) => [...part][0])
     .join("")
-    .toUpperCase()
-    .slice(0, 2);
+    .toUpperCase();
   return initials || "U";
 }

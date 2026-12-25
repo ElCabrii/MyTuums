@@ -6,6 +6,7 @@ import { LoadErrorAlert } from "@/components/load-error-alert";
 import { Button } from "@/components/ui/button";
 import { Section } from "@/components/settings/section";
 import { UserAvatar } from "@/components/user-avatar";
+import { localizeApiError } from "@/lib/api-error-message";
 import { handleOf } from "@/lib/user";
 import { lostToError } from "@/lib/load-error";
 import { rowAction } from "@/lib/row-action";
@@ -49,7 +50,7 @@ export function BlockedUsersSection() {
             return (
               <li
                 key={user.id}
-                className="border-border/50 bg-background/40 flex items-center gap-3 rounded-2xl border px-4 py-2.5"
+                className="border-border/50 bg-background/40 flex flex-wrap items-center gap-3 rounded-2xl border px-4 py-2.5"
               >
                 <UserAvatar
                   user={user}
@@ -95,6 +96,11 @@ export function BlockedUsersSection() {
                 >
                   {m.settings_blocked_unblock()}
                 </Button>
+                {unblock.isError && unblock.variables.userId === user.id && (
+                  <p role="alert" className="text-destructive basis-full text-xs">
+                    {localizeApiError(unblock.error, m.settings_blocked_unblock_error())}
+                  </p>
+                )}
               </li>
             );
           })}

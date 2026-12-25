@@ -81,4 +81,50 @@ describe("AuditView", () => {
       ),
     ).toBeInTheDocument();
   });
+
+  // Wave 9C: the API sent these fields and the log showed none of them.
+  it("says which role, how long and which outcome each action recorded", async () => {
+    const queryClient = createTestQueryClient();
+    queryFixtures(queryClient).moderation.auditLog([
+      {
+        items: [
+          makeAuditEntry({
+            action: "role_changed",
+            details: { oldRole: "user", newRole: "moderator" },
+          }),
+          makeAuditEntry({ action: "user_suspended", details: { durationSeconds: 7 * 86_400 } }),
+          // Not one of the case dialog's choices: the API takes any length.
+          makeAuditEntry({ action: "user_suspended", details: { durationSeconds: 25 * 3_600 } }),
+          makeAuditEntry({ action: "case_resolved", details: { outcome: "dismissed" } }),
+          makeAuditEntry({ action: "appeal_resolved", details: { outcome: "overturned" } }),
+        ],
+        nextCursor: null,
+      },
+    ]);
+    await renderWithProviders(<AuditView />, { queryClient, signedInAs: { role: "staff" } });
+
+    await screen.findByText(m.moderation_action_role_changed());
+    const rows = screen.getAllByRole("row").slice(1);
+    const recorded = [
+      "Moderator (was User)",
+      "7 days",
+      "25 hours",
+      m.moderation_report_resolved_dismissed(),
+      m.moderation_appeal_status_overturned(),
+    ];
+    expect(rows).toHaveLength(recorded.length);
+    recorded.forEach((text, index) => expect(rows[index]).toHaveTextContent(text));
+  });
+
+  // Wave 9C: a two-line clamp cut the reason off, with no way to read the rest.
+  // jsdom has no layout, so the class is all a unit test can see of it.
+  it("shows the whole reason", async () => {
+    const queryClient = createTestQueryClient();
+    queryFixtures(queryClient).moderation.auditLog([
+      { items: [makeAuditEntry({ reason: "repeat harassment ".repeat(50) })], nextCursor: null },
+    ]);
+    await renderWithProviders(<AuditView />, { queryClient, signedInAs: { role: "staff" } });
+
+    expect((await screen.findByText(/repeat harassment/)).className).not.toContain("line-clamp");
+  });
 });

@@ -11,6 +11,7 @@ import { UserAvatar } from "@/components/user-avatar";
 import { ProfileLink } from "@/components/profile-link";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { localizeApiError } from "@/lib/api-error-message";
 import { rowAction } from "@/lib/row-action";
 import { handleOf } from "@/lib/user";
 import { m } from "@/paraglide/messages.js";
@@ -51,6 +52,8 @@ export function FollowRequestsSection() {
   const requests = useAtomValue(followRequestListAtom);
   const accept = useAtomValue(acceptFollowRequestAtom);
   const reject = useAtomValue(rejectFollowRequestAtom);
+  // Each button clears the other's error first, so at most one of them has failed.
+  const failed = accept.isError ? accept : reject;
 
   const people = requests.data?.pages.flatMap((page) => page.items) ?? [];
 
@@ -73,7 +76,7 @@ export function FollowRequestsSection() {
           const displayName = user.name || handle || "";
           const nameId = `follow-request-${user.id}`;
           return (
-            <div key={user.id} className="flex items-center gap-3 py-2">
+            <div key={user.id} className="flex flex-wrap items-center gap-3 py-2">
               <UserAvatar user={user} alt={displayName} className="h-9 w-9" />
               <div className="min-w-0 flex-1">
                 {handle ? (
@@ -94,7 +97,10 @@ export function FollowRequestsSection() {
                   {...rowAction(nameId, "accept")}
                   type="button"
                   size="sm"
-                  onClick={() => accept.mutate({ requesterId: user.id })}
+                  onClick={() => {
+                    reject.reset();
+                    accept.mutate({ requesterId: user.id });
+                  }}
                   disabled={accept.isPending || reject.isPending}
                 >
                   {m.settings_privacy_accept()}
@@ -104,12 +110,23 @@ export function FollowRequestsSection() {
                   type="button"
                   variant="outline"
                   size="sm"
-                  onClick={() => reject.mutate({ requesterId: user.id })}
+                  onClick={() => {
+                    accept.reset();
+                    reject.mutate({ requesterId: user.id });
+                  }}
                   disabled={accept.isPending || reject.isPending}
                 >
                   {m.settings_privacy_reject()}
                 </Button>
               </div>
+              {failed.isError && failed.variables.requesterId === user.id && (
+                <p role="alert" className="text-destructive basis-full text-xs">
+                  {localizeApiError(
+                    failed.error instanceof Error ? failed.error : null,
+                    m.settings_privacy_request_answer_error(),
+                  )}
+                </p>
+              )}
             </div>
           );
         })}

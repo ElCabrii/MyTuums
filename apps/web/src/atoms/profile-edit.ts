@@ -10,7 +10,7 @@ import { createDisplayVariant, ImageError, type Crop } from "@/lib/media";
 import { refreshSession } from "@/lib/session-sync";
 import { validateBio, validateDisplayName } from "@/lib/auth-validation";
 import { authErrorAtom, authPendingAtom } from "@/atoms/auth";
-import { viewerAtom, viewerHandleAtom } from "@/atoms/session";
+import { viewerAtom, viewerHandleAtom, viewerIdAtom } from "@/atoms/session";
 import { localizeApiError } from "@/lib/api-error-message";
 import { reportClientError } from "@/lib/monitoring";
 import { m } from "@/paraglide/messages.js";
@@ -157,20 +157,27 @@ export const saveProfileAtom = atom(null, async (get, set): Promise<boolean> => 
 export const uploadImageAtom = atom(
   null,
   async (
-    _get,
+    get,
     set,
     { kind, file, crop }: { kind: ImageKind; file: File; crop?: Crop },
   ): Promise<boolean> => {
+    const viewerId = get(viewerIdAtom);
+    const viewerChanged = () => get(viewerIdAtom) !== viewerId;
     set(authErrorAtom, null);
     set(imageUploadingAtom, kind);
     try {
       const display = await createDisplayVariant(file, kind, crop);
+      // Encoding is slow enough to outlast a sign-out, and the request goes out
+      // as whoever is signed in by then.
+      if (viewerChanged()) return false;
       await putApiV1MeImagesKind(kind, { original: file, display });
 
       await refreshSession();
       set(invalidateOwnProfileAtom);
       return true;
     } catch (err) {
+      // `authErrorAtom` is also what the sign-in form shows.
+      if (viewerChanged()) return false;
       set(
         authErrorAtom,
         messageForUploadError(

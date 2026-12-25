@@ -1,11 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createTestQueryClient } from "@/test/factories";
 import { queryFixtures } from "@/test/query-fixtures";
-import { renderWithProviders } from "@/test/render";
+import { renderWithProviders, type RenderWithProvidersOptions } from "@/test/render";
 import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { onlineManager } from "@tanstack/react-query";
 import { createStore } from "jotai";
 import { authErrorAtom, authPendingAtom } from "@/atoms/auth";
+import { linkedAccountsQueryKey } from "@/atoms/linked-accounts";
 import { passkeysQueryKey } from "@/atoms/passkey";
 import {
   twoFactorPanelAtom,
@@ -26,7 +28,43 @@ beforeEach(() => {
   vi.clearAllMocks();
 });
 
+/** The two-factor card of an account that signs in with a password. */
+function renderTwoFactorSection(options: Omit<RenderWithProvidersOptions, "queryClient">) {
+  const queryClient = createTestQueryClient();
+  queryClient.setQueryData(linkedAccountsQueryKey, [{ providerId: "credential" }]);
+  return renderWithProviders(<TwoFactorSection />, { ...options, queryClient });
+}
+
 describe("TwoFactorSection", () => {
+  // Wave 9C: a provider sign-up has no password, so the form it was given could only fail.
+  it("explains that a password comes first to an account without one", async () => {
+    let answer!: () => void;
+    vi.mocked(authClient.listAccounts).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          answer = () => resolve({ data: [{ providerId: "google" }], error: null });
+        }),
+    );
+    await renderWithProviders(<TwoFactorSection />, { signedInAs: true });
+
+    // Not known yet: no button that would then be taken away.
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+
+    act(() => answer());
+    expect(
+      await screen.findByText(m.twofa_needs_password({ link: m.auth_forgot_password_link() })),
+    ).toBeVisible();
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+  });
+
+  it("still offers two-factor when the sign-in methods could not be loaded", async () => {
+    const queryClient = createTestQueryClient();
+    await queryFixtures(queryClient).query.error(linkedAccountsQueryKey, new Error("offline"));
+    await renderWithProviders(<TwoFactorSection />, { queryClient, signedInAs: true });
+
+    expect(screen.getByRole("button", { name: m.twofa_enable() })).toBeEnabled();
+  });
+
   it("runs the password, QR/backup-code, and TOTP verification steps", async () => {
     vi.mocked(authClient.twoFactor.enable).mockResolvedValueOnce({
       data: {
@@ -37,7 +75,7 @@ describe("TwoFactorSection", () => {
       error: null,
     });
     const store = createStore();
-    await renderWithProviders(<TwoFactorSection />, { store, signedInAs: true });
+    await renderTwoFactorSection({ store, signedInAs: true });
     const user = userEvent.setup();
 
     await user.click(screen.getByRole("button", { name: m.twofa_enable() }));
@@ -66,7 +104,7 @@ describe("TwoFactorSection", () => {
       error: { message: "Invalid password" },
     });
     const store = createStore();
-    await renderWithProviders(<TwoFactorSection />, { store, signedInAs: true });
+    await renderTwoFactorSection({ store, signedInAs: true });
     const user = userEvent.setup();
 
     await user.click(screen.getByRole("button", { name: m.twofa_enable() }));
@@ -81,7 +119,7 @@ describe("TwoFactorSection", () => {
 
   it("disables two-factor with the current password", async () => {
     const store = createStore();
-    await renderWithProviders(<TwoFactorSection />, {
+    await renderTwoFactorSection({
       store,
       signedInAs: { twoFactorEnabled: true },
     });
@@ -103,7 +141,7 @@ describe("TwoFactorSection", () => {
       error: null,
     });
     const store = createStore();
-    await renderWithProviders(<TwoFactorSection />, { store, signedInAs: true });
+    await renderTwoFactorSection({ store, signedInAs: true });
     const user = userEvent.setup();
     await user.click(screen.getByRole("button", { name: m.twofa_enable() }));
     await user.type(screen.getByLabelText(m.auth_field_password()), ACCOUNT_PASSPHRASE);
@@ -148,7 +186,7 @@ describe("TwoFactorSection — enrolment fallbacks (issue #169)", () => {
       data: { method: "totp", totpURI: TOTP_URI, backupCodes: ["backup-one"] },
       error: null,
     });
-    await renderWithProviders(<TwoFactorSection />, { store, signedInAs: true });
+    await renderTwoFactorSection({ store, signedInAs: true });
     const user = userEvent.setup();
     await user.click(screen.getByRole("button", { name: m.twofa_enable() }));
     await user.type(screen.getByLabelText(m.auth_field_password()), ACCOUNT_PASSPHRASE);
@@ -158,7 +196,7 @@ describe("TwoFactorSection — enrolment fallbacks (issue #169)", () => {
   }
 
   it("gives the re-authentication field the semantics a password manager matches on", async () => {
-    await renderWithProviders(<TwoFactorSection />, { store: createStore(), signedInAs: true });
+    await renderTwoFactorSection({ store: createStore(), signedInAs: true });
     const user = userEvent.setup();
     await user.click(screen.getByRole("button", { name: m.twofa_enable() }));
 
@@ -240,7 +278,7 @@ describe("TwoFactorSection — enrolment fallbacks (issue #169)", () => {
       error: null,
     });
     const store = createStore();
-    await renderWithProviders(<TwoFactorSection />, { store, signedInAs: true });
+    await renderTwoFactorSection({ store, signedInAs: true });
     const user = userEvent.setup();
     await user.click(screen.getByRole("button", { name: m.twofa_enable() }));
     await user.type(screen.getByLabelText(m.auth_field_password()), ACCOUNT_PASSPHRASE);
@@ -328,9 +366,83 @@ describe("PasskeySection", () => {
     await user.click(
       screen.getByRole("button", { name: m.passkey_delete_label({ name: "Laptop" }) }),
     );
+    await user.click(screen.getByRole("button", { name: m.passkey_delete_submit() }));
     await waitFor(() =>
       expect(authClient.passkey.deletePasskey).toHaveBeenCalledWith({ id: "key-1" }),
     );
+  });
+
+  const deleteRefused = {
+    data: null,
+    error: { message: "Passkey not found", status: 404, statusText: "Not Found" },
+  };
+
+  /** Opens the question on the only passkey; returns the button that asked and the one that answers. */
+  async function openDeleteDialog(user: ReturnType<typeof userEvent.setup>) {
+    const queryClient = createTestQueryClient();
+    queryClient.setQueryData(passkeysQueryKey, [{ id: "key-1", name: "Laptop" }]);
+    await renderWithProviders(<PasskeySection />, { queryClient, signedInAs: true });
+    const opener = screen.getByRole("button", { name: m.passkey_delete_label({ name: "Laptop" }) });
+    await user.click(opener);
+    return {
+      opener,
+      dialog: screen.getByRole("dialog", { name: m.passkey_delete_title({ name: "Laptop" }) }),
+      submit: screen.getByRole("button", { name: m.passkey_delete_submit() }),
+    };
+  }
+
+  // Wave 9C: one press on the bin deleted a passkey, with no way back.
+  it("asks before deleting a passkey, and can be retried when the server refuses", async () => {
+    vi.mocked(authClient.passkey.deletePasskey).mockResolvedValueOnce(deleteRefused);
+    vi.mocked(authClient.passkey.listUserPasskeys).mockResolvedValue({ data: [], error: null });
+    const user = userEvent.setup();
+    const { opener, dialog } = await openDeleteDialog(user);
+
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(dialog).not.toBeInTheDocument());
+    expect(authClient.passkey.deletePasskey).not.toHaveBeenCalled();
+    await waitFor(() => expect(opener).toHaveFocus());
+
+    await user.click(opener);
+    const submit = screen.getByRole("button", { name: m.passkey_delete_submit() });
+    await user.click(submit);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Passkey not found");
+    expect(submit).toHaveFocus();
+
+    await user.keyboard("{Enter}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(await screen.findByText(m.passkey_empty())).toBeInTheDocument();
+    // The button that asked left with its row.
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: m.passkey_add() })).toHaveFocus(),
+    );
+  });
+
+  it("holds the question open for the server's answer, but not for the network", async () => {
+    let answer!: () => void;
+    vi.mocked(authClient.passkey.deletePasskey).mockImplementationOnce(
+      () => new Promise((resolve) => (answer = () => resolve(deleteRefused))),
+    );
+    const user = userEvent.setup();
+    const { dialog, submit } = await openDeleteDialog(user);
+
+    await user.click(submit);
+    await waitFor(() => expect(authClient.passkey.deletePasskey).toHaveBeenCalledOnce());
+    await user.keyboard("{Escape}");
+    expect(dialog).toBeInTheDocument();
+    act(() => answer());
+    expect(await screen.findByRole("alert")).toHaveTextContent("Passkey not found");
+
+    onlineManager.setOnline(false);
+    try {
+      await user.click(submit);
+      await user.keyboard("{Escape}");
+      await waitFor(() => expect(dialog).not.toBeInTheDocument());
+      expect(authClient.passkey.deletePasskey).toHaveBeenCalledOnce();
+    } finally {
+      act(() => onlineManager.setOnline(true));
+    }
+    await waitFor(() => expect(authClient.passkey.deletePasskey).toHaveBeenCalledTimes(2));
   });
 
   it("keeps the rename editor and the typed name open when the rename fails", async () => {

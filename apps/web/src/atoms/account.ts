@@ -9,6 +9,7 @@ import { validateUsername } from "@/lib/auth-validation";
 import { authErrorAtom, authPendingAtom } from "@/atoms/auth";
 import { linkedAccountsAtom } from "@/atoms/linked-accounts";
 import { viewerHandleAtom } from "@/atoms/session";
+import { sessionsQueryKey } from "@/atoms/sessions";
 import { profileAtomFamily } from "@/atoms/profile";
 import { themeAtom, type Theme } from "@/atoms/theme";
 import { getLocale, setLocale } from "@/paraglide/runtime.js";
@@ -177,6 +178,8 @@ export const changePasswordAtom = atom(null, async (get, set): Promise<boolean> 
     set(newPasswordAtom, RESET);
     set(confirmNewPasswordAtom, RESET);
     set(passwordChangedAtom, true);
+    // Every login in the list just ended, and this one was replaced.
+    void get(queryClientAtom).invalidateQueries({ queryKey: sessionsQueryKey });
     return true;
   } catch (err) {
     reportClientError({ area: "auth", action: "password_change_failed", error: err });
