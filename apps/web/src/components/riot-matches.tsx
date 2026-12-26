@@ -8,7 +8,6 @@ import {
   matchesAtomFamily,
   myGamingAccountsAtom,
   sharedMatchesAtomFamily,
-  userGamingAtomFamily,
 } from "@/atoms/gaming";
 import type { MatchDraft } from "@/atoms/match-draft";
 import { MatchFacts, MatchSide, MatchSummary } from "@/components/match-summary";
@@ -27,14 +26,17 @@ type Game = MatchCard["game"] | undefined;
 const routeApi = getRouteApi("/@{$username}");
 
 /**
- * The matches of a profile's Riot accounts and, for a viewer who linked one too, those
- * the two played together. The address holds the tab and the game, so Back finds them.
+ * The matches of one Riot account of a profile and, for a viewer who linked one too, those
+ * the two people played together on any of their accounts. The address holds the tab and
+ * the game, so Back finds them.
  */
 export function RiotMatches({
   username,
+  linkId,
   isOwnProfile,
 }: {
   username: string;
+  linkId: string;
   isOwnProfile: boolean;
 }) {
   const { matchesGame: game, matchesTab } = routeApi.useSearch();
@@ -55,7 +57,7 @@ export function RiotMatches({
       }
     />
   );
-  const recent = <RecentMatches username={username} game={game} />;
+  const recent = <RecentMatches username={username} linkId={linkId} game={game} />;
   const canCompare =
     !isOwnProfile && mine.data?.items.some(({ provider }) => provider === "riot") === true;
 
@@ -152,17 +154,22 @@ export function OwnMatches({ onCreated }: { onCreated: (match: MatchDraft) => vo
   );
 }
 
-function RecentMatches({ username, game }: { username: string; game: Game }) {
-  const matches = useAtomValue(matchesAtomFamily({ username, game }));
-  const gaming = useAtomValue(userGamingAtomFamily(username));
-  const names = accountNames(gaming.data?.accounts ?? []);
+function RecentMatches({
+  username,
+  linkId,
+  game,
+}: {
+  username: string;
+  linkId: string;
+  game: Game;
+}) {
+  const matches = useAtomValue(matchesAtomFamily({ username, linkId, game }));
   const items = matches.data?.pages.flatMap((page) => page.items) ?? [];
 
   return (
     <MatchList query={matches} isEmpty={items.length === 0} empty={m.riot_matches_empty()}>
-      {items.map(({ linkId, card }) => (
-        <li key={`${linkId} ${card.matchId}`} className="bg-muted rounded-lg p-3">
-          <AccountName name={names.get(linkId)} />
+      {items.map(({ card }) => (
+        <li key={card.matchId} className="bg-muted rounded-lg p-3">
           <MatchSummary card={card} />
         </li>
       ))}

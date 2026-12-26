@@ -227,9 +227,9 @@ describe("GamingAccountsSection", () => {
       );
       await renderSection([riot()]);
       const page = await screen.findByRole("link", {
-        name: m.riot_stats_link({ game: "LoL EUW" }),
+        name: m.riot_stats_link({ game: "LoL EUW", site: "preview-stats.mytuums.com" }),
       });
-      expect(page).toHaveAttribute("href", "https://stats.mytuums.com/lol/euw/Faker-KR1");
+      expect(page).toHaveAttribute("href", "https://preview-stats.mytuums.com/lol/euw/Faker-KR1");
       expect(screen.getByText("TFT EUW").closest("a")).toBeNull();
       expect(screen.queryByRole("switch", { name: m.settings_gaming_library_label() })).toBeNull();
 

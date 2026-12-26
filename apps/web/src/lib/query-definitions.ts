@@ -562,6 +562,8 @@ export function steamLibraryQueryOptions({
 export interface MatchListQuery {
   /** The profile. Null for the viewer's own, whatever they show to others. */
   username: string | null;
+  /** One of their Riot accounts. Unset asks for all of them. */
+  linkId?: string | undefined;
   game?: MatchCard["game"] | undefined;
 }
 
@@ -589,8 +591,8 @@ function matchListOptions<Page extends { status: "ok" | "unavailable"; nextCurso
 }
 
 /** The matches of a profile, or the viewer's own. */
-export function matchesQueryOptions({ username, game }: MatchListQuery) {
-  const filter = game ? { game } : {};
+export function matchesQueryOptions({ username, linkId, game }: MatchListQuery) {
+  const filter = { ...(linkId && { linkId }), ...(game && { game }) };
   return username === null
     ? matchListOptions(getListOwnMatchesQueryKey(filter), (page, options) =>
         listOwnMatches({ ...filter, ...page }, options),

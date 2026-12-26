@@ -91,11 +91,11 @@ const matchesFamily = atomFamily((key: string) =>
 );
 
 /** The Riot matches of a profile, or the viewer's own, page by page. */
-export function matchesAtomFamily({ username, game }: MatchListQuery) {
-  return matchesFamily(JSON.stringify({ username, game }));
+export function matchesAtomFamily({ username, linkId, game }: MatchListQuery) {
+  return matchesFamily(JSON.stringify({ username, linkId, game }));
 }
 
-type SharedMatchesQuery = MatchListQuery & { username: string };
+type SharedMatchesQuery = Pick<MatchListQuery, "game"> & { username: string };
 
 const sharedMatchesFamily = atomFamily((key: string) =>
   atomWithInfiniteQuery((get) => {

@@ -1,11 +1,5 @@
 import { and, eq, not, sql, type SQL } from "drizzle-orm";
-import {
-  isoDateTimeSchema,
-  matchCardDtoSchema,
-  matchIdSchema,
-  opaqueIdSchema,
-  riotGameSchema,
-} from "@my-tuums/gaming-contract";
+import { opaqueIdSchema } from "@my-tuums/gaming-contract";
 import type { PgDatabase } from "@my-tuums/db";
 import { postMatchCard, user, userGamingAccount } from "@my-tuums/db/schema";
 import { z } from "zod";
@@ -22,14 +16,38 @@ import { deactivated, effectivelyBanned } from "./visibility.js";
  * report, a notification, a snapshot or a cache. Nothing here calls Gaming.
  */
 
+const count = z.int().nonnegative();
+const storedGame = z.enum(["lol", "tft"]);
+const storedMatchId = z.string().min(1).max(128);
+
+/**
+ * What the rows of version 1 hold. Frozen, and on purpose not the contract's schema:
+ * a field that Gaming adds to its version 1 is missing from every card already
+ * stored, and requiring it would hide them. Store a new shape under a new version.
+ */
+const storedCardV1 = z.object({
+  v: z.literal(1),
+  matchId: storedMatchId,
+  game: storedGame,
+  queue: z.string(),
+  patch: z.string(),
+  startedAt: z.iso.datetime(),
+  durationSeconds: count,
+  result: z.enum(["win", "loss", "remake"]).nullable(),
+  placement: z.int().min(1).max(8).nullable(),
+  unit: z.object({ id: z.string(), name: z.string(), iconKey: z.string().nullable() }).nullable(),
+  stats: z.object({ kills: count, deaths: count, assists: count, cs: count }).nullable(),
+  traits: z.array(z.object({ id: z.string(), name: z.string(), tier: count })),
+});
+
 /** A row of `post_match_card`; `version` says how to read `card`. Unknown versions do not parse. */
 const postMatchCardSchema = z.discriminatedUnion("version", [
   z.object({
     version: z.literal(1),
-    game: riotGameSchema,
-    matchId: matchIdSchema,
-    matchStartedAt: isoDateTimeSchema,
-    card: matchCardDtoSchema,
+    game: storedGame,
+    matchId: storedMatchId,
+    matchStartedAt: z.iso.datetime(),
+    card: storedCardV1,
   }),
 ]);
 export type PostMatchCard = z.infer<typeof postMatchCardSchema>;

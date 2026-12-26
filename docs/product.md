@@ -705,10 +705,11 @@ placeholder, never a picture from Steam. The address names the open library, so
 going back from a game returns to it. Links to the former Steam tab open the posts.
 
 Each Riot account has a card with its Riot ID and its games, linked to their public page when
-there is one. The card opens its League of Legends and Teamfight Tactics matches in a dialog,
-narrowed to one game if wanted. On somebody else's profile, a viewer who linked a Riot account
-too has a second tab with the matches the two played together, on the same team or not. With
-several Riot accounts the dialog lists the matches of all of them and names the account on each.
+there is one. The card opens the recent League of Legends and Teamfight Tactics matches of that
+account alone in a dialog, narrowed to one game if wanted. On somebody else's profile, a viewer
+who linked a Riot account too has a second tab, "Played together": the matches the two people
+were both in, on the same team or not. It counts every Riot account whose matches the owner shows and all
+of the viewer's, so it is the same whichever card opened it.
 
 Someone with a linked Riot account can add one of their own matches to a post, a reply or a
 quote, beside a text or images and never beside a video. The post and its quotes show the

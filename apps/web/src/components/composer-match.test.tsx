@@ -3,7 +3,12 @@ import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { RestApiError } from "@/api/rest-client";
 import { composerDraftAtom } from "@/atoms/composer";
-import { clearMatchDrafts } from "@/atoms/match-draft";
+import {
+  clearMatchDrafts,
+  matchDraftAtomFamily,
+  publishPost,
+  type MatchDraft,
+} from "@/atoms/match-draft";
 import { videoDraftAtomFamily } from "@/atoms/video-upload";
 import { PostComposer } from "@/components/post-composer";
 import { queryClient } from "@/lib/query-client";
@@ -172,5 +177,62 @@ describe("a match in the composer", () => {
     expect(sentTokens()).toEqual(tokens);
     expect(screen.queryByText("Wukong")).toBeNull();
     expect(screen.getByRole("textbox")).toHaveValue("Still here");
+  });
+
+  const draftOf = (token: string): MatchDraft => ({
+    linkId: "link-1",
+    token,
+    matchCard: postMatch(lolMatch()),
+  });
+  it.each([
+    ["removed", null, () => store.set(matchDraftAtomFamily("post"), null)],
+    [
+      "replaced",
+      "token-other",
+      () => store.set(matchDraftAtomFamily("post"), draftOf("token-other")),
+    ],
+    [
+      "dropped by a sign-out, with the next person's in its place",
+      "token-other",
+      () => {
+        clearMatchDrafts();
+        store.set(matchDraftAtomFamily("post"), draftOf("token-other"));
+      },
+    ],
+  ])("is not renewed over one that was %s meanwhile", async (_name, left, change) => {
+    const publish = () => publishPost("post", { content: "Slow", matchCardToken: "token-old" });
+    const current = () => store.get(matchDraftAtomFamily("post"))?.token ?? null;
+
+    // While the new token is on its way, whether it arrives or not.
+    for (const renewed of [{ ...draftOf("token-new"), expiresAt: "" }, null]) {
+      store.set(matchDraftAtomFamily("post"), draftOf("token-old"));
+      postRest.create.mockClear();
+      postRest.create.mockRejectedValueOnce(refused());
+      let answer = () => {};
+      minted = [];
+      mint = () =>
+        new Promise((resolve, reject) => {
+          answer = () => (renewed ? resolve(renewed) : reject(new Error("gone")));
+        });
+      const published = publish();
+      const outcome = expect(published).rejects.toThrow(RestApiError);
+      await waitFor(() => expect(minted).toHaveLength(1));
+      change();
+      answer();
+      await outcome;
+      expect(current()).toBe(left);
+      expect(sentTokens()).toEqual(["token-old"]);
+    }
+
+    // While the post itself was on its way: no token is asked for.
+    store.set(matchDraftAtomFamily("post"), draftOf("token-old"));
+    minted = [];
+    postRest.create.mockImplementationOnce(() => {
+      change();
+      return Promise.reject(refused());
+    });
+    await expect(publish()).rejects.toThrow(RestApiError);
+    expect(minted).toEqual([]);
+    expect(current()).toBe(left);
   });
 });

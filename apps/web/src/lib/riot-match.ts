@@ -1,14 +1,22 @@
 import type { MatchCard } from "@/api/generated/model";
+import { SITE_ORIGIN } from "@/lib/document-head";
 import { m } from "@/paraglide/messages.js";
 import { getLocale } from "@/paraglide/runtime.js";
 
 /** How players write the two games, in every language. */
 export const RIOT_GAMES = { lol: "LoL", tft: "TFT" } satisfies Record<MatchCard["game"], string>;
 
+/** The stats site beside one of ours. Only production may link to production's players. */
+export const statsOrigin = (siteOrigin: string) =>
+  siteOrigin === "https://mytuums.com"
+    ? "https://stats.mytuums.com"
+    : "https://preview-stats.mytuums.com";
+export const STATS_ORIGIN = statsOrigin(SITE_ORIGIN);
+
 /** The public page of one game of an account. `path` is the English one. */
 export function statsPageUrl(path: string): string {
   const locale = getLocale() === "fr" ? "/fr" : "";
-  return `https://stats.mytuums.com${locale}${path}`;
+  return `${STATS_ORIGIN}${locale}${path}`;
 }
 
 /** Riot's queue numbers, with the names stats.mytuums.com uses. */

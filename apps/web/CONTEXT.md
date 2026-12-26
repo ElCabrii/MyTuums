@@ -102,11 +102,11 @@ app's build from the same origin.
 - **A post's match travels as a signed token.** `src/atoms/match-draft.ts` keeps the chosen
   match per composer, like the video, and `publishPost` sends its token. When the server
   refuses it (`MATCH_CARD_INVALID`), a new token is asked for once, then the match is dropped
-  and the text stays. The button shows only to someone with a linked Riot account; a video and
+  and the text stays. A match changed or removed in the meantime is never renewed or overwritten. The button shows only to someone with a linked Riot account; a video and
   a match exclude each other. `PostMatchCard` draws `matchCard` on posts and quoted posts.
-- **Every screen that lists Riot data shows `RIOT_DISCLAIMER`** (`src/components/riot-disclaimer.tsx`),
-  word for word and never translated: Settings, the matches dialog, the composer's picker and
-  the legal notice. Post cards do not repeat it.
+- **`RIOT_DISCLAIMER` stands in four places** (`src/components/riot-disclaimer.tsx`), word for
+  word and never translated: Settings, the matches dialog, the composer's picker and the legal
+  notice. Post cards and the profile's cards do not repeat it.
 
 - **Video upload state outlives its composer component, not the tab.**
   `src/atoms/video-upload.ts` owns scoped File/progress/cancellation state;

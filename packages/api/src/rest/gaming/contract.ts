@@ -144,9 +144,9 @@ const matchPageQuery = {
   cursor: gamingCursor,
   limit: z.coerce.number().int().min(1).max(50).default(10),
 };
-export const userMatchesQuerySchema = z.object(matchPageQuery);
-export const ownMatchesQuerySchema = z.object({
-  /** One of the caller's Riot accounts; all of them by default. */
+export const sharedMatchesQuerySchema = z.object(matchPageQuery);
+export const matchesQuerySchema = z.object({
+  /** One Riot account of the caller or the profile; all of them by default. */
   linkId: z.string().min(1).max(64).optional(),
   ...matchPageQuery,
 });
@@ -315,7 +315,7 @@ export const ownMatchesRoute = createRoute({
   summary: "The signed-in user's recent Riot matches",
   description: "Answers 200 with `status: unavailable` during a Gaming outage.",
   tags: ["gaming"],
-  request: { query: ownMatchesQuerySchema },
+  request: { query: matchesQuerySchema },
   responses: {
     200: jsonResponse(recentMatchesPageSchema, "One page, newest first; empty without a Riot link"),
     ...readErrors,
@@ -380,7 +380,7 @@ export const userMatchesRoute = createRoute({
   summary: "The recent Riot matches a profile shows the caller",
   description: "Answers 200 with `status: unavailable` during a Gaming outage.",
   tags: ["gaming"],
-  request: { params: usernameParam, query: userMatchesQuerySchema },
+  request: { params: usernameParam, query: matchesQuerySchema },
   responses: {
     200: jsonResponse(
       recentMatchesPageSchema,
@@ -399,7 +399,7 @@ export const sharedMatchesRoute = createRoute({
   summary: "The Riot matches the caller and a profile's owner were both in",
   description: "Answers 200 with `status: unavailable` during a Gaming outage.",
   tags: ["gaming"],
-  request: { params: usernameParam, query: userMatchesQuerySchema },
+  request: { params: usernameParam, query: sharedMatchesQuerySchema },
   responses: {
     200: jsonResponse(
       sharedMatchesPageSchema,

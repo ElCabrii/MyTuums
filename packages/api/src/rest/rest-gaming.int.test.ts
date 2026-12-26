@@ -963,6 +963,37 @@ describe("Riot matches", () => {
     ]);
   });
 
+  it("reads one of several accounts of a profile, and nothing for a link this viewer may not see", async () => {
+    const [owner, viewer] = await Promise.all([createTestUser(), createTestUser()]);
+    const settings = { provider: "riot", visibility: "everyone", showMatches: true } as const;
+    const first = await seedLink(owner, settings);
+    const second = await seedLink(owner, settings);
+    const hidden = await seedLink(owner, { ...settings, visibility: "only_me" });
+    const kept = await seedLink(owner, { ...settings, showMatches: false });
+    const steam = await seedLink(owner, { visibility: "everyone", showMatches: true });
+    const foreign = await seedLink(viewer, settings);
+    const asked: string[][] = [];
+    const defaults = fakeGaming().service;
+    const { service } = fakeGaming({
+      listRecentMatches: (call, input) => {
+        asked.push([...input.linkIds].sort());
+        return defaults.listRecentMatches(call, input);
+      },
+    });
+    const matchesOf = async (linkId: string) =>
+      recentMatchesPageSchema.parse(
+        await (await read(viewer, `${of(owner, "matches")}?linkId=${linkId}`, service)).json(),
+      );
+
+    for (const linkId of [hidden, kept, steam, foreign, "no-such-link"])
+      expect(await matchesOf(linkId)).toEqual({ status: "ok", items: [], nextCursor: null });
+    expect(asked).toEqual([]);
+
+    expect((await matchesOf(second)).items).toMatchObject([{ linkId: second }]);
+    expect((await read(viewer, of(owner, "matches"), service)).status).toBe(200);
+    expect(asked).toEqual([[second], [first, second].sort()]);
+  });
+
   it("never calls Gaming for a hidden or locked profile, or when either side has no matches", async () => {
     const [owner, viewer] = await Promise.all([createTestUser(), createTestUser()]);
     const { service, calls } = fakeGaming();

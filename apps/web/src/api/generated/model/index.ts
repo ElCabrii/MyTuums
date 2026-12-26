@@ -18407,6 +18407,11 @@ export type CreateMatchCard503 = {
 };
 
 export type GetUserMatchesParams = {
+  /**
+   * @minLength 1
+   * @maxLength 64
+   */
+  linkId?: string;
   game?: GetUserMatchesGame;
   /**
    * @maxLength 512

@@ -45,6 +45,10 @@ async function recentMatches(gaming: GamingClient, linkIds: string[], page: Matc
   };
 }
 
+/** One of these links, or all of them. A link that is not among them leaves none. */
+const only = (linkId: string | undefined, linkIds: string[]) =>
+  linkId === undefined ? linkIds : linkIds.filter((id) => id === linkId);
+
 /** The caller's own matches, whatever they show to others: what the composer picks from. */
 export async function readOwnMatches(
   db: PgDatabase,
@@ -52,7 +56,7 @@ export async function readOwnMatches(
   { userId, linkId, ...page }: MatchPage & { userId: string; linkId?: string },
 ) {
   const own = riotLinkIds(await listGamingAccounts(db, userId));
-  return recentMatches(gaming, linkId ? own.filter((id) => id === linkId) : own, page);
+  return recentMatches(gaming, only(linkId, own), page);
 }
 
 /** The Riot links whose matches this viewer may see on a profile. */
@@ -67,10 +71,15 @@ async function visibleMatchLinks(db: PgDatabase, args: { username: string; viewe
 export async function readUserMatches(
   db: PgDatabase,
   gaming: GamingClient,
-  { username, viewerId, ...page }: MatchPage & { username: string; viewerId: string },
+  {
+    username,
+    viewerId,
+    linkId,
+    ...page
+  }: MatchPage & { username: string; viewerId: string; linkId?: string },
 ) {
   const { linkIds } = await visibleMatchLinks(db, { username, viewerId });
-  return recentMatches(gaming, linkIds, page);
+  return recentMatches(gaming, only(linkId, linkIds), page);
 }
 
 /** Matches the viewer and the profile's owner were both in. Nobody shares one with themselves. */

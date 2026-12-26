@@ -45,7 +45,7 @@ type Answer = GetUserGaming200 | "failed" | "pending";
 let gamingAnswer: Answer;
 /** What the Riot routes answer, by the end of their path; anything else gets an empty page. */
 interface RiotAnswers {
-  matches?: object;
+  matches?: object | ((search: URLSearchParams) => object);
   "shared-matches"?: object;
   "gaming-accounts"?: object;
 }
@@ -77,11 +77,17 @@ async function renderProfile(
     }
     if (url.endsWith("/users/bob/gaming")) return Promise.resolve({ status: "ok", accounts: [] });
     if (!url.endsWith("/gaming")) {
-      const { pathname } = new URL(url, "http://test.local");
+      const { pathname, searchParams } = new URL(url, "http://test.local");
       const route = (["matches", "shared-matches", "gaming-accounts"] as const).find((end) =>
         pathname.endsWith(`/${end}`),
       );
-      return Promise.resolve((route && riotAnswers[route]) ?? { items: [], nextCursor: null });
+      const answer = route && riotAnswers[route];
+      return Promise.resolve(
+        (answer instanceof Function ? answer(searchParams) : answer) ?? {
+          items: [],
+          nextCursor: null,
+        },
+      );
     }
     if (gamingAnswer === "pending") return new Promise(() => {});
     if (gamingAnswer === "failed") return Promise.reject(new Error("down"));
@@ -337,8 +343,10 @@ describe("RiotAccountCard", () => {
       ],
     });
     expect(
-      await screen.findByRole("link", { name: m.riot_stats_link({ game: "LoL EUW" }) }),
-    ).toHaveAttribute("href", "https://stats.mytuums.com/lol/euw/Faker-KR1");
+      await screen.findByRole("link", {
+        name: m.riot_stats_link({ game: "LoL EUW", site: "preview-stats.mytuums.com" }),
+      }),
+    ).toHaveAttribute("href", "https://preview-stats.mytuums.com/lol/euw/Faker-KR1");
     expect(screen.getByText("TFT EUW").closest("a")).toBeNull();
 
     const user = userEvent.setup();
@@ -354,11 +362,41 @@ describe("RiotAccountCard", () => {
     await waitFor(() =>
       expect(router.state.location.search).toEqual({ matches: "link-1", matchesGame: "tft" }),
     );
-    expect(requests("/matches").at(-1)).toBe("/api/v1/users/alex/matches?game=tft");
+    expect(requests("/matches").at(-1)).toBe("/api/v1/users/alex/matches?linkId=link-1&game=tft");
 
     await user.keyboard("{Escape}");
     await waitFor(() => expect(router.state.location.search).toEqual({}));
     expect(await viewMatches()).toHaveFocus();
+  });
+
+  it("opens each of two accounts with its own matches", async () => {
+    riotAnswers.matches = (search: URLSearchParams) =>
+      page(
+        search.get("linkId") === "link-2"
+          ? lolMatch({ unit: { id: "Ahri", name: "Ahri", iconKey: null } })
+          : lolMatch(),
+      );
+    await renderProfile({
+      status: "ok",
+      accounts: [riot(), riot({ linkId: "link-2", displayName: "Smurf#EUW" })],
+    });
+    const user = userEvent.setup();
+    for (const [index, name, own, other] of [
+      [0, "Faker#KR1", "Wukong", "Ahri"],
+      [1, "Smurf#EUW", "Ahri", "Wukong"],
+    ] as const) {
+      const triggers = await screen.findAllByRole("button", { name: m.riot_view_matches() });
+      await user.click(triggers[index]);
+      const dialog = await screen.findByRole("dialog", { name });
+      expect(await within(dialog).findByText(own)).toBeInTheDocument();
+      expect(within(dialog).queryByText(other)).toBeNull();
+      await user.keyboard("{Escape}");
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    }
+    expect(requests("/matches")).toEqual([
+      "/api/v1/users/alex/matches?linkId=link-1",
+      "/api/v1/users/alex/matches?linkId=link-2",
+    ]);
   });
 
   it.each([
@@ -403,8 +441,8 @@ describe("RiotAccountCard", () => {
     expect(await within(dialog).findByText("Ahri")).toBeInTheDocument();
     expect(within(dialog).getByText("Wukong")).toBeInTheDocument();
     expect(requests("/matches").slice(-2)).toEqual([
-      "/api/v1/users/alex/matches?cursor=second",
-      "/api/v1/users/alex/matches?cursor=second",
+      "/api/v1/users/alex/matches?linkId=link-1&cursor=second",
+      "/api/v1/users/alex/matches?linkId=link-1&cursor=second",
     ]);
 
     // The trigger is gone with the data; the card still takes the focus back.

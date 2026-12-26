@@ -33,26 +33,37 @@ export function clearMatchDrafts(): void {
  * `POST /api/v1/posts` for the composer named `scope`. A token outlives neither ten
  * minutes nor a change to its link, so a refused match gets one new token. Refused
  * again, the match leaves the draft, and the text and images stay to be published.
+ * A match changed or removed meanwhile, by a sign-out too, is left as it is: the token
+ * would be for a match the person no longer posts.
  */
 export async function publishPost(
   scope: string,
   body: CreatePostBody,
 ): ReturnType<typeof createPost> {
+  // One atom throughout: after a sign-out the scope has a new one, for the next person.
+  const draft = matchDraftAtomFamily(scope);
+  const replace = (match: MatchDraft, next: MatchDraft | null) => {
+    const isCurrent = store.get(draft) === match;
+    if (isCurrent) store.set(draft, next);
+    return isCurrent;
+  };
   try {
     return await createPost(body);
   } catch (refusal) {
-    const match = body.matchCardToken && store.get(matchDraftAtomFamily(scope));
-    if (!match || !(refusal instanceof Error) || !isMatchCardRefused(refusal)) throw refusal;
+    const match = store.get(draft);
+    if (!match || match.token !== body.matchCardToken) throw refusal;
+    if (!(refusal instanceof Error) || !isMatchCardRefused(refusal)) throw refusal;
     const { linkId, matchCard } = match;
     const renewed = await createMatchCard(linkId, { matchId: matchCard.matchId }).catch(() => {
-      clearMatchDraft(scope);
+      replace(match, null);
       throw refusal;
     });
-    store.set(matchDraftAtomFamily(scope), { linkId, ...renewed });
+    const next = { linkId, ...renewed };
+    if (!replace(match, next)) throw refusal;
     try {
-      return await createPost({ ...body, matchCardToken: renewed.token });
+      return await createPost({ ...body, matchCardToken: next.token });
     } catch (error) {
-      if (error instanceof Error && isMatchCardRefused(error)) clearMatchDraft(scope);
+      if (error instanceof Error && isMatchCardRefused(error)) replace(next, null);
       throw error;
     }
   }

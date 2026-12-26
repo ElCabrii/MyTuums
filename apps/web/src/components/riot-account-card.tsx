@@ -12,7 +12,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
-import { RIOT_GAMES, statsPageUrl } from "@/lib/riot-match";
+import { RIOT_GAMES, STATS_ORIGIN, statsPageUrl } from "@/lib/riot-match";
 import { m } from "@/paraglide/messages.js";
 
 const RiotMatches = lazy(() =>
@@ -93,7 +93,7 @@ export function RiotAccountCard({
         </DialogHeader>
         <LazyErrorBoundary>
           <Suspense fallback={<MatchesSkeleton />}>
-            <RiotMatches username={username} isOwnProfile={isOwnProfile} />
+            <RiotMatches username={username} linkId={account.linkId} isOwnProfile={isOwnProfile} />
           </Suspense>
         </LazyErrorBoundary>
       </ResponsiveDialogContent>
@@ -108,6 +108,7 @@ export function RiotGames({ games }: Pick<ProviderCardProps["account"], "games">
     <ul className="text-muted-foreground flex flex-wrap gap-x-3 text-xs">
       {games.map(({ game, region, publicPath }) => {
         const name = [RIOT_GAMES[game], region?.toUpperCase()].filter(Boolean).join(" ");
+        const label = m.riot_stats_link({ game: name, site: new URL(STATS_ORIGIN).host });
         return (
           <li key={game}>
             {publicPath ? (
@@ -115,8 +116,8 @@ export function RiotGames({ games }: Pick<ProviderCardProps["account"], "games">
                 href={statsPageUrl(publicPath)}
                 target="_blank"
                 rel="noopener noreferrer"
-                aria-label={m.riot_stats_link({ game: name })}
-                title={m.riot_stats_link({ game: name })}
+                aria-label={label}
+                title={label}
                 // Above the trigger that covers the profile's card.
                 className="text-link focus-visible:ring-ring relative z-10 inline-flex items-center gap-1 rounded-sm outline-none hover:underline focus-visible:ring-2"
               >
