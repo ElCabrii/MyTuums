@@ -1,9 +1,10 @@
 # Improvement plans
 
 Written by the `improve` skill. Separate from `plans/`, which holds the backend
-migration plans. Execute in the order below unless the dependencies say
-otherwise. Each executor: read the plan fully before starting, honour its STOP
-conditions, and update your row when done.
+migration plans. Plans 001–025 are all done; the work that is left is under
+"Findings not yet planned", checked against the code on 2026-12-26 (release
+0.12.0, `f15a9ed9`). Each executor of a new plan: read it fully before starting,
+honour its STOP conditions, and update its row when done.
 
 | Run | Date       | Audited commit                             | Effort   | Focus                         | Plans   |
 | --- | ---------- | ------------------------------------------ | -------- | ----------------------------- | ------- |
@@ -11,29 +12,7 @@ conditions, and update your row when done.
 | 2   | 2026-12-20 | `132fd0b` (`origin/main`, release 0.10.2)  | standard | all categories                | 006–022 |
 | 3   | 2026-12-20 | release branch with 006–021 merged locally | standard | areas run 2 did not reach     | 023–025 |
 
-Run 2 started non-interactive: nobody was available to choose findings, so the
-skill's default applied and plans 006–010 were written for the top five
-findings by leverage. The owner then asked for everything fixable to be fixed,
-so plans 011–018 cover the remaining vetted findings. What is still unplanned,
-and why, is under "Findings not yet planned".
-
-Execution is run by the team lead: each plan goes to a worker in its own
-worktree and comes back as a pull request into release/0.10.3. The team lead
-maintains this index; workers do not edit it.
-
-Run 2 audited `origin/main` at `132fd0b`, not the local checkout, which was 25
-commits behind at `4a39949`. Plans 006–010 quote the code at `132fd0b`; update
-the checkout before executing them.
-
-Already done outside these plans: the one-release asset-handoff deploy step, which
-would have blocked every later production deploy, was removed in PR #475.
-
-Run 3 (2026-12-20, second audit pass on the merged result of plans 006–021,
-covering what run 2 did not reach: video and Stream, push, notifications,
-ranked feed, deploy scripts, sign-in flows, moderation views, caches) produced
-plans 023–025 and the run-3 items under "Findings not yet planned".
-
-## Execution order & status
+## Plans and status
 
 | Plan                                                                    | Title                                                                                                                  | Priority | Effort | Depends on                  | Status                                                                            |
 | ----------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- | -------- | ------ | --------------------------- | --------------------------------------------------------------------------------- |
@@ -65,111 +44,51 @@ plans 023–025 and the run-3 items under "Findings not yet planned".
 
 Status values: TODO | IN PROGRESS | DONE | BLOCKED (with one-line reason) | REJECTED (with one-line rationale)
 
-## Dependency notes
-
-- 005 requires 004: the web's `Post`/`Thread` types are derived from the server's
-  oRPC router until 004 lands, so deleting the routers first breaks the web build.
-- 005 Part B's date gate was waived by the owner because there are no users.
-- 001 and 003 both touch CI time; they are independent and can land in either order.
-- 006–010 are independent of each other and touch disjoint files, so they can
-  run in parallel. Suggested order if run one at a time: 006, 008, 007, 009, 010.
-- 006 changes sign-in behaviour and needs the security review that
-  `plans/README.md` requires for login changes.
-- 007 adds a variant to a REST response; its compatibility check may ask for the
-  owner's `api-breaking` label (the plan stops there instead of deciding).
-- 009 continues plan 003: that plan left three "random" suites to go with the D1
-  copy-tool removal, which then happened without them.
-- 019 came out of the security review of 006 and is stacked on its branch. It
-  is blocked: the worker found that an account with a placeholder address has
-  no way to set a real one (`user.changeEmail` is off in
-  `packages/auth/src/index.ts`, and Settings only displays the address), so the
-  planned fix would strand more people. This already affects phone-only Discord
-  accounts: no password reset, no moderation or new-login email. The owner
-  chooses: (1) refuse a first sign-up whose provider email is unverified, with
-  a "verify your email with Discord/Twitch first" message (smallest, reverses a
-  documented choice); (2) add a verified change-email flow, then apply 019 (a
-  new feature and auth endpoint); (3) leave it. Owner decision 2026-12-21:
-  option 1 — refuse the sign-up and tell the person to verify their email
-  with Discord/Twitch first; build a change-email flow later if it matters.
-- 013 edits the same file as 008 and is stacked on its branch.
-- 017 edits the same config file as 009 and is stacked on its branch. The
-  weak-suite rewrite and parallel test files (below, unplanned) come after 017.
-- 014 and 016 need the security review required for login and outbound-fetch changes.
-- 021 touches the composer half of `message-thread.tsx` and is stacked on 011.
-- Merged on 2026-12-21 in this order, as two pushes to the release branch (#531, a test-only fix for a flaky race assertion, went in with the second). Original suggested merge order into the release branch (stacked ones after their base):
-  #514 → #516; #513; #512 (needs the `api-breaking` label); #515; #517; #518 →
-  #524 → #527; #519; #520 → #525; #521; #522; #523 → #528; #526; #529; #530;
-  #511 (these plans) at any point.
-- Merging: the open pull requests conflict with each other only in `TRD.md`, where several add one entry at the top of the Decisions log; keep both entries.
-- `user.banned` is nullable, which is why two spellings of "not banned" exist (see 020). Making it NOT NULL needs a migration and the owner's approval; not planned.
-- 010 waits for three owner answers recorded in the plan. Its version number is
-  the number of the release branch it lands in, so do it last in a release.
-
 ## Findings not yet planned (real — each waits for something)
 
-Vetted against the code at `132fd0b` in run 2.
-
-- **Rewrite the remaining weak suites** (tests, M; after 017, same files).
-  `posts.ranked.correctness.test.ts` (75 s) and `posts.ranked.cases.test.ts`
-  seed two Postgres databases and compare them, but also carry real
-  assertions: rewrite against one store. `messages.explain.test.ts`,
-  `moderation.explain.test.ts` and `posts.ranked.explain.test.ts` (about 40 s)
-  print plans and assert only that `EXPLAIN` ran. Four `rest-*.int.test.ts`
-  files still have "REST equals oRPC" blocks that compare a route with the
-  service it calls. Some race tests in `moderation.regressions.int.test.ts` still
-  wait on fixed sleeps.
-  packages/api/src/directory-storage.ts (since inlined into its one test) is used only by `tools.test.ts`.
-- **Stale "as D1" and "twin of" comments** across `packages/api/src`
-  (tech-debt, S). A sweep touches many files; do it last so it conflicts with
-  nothing.
-- **Two navigation links still announced as buttons** (accessibility, S): the
-  two `Button nativeButton={false} render={<Link …/>}` sites in
-  `apps/web/src/components/moderation/case-dialog.tsx`; #525 converted the
-  other 21 but #512 owns that file. Do with the sweep below.
-- **From the security review of 019** (owner decisions, 2026-12-21): accounts
-  created before 019 are not checked, because production has no real users
-  yet; Google gets the same refusal and leaves `trustedProviders` (#533).
-- **025 proven on preview** (2026-12-21): with the preview jobs Worker set to
-  `writes-blocked`, the CI deploy stopped at its first step and changed
-  nothing; after the freeze was lifted the same deploy passed.
-- **One more timing-dependent test** (tests, S–M): `videos.safety.int.test.ts`
-  asserts that a save beats a cleanup in at least one of six rounds.
+- **Inbox and count queries that scale with history** (perf, M–L, unmeasured).
+  Measure at realistic row counts before any change. Unread counts are a
+  `count(*)` per conversation from the read cursor on
+  (`unreadMessages` in `packages/api/src/messages.ts`); like, repost and reply
+  counts are a `count(*)` per post (`packages/api/src/posts.ts`); a moderation
+  case loads every report unpaginated (`packages/api/src/moderation-queue.ts`).
+  The inbox preview no longer reads whole conversations: it takes the newest
+  message through `message_conversation_created_idx`.
+- **Push delivery sends at most 25 alerts a minute across all users** (perf, S,
+  unmeasured; `packages/api/src/push-delivery.ts`). One busy person can no longer
+  delay the others, and a burst on one browser is one alert. What is left is the
+  total, and that a notice older than a day is dropped: raise the batch when
+  the delivery summary shows it full.
+- **Tests that compare a route with the service it calls** (tests, S): the "REST
+  equals the service" blocks of `rest-search.int.test.ts`,
+  `rest-notifications.int.test.ts` and `rest-users.int.test.ts`. Assert the
+  expected values instead.
+- **Tests that wait on time** (tests, S–M): two race tests in
+  `moderation.regressions.int.test.ts` sleep 200 ms instead of waiting for the
+  lock, and `videos.safety.int.test.ts` asserts that a save beats a cleanup in at
+  least one of six rounds.
 - **Two web tests time out under machine load** (tests, S, investigate):
   `profile-edit-dialog.test.tsx` and `settings.account.test.tsx` hit their
   5-second timeout when several suites run at once and pass alone.
-- **Dead code and stale comments: swept** (#535, merged into release/0.10.3
-  on 2026-12-21). `ObservedRankEntry` is kept because it is used; `hydrateMe`
-  was, and is gone since `88ca8892`. Left over, not planned (tech-debt, S): test identifiers
-  and console labels still named after D1 (`d1Db`, `d1Build`, `d1User`,
-  "trips (D1 vs Postgres)"); the constant `RPC_SMALL_BODY_BYTES`;
-  `packages/auth/schema.config.ts` still imports `drizzle-orm/sqlite-proxy`
-  (check whether the schema generator needs it); no test covers two likes
-  crossing one badge limit at once (`post-reactions.ts`), as one does for
-  follows.
-- **Refused provider link from Settings** (#534, merged into release/0.10.3 on
-  2026-12-21): it now returns to Settings with a translated message. Not
-  verified end to end, because no local stack has a synthetic OAuth provider.
-  A refused Google One Tap sign-in stays silent (owner decision pending).
-- **Push delivery is one global queue without per-device coalescing** (perf,
-  M, MED confidence). `packages/api/src/push-delivery.ts:42-48` sends at most
-  25 pushes a minute across all users, one per notification per device,
-  although they collapse into one alert at the push service; a burst for one
-  person delays everyone else's, and notices older than a day are dropped.
-- **Image-crop dialog has no keyboard path** (accessibility, M).
-  `apps/web/src/components/settings/image-crop-dialog.tsx:333-341`: panning
-  and zoom are pointer and wheel only.
+- **Two likes crossing one badge limit at once** (tests, S): no test covers it
+  (`packages/api/src/post-reactions.ts`), as `follows.concurrent.int.test.ts`
+  does for follows.
+- **Refused provider sign-ins** (auth): the refused link from Settings (#534) is
+  not verified end to end, because no local stack has a synthetic OAuth provider.
+  A refused Google One Tap sign-in stays silent on screen (owner decision pending).
+- **No way to change an account's email address** (feature, needs the owner):
+  `user.changeEmail` is off, so an account whose provider sent no address (a
+  phone-only Discord account) keeps a placeholder: no password reset, and no
+  moderation or new-login email.
+- **`user.banned` is nullable**, which is why two spellings of "not banned" exist
+  (plan 020). NOT NULL needs a migration and the owner's approval.
 - **Lower-confidence items from run 3** (investigate first): a push
-  subscription still bound to another account's stale session refuses
-  re-subscribe (`push.ts:47-56`); the games-sync lease and its Workflow step
-  timeout are both 30 minutes (`game-catalog.ts:46`, `apps/jobs/src/index.ts:188`);
-  IGDB covers are fully buffered before the size cap and the token request
-  carries the client secret in the query string (`igdb.ts:365,470-473`).
-- **Inbox and count queries that scale with history** (perf, M–L, unmeasured).
-  The inbox preview is a `DISTINCT ON` over whole conversations
-  (`packages/api/src/messages.ts:398-444`); like, repost and reply counts are
-  `count(*)` per post (`packages/api/src/posts.ts:192-208`); a moderation case
-  loads every report unpaginated (`packages/api/src/moderation-queue.ts:412-428`).
-  Needs measurements at realistic row counts before any change.
+  subscription still bound to another account's live session refuses
+  re-subscribe (`subscribePush` in `packages/api/src/push.ts`); the games-sync
+  lease and its Workflow step timeout are both 30 minutes
+  (`packages/api/src/game-catalog.ts`, `apps/jobs/src/index.ts`); IGDB covers are
+  fully buffered before the size cap and the token request carries the client
+  secret in the query string (`packages/api/src/igdb.ts`).
 
 ## Done outside the numbered plans
 
@@ -226,9 +145,6 @@ Run 2:
 - **Feed rows re-render together; no route preloading** (web performance):
   plausible but unmeasured, and there are no users to measure with. Revisit
   with a profile.
-- **`moderation-post.ts:96` types `author_id` as `string`** though it is now
-  nullable: the tombstone check before it makes this safe today; fix it the
-  next time that function is touched.
 - **Indexes for the report pruning and the purge's `verification` cleanup**:
   both tables are tiny and the jobs run weekly and at most ten times a minute;
   a migration for a cost nobody can measure yet is not worth it. Revisit with
