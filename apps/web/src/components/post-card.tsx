@@ -5,6 +5,7 @@ import { Bookmark, Heart, MessageCircle, MoreHorizontal, Repeat2, Share } from "
 import { UserAvatar } from "@/components/user-avatar";
 import { ProfileLink } from "@/components/profile-link";
 import { firstLinkUrl, LinkedText } from "@/components/linked-text";
+import { PostMatchCard } from "@/components/match-summary";
 import { PostAttachmentGrid } from "@/components/post-attachment-grid";
 import { PostTimestamps } from "@/components/post-timestamps";
 import { PostLinkCard } from "@/components/post-link-card";
@@ -133,6 +134,7 @@ function QuotedPostCard({
         </p>
       )}
       <PostAttachmentGrid attachments={quoted.attachments} />
+      {quoted.matchCard && <PostMatchCard card={quoted.matchCard.card} className="mt-2" />}
     </div>
   );
 }
@@ -613,6 +615,7 @@ export const PostCard = memo(function PostCard({
                   what it was before. */}
               {post.content && linkPreviewUrl && <PostLinkCard url={linkPreviewUrl} />}
               <PostAttachmentGrid attachments={post.attachments} priority={priorityImages} />
+              {post.matchCard && <PostMatchCard card={post.matchCard.card} className="mb-3" />}
               {/* The embedded quoted post — a reference, not a reply: rendered
                   inside the card, linked to its own permalink, and degraded by
                   the projection (stub or unavailable) rather than hidden. */}

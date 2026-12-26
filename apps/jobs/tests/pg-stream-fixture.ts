@@ -121,11 +121,12 @@ export class GamingFixture extends WorkerEntrypoint<Env> {
     return outage.rows.length > 0;
   }
 
-  /** Two links, one on each page. MyTuums holds neither. */
+  /** Two links, one on each page, that MyTuums does not hold; and one that opted out. */
   async reconcileLinks(_call: Call, { cursor }: { cursor?: string }) {
     if (await this.#isDown("reconcileLinks")) return UNAVAILABLE;
     const linkIds = [cursor ? "OrphanOnPage0002" : "OrphanOnPage0001"];
-    return { ok: true, data: { linkIds, nextCursor: cursor ? null : linkIds[0] } };
+    const endedLinkIds = cursor ? ["OptedOutPlayer01"] : [];
+    return { ok: true, data: { linkIds, endedLinkIds, nextCursor: cursor ? null : linkIds[0] } };
   }
 
   /** It already applied revision 7 of every link. */

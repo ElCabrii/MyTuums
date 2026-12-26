@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { useAtomValue, useSetAtom } from "jotai";
+import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import { AlertCircle, ChevronLeft, ChevronRight, Loader2, Send, X } from "lucide-react";
 import {
   POST_ATTACHMENT_MAX_COUNT,
@@ -7,15 +7,17 @@ import {
   POST_MAX_LENGTH,
 } from "@my-tuums/api/constants";
 import type { ComposerAttachment } from "@/atoms/composer";
+import { matchDraftAtomFamily } from "@/atoms/match-draft";
 import {
   draftGuard,
   selectVideoAtomFamily,
   videoDraftAtomFamily,
-  type VideoAttachmentInput,
   type VideoSelectionVerdict,
 } from "@/atoms/video-upload";
+import { ComposerMatchDialog } from "@/components/composer-match-dialog";
 import { ComposerMediaDialog } from "@/components/composer-media-dialog";
 import { ComposerVideo } from "@/components/composer-video";
+import { PostMatchCard } from "@/components/match-summary";
 import { UserAvatar } from "@/components/user-avatar";
 import { Button } from "@/components/ui/button";
 import { MentionTextarea } from "@/components/mention-textarea";
@@ -71,7 +73,7 @@ export function ComposerForm({
   onSubmit: (
     content: string,
     attachments?: ComposerAttachment[],
-    video?: VideoAttachmentInput,
+    extra?: { videoId?: string; matchCardToken?: string },
   ) => void;
   isPending: boolean;
   /** Null when the last attempt didn't fail. */
@@ -110,6 +112,8 @@ export function ComposerForm({
   const attachmentsAreValidating = videoIsValidating || staging !== null;
   const videoDraft = useAtomValue(videoDraftAtomFamily(mentionScope));
   const selectedVideo = onAttachmentsChange ? videoDraft : null;
+  const [matchDraft, setMatchDraft] = useAtom(matchDraftAtomFamily(mentionScope));
+  const match = onAttachmentsChange ? matchDraft : null;
   const selectVideo = useSetAtom(selectVideoAtomFamily(mentionScope));
   const trimmed = value.trim();
   const remaining = POST_MAX_LENGTH - value.length;
@@ -119,11 +123,14 @@ export function ComposerForm({
   // choosing plus the ones the target already carries
   // (`existingAttachmentCount`). Attachment validation/pending state still
   // blocks until the selected files are known-good.
+  // A match does not count: it is deleted with its link, which would leave an empty post.
+  const hasBody =
+    trimmed.length > 0 ||
+    attachments.length > 0 ||
+    existingAttachmentCount > 0 ||
+    selectedVideo !== null;
   const canSubmit =
-    (trimmed.length > 0 ||
-      attachments.length > 0 ||
-      existingAttachmentCount > 0 ||
-      selectedVideo !== null) &&
+    hasBody &&
     !isTooLong &&
     !isPending &&
     !attachmentsAreValidating &&
@@ -170,6 +177,10 @@ export function ComposerForm({
     if (video) {
       if (files.length !== 1 || attachments.length > 0) {
         setAttachmentError(m.post_media_hint());
+        return;
+      }
+      if (match) {
+        setAttachmentError(m.composer_match_no_video());
         return;
       }
       // Local metadata is inspected between selection and acceptance; the
@@ -232,6 +243,7 @@ export function ComposerForm({
           onSubmit(trimmed, [], {
             videoId: selectedVideo.videoId,
           });
+        else if (match) onSubmit(trimmed, attachments, { matchCardToken: match.token });
         else if (attachments.length > 0) onSubmit(trimmed, attachments);
         else onSubmit(trimmed);
       }}
@@ -331,6 +343,29 @@ export function ComposerForm({
         <ComposerVideo scope={mentionScope} disabled={isPending} />
       )}
 
+      {match && (
+        <div className="space-y-2">
+          <div className="relative">
+            <PostMatchCard card={match.matchCard.card} className="pr-11" />
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              className="absolute top-1.5 right-1.5"
+              aria-label={m.composer_match_remove()}
+              title={m.composer_match_remove()}
+              disabled={isPending}
+              onClick={() => setMatchDraft(null)}
+            >
+              <X />
+            </Button>
+          </div>
+          {!hasBody && (
+            <p className="text-muted-foreground text-xs">{m.composer_match_needs_body()}</p>
+          )}
+        </div>
+      )}
+
       {onAttachmentsChange && (
         // Always there: a screen reader can miss a status that arrives with its text.
         <div className={staging ? "flex items-center gap-2" : "sr-only"}>
@@ -382,6 +417,16 @@ export function ComposerForm({
                 attachments.length >= POST_ATTACHMENT_MAX_COUNT
               }
               onSelect={(files) => void handleAttachmentSelection(files)}
+            />
+          )}
+          {onAttachmentsChange && (
+            <ComposerMatchDialog
+              disabled={isPending}
+              hasVideo={selectedVideo !== null || videoIsValidating}
+              onSelect={(next) => {
+                setMatchDraft(next);
+                setAttachmentError(null);
+              }}
             />
           )}
           {toolbarExtra}

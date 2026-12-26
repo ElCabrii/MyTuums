@@ -38,6 +38,12 @@ export const knownApiMessages = new Map<string, () => string>([
     () => m.post_edit_removed(),
   ],
   ["This post was deleted and can no longer be edited.", () => m.post_edit_deleted()],
+  // Gaming accounts
+  [
+    "Gaming accounts are unavailable right now. Try again later.",
+    () => m.gaming_error_unavailable(),
+  ],
+  ["This match can no longer be posted. Choose it again.", () => m.composer_match_dropped()],
   // Appeals
   ["This appeal link is invalid or has expired.", () => m.api_error_appeal_expired()],
   ["This appeal link is no longer valid.", () => m.api_error_appeal_expired()],

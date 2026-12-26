@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { m } from "@/paraglide/messages.js";
 import { LegalDocument } from "@/components/legal/legal-document";
+import { RiotDisclaimer } from "@/components/riot-disclaimer";
 
 /**
  * The LCEN legal notice, rendered in the current locale like the other
@@ -60,6 +61,7 @@ export function MentionsLegales() {
         <Link to="/terms">{m.legal_terms_title()}</Link>
         {m.legal_notice_s4_p2_after()}
       </p>
+      <RiotDisclaimer />
 
       <h2>{m.legal_notice_s5_title()}</h2>
       <p>

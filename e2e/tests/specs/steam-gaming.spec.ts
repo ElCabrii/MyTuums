@@ -49,7 +49,7 @@ test("a linked Steam library shows on the profile until the account is unlinked"
   // The whole address: Steam's proof is out of it.
   await expect(page).toHaveURL("/settings/gaming/callback/steam");
   await page.getByRole("button", { name: "Link account" }).click();
-  await expect(page.getByText("Gordon is linked. Only you can see it for now.")).toBeVisible();
+  await expect(page.getByText(/Gordon\S* is linked\. Only you can see it for now\./)).toBeVisible();
   await expect(page).toHaveURL("/settings/account");
 
   await page
@@ -109,7 +109,7 @@ test("a linked Steam library shows on the profile until the account is unlinked"
   await expect(library.getByText("Half-Life", { exact: true })).toBeVisible();
 
   await page.goto("/settings/account");
-  await page.getByRole("button", { name: "Unlink Gordon?" }).click();
+  await page.getByRole("button", { name: /^Unlink \S*Gordon\S*\?$/ }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Unlink", exact: true }).click();
   await expect(page.getByText("Account unlinked.")).toBeVisible();
 

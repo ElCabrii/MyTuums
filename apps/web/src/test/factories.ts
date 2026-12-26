@@ -105,6 +105,7 @@ export function makePost(overrides: Partial<Post> = {}): Post {
     accountDeleted: false,
     private: false,
     ...overrides,
+    matchCard: overrides.matchCard ?? null,
     parent: overrides.parent ?? null,
     parentPrivate: overrides.parentPrivate ?? false,
     quoted: overrides.quoted ?? null,

@@ -66,6 +66,128 @@
           "error"
         ]
       },
+      "MatchCard": {
+        "type": "object",
+        "properties": {
+          "matchId": {
+            "type": "string"
+          },
+          "game": {
+            "type": "string",
+            "enum": [
+              "lol",
+              "tft"
+            ]
+          },
+          "queue": {
+            "type": "string"
+          },
+          "patch": {
+            "type": "string"
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "durationSeconds": {
+            "type": "integer"
+          },
+          "result": {
+            "type": "string",
+            "nullable": true,
+            "enum": [
+              "win",
+              "loss",
+              "remake",
+              null
+            ]
+          },
+          "placement": {
+            "type": "integer",
+            "nullable": true
+          },
+          "unit": {
+            "type": "object",
+            "nullable": true,
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "iconKey": {
+                "type": "string",
+                "nullable": true
+              }
+            },
+            "required": [
+              "id",
+              "name",
+              "iconKey"
+            ]
+          },
+          "stats": {
+            "type": "object",
+            "nullable": true,
+            "properties": {
+              "kills": {
+                "type": "integer"
+              },
+              "deaths": {
+                "type": "integer"
+              },
+              "assists": {
+                "type": "integer"
+              },
+              "cs": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "kills",
+              "deaths",
+              "assists",
+              "cs"
+            ]
+          },
+          "traits": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "tier": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "id",
+                "name",
+                "tier"
+              ]
+            }
+          }
+        },
+        "required": [
+          "matchId",
+          "game",
+          "queue",
+          "patch",
+          "startedAt",
+          "durationSeconds",
+          "result",
+          "placement",
+          "unit",
+          "stats",
+          "traits"
+        ]
+      },
       "PostPage": {
         "type": "object",
         "properties": {
@@ -209,6 +331,39 @@
                 "height"
               ]
             }
+          },
+          "matchCard": {
+            "type": "object",
+            "nullable": true,
+            "properties": {
+              "version": {
+                "type": "integer"
+              },
+              "game": {
+                "type": "string",
+                "enum": [
+                  "lol",
+                  "tft"
+                ]
+              },
+              "matchId": {
+                "type": "string"
+              },
+              "matchStartedAt": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "card": {
+                "$ref": "#/components/schemas/MatchCard"
+              }
+            },
+            "required": [
+              "version",
+              "game",
+              "matchId",
+              "matchStartedAt",
+              "card"
+            ]
           },
           "author": {
             "type": "object",
@@ -444,6 +599,39 @@
                   ]
                 }
               },
+              "matchCard": {
+                "type": "object",
+                "nullable": true,
+                "properties": {
+                  "version": {
+                    "type": "integer"
+                  },
+                  "game": {
+                    "type": "string",
+                    "enum": [
+                      "lol",
+                      "tft"
+                    ]
+                  },
+                  "matchId": {
+                    "type": "string"
+                  },
+                  "matchStartedAt": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "card": {
+                    "$ref": "#/components/schemas/MatchCard"
+                  }
+                },
+                "required": [
+                  "version",
+                  "game",
+                  "matchId",
+                  "matchStartedAt",
+                  "card"
+                ]
+              },
               "author": {
                 "type": "object",
                 "properties": {
@@ -483,6 +671,7 @@
               "deleted",
               "removedReason",
               "attachments",
+              "matchCard",
               "author"
             ]
           },
@@ -504,6 +693,7 @@
           "parentId",
           "quotedPostId",
           "attachments",
+          "matchCard",
           "author",
           "likeCount",
           "replyCount",
@@ -808,6 +998,39 @@
               ]
             }
           },
+          "matchCard": {
+            "type": "object",
+            "nullable": true,
+            "properties": {
+              "version": {
+                "type": "integer"
+              },
+              "game": {
+                "type": "string",
+                "enum": [
+                  "lol",
+                  "tft"
+                ]
+              },
+              "matchId": {
+                "type": "string"
+              },
+              "matchStartedAt": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "card": {
+                "$ref": "#/components/schemas/MatchCard"
+              }
+            },
+            "required": [
+              "version",
+              "game",
+              "matchId",
+              "matchStartedAt",
+              "card"
+            ]
+          },
           "author": {
             "type": "object",
             "properties": {
@@ -1042,6 +1265,39 @@
                   ]
                 }
               },
+              "matchCard": {
+                "type": "object",
+                "nullable": true,
+                "properties": {
+                  "version": {
+                    "type": "integer"
+                  },
+                  "game": {
+                    "type": "string",
+                    "enum": [
+                      "lol",
+                      "tft"
+                    ]
+                  },
+                  "matchId": {
+                    "type": "string"
+                  },
+                  "matchStartedAt": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "card": {
+                    "$ref": "#/components/schemas/MatchCard"
+                  }
+                },
+                "required": [
+                  "version",
+                  "game",
+                  "matchId",
+                  "matchStartedAt",
+                  "card"
+                ]
+              },
               "author": {
                 "type": "object",
                 "properties": {
@@ -1081,6 +1337,7 @@
               "deleted",
               "removedReason",
               "attachments",
+              "matchCard",
               "author"
             ]
           },
@@ -1106,6 +1363,7 @@
           "parentId",
           "quotedPostId",
           "attachments",
+          "matchCard",
           "author",
           "likeCount",
           "replyCount",
@@ -1232,6 +1490,39 @@
               ]
             }
           },
+          "matchCard": {
+            "type": "object",
+            "nullable": true,
+            "properties": {
+              "version": {
+                "type": "integer"
+              },
+              "game": {
+                "type": "string",
+                "enum": [
+                  "lol",
+                  "tft"
+                ]
+              },
+              "matchId": {
+                "type": "string"
+              },
+              "matchStartedAt": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "card": {
+                "$ref": "#/components/schemas/MatchCard"
+              }
+            },
+            "required": [
+              "version",
+              "game",
+              "matchId",
+              "matchStartedAt",
+              "card"
+            ]
+          },
           "author": {
             "type": "object",
             "properties": {
@@ -1308,6 +1599,7 @@
           "parentId",
           "quotedPostId",
           "attachments",
+          "matchCard",
           "author",
           "likeCount",
           "replyCount",
@@ -1431,6 +1723,39 @@
               ]
             }
           },
+          "matchCard": {
+            "type": "object",
+            "nullable": true,
+            "properties": {
+              "version": {
+                "type": "integer"
+              },
+              "game": {
+                "type": "string",
+                "enum": [
+                  "lol",
+                  "tft"
+                ]
+              },
+              "matchId": {
+                "type": "string"
+              },
+              "matchStartedAt": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "card": {
+                "$ref": "#/components/schemas/MatchCard"
+              }
+            },
+            "required": [
+              "version",
+              "game",
+              "matchId",
+              "matchStartedAt",
+              "card"
+            ]
+          },
           "author": {
             "type": "object",
             "properties": {
@@ -1497,6 +1822,7 @@
           "parentId",
           "quotedPostId",
           "attachments",
+          "matchCard",
           "author",
           "likeCount",
           "replyCount",
@@ -3972,6 +4298,39 @@
                               ]
                             }
                           },
+                          "matchCard": {
+                            "type": "object",
+                            "nullable": true,
+                            "properties": {
+                              "version": {
+                                "type": "integer"
+                              },
+                              "game": {
+                                "type": "string",
+                                "enum": [
+                                  "lol",
+                                  "tft"
+                                ]
+                              },
+                              "matchId": {
+                                "type": "string"
+                              },
+                              "matchStartedAt": {
+                                "type": "string",
+                                "format": "date-time"
+                              },
+                              "card": {
+                                "$ref": "#/components/schemas/MatchCard"
+                              }
+                            },
+                            "required": [
+                              "version",
+                              "game",
+                              "matchId",
+                              "matchStartedAt",
+                              "card"
+                            ]
+                          },
                           "author": {
                             "type": "object",
                             "properties": {
@@ -4172,6 +4531,39 @@
                                   ]
                                 }
                               },
+                              "matchCard": {
+                                "type": "object",
+                                "nullable": true,
+                                "properties": {
+                                  "version": {
+                                    "type": "integer"
+                                  },
+                                  "game": {
+                                    "type": "string",
+                                    "enum": [
+                                      "lol",
+                                      "tft"
+                                    ]
+                                  },
+                                  "matchId": {
+                                    "type": "string"
+                                  },
+                                  "matchStartedAt": {
+                                    "type": "string",
+                                    "format": "date-time"
+                                  },
+                                  "card": {
+                                    "$ref": "#/components/schemas/MatchCard"
+                                  }
+                                },
+                                "required": [
+                                  "version",
+                                  "game",
+                                  "matchId",
+                                  "matchStartedAt",
+                                  "card"
+                                ]
+                              },
                               "author": {
                                 "type": "object",
                                 "properties": {
@@ -4211,6 +4603,7 @@
                               "deleted",
                               "removedReason",
                               "attachments",
+                              "matchCard",
                               "author"
                             ]
                           },
@@ -4232,6 +4625,7 @@
                           "parentId",
                           "quotedPostId",
                           "attachments",
+                          "matchCard",
                           "author",
                           "likeCount",
                           "replyCount",
@@ -14047,6 +14441,10 @@
                   },
                   "isPrivate": {
                     "type": "boolean"
+                  },
+                  "matchCardToken": {
+                    "type": "string",
+                    "maxLength": 16384
                   }
                 },
                 "required": [
@@ -33170,7 +33568,8 @@
                   "provider": {
                     "type": "string",
                     "enum": [
-                      "steam"
+                      "steam",
+                      "riot"
                     ]
                   },
                   "consent": {
@@ -33472,7 +33871,7 @@
                       "type": "array",
                       "items": {
                         "type": "string",
-                        "maxLength": 2048
+                        "maxLength": 4096
                       }
                     },
                     "maxItems": 32
@@ -34868,6 +35267,9 @@
                           "showsLibrary": {
                             "type": "boolean"
                           },
+                          "showsMatches": {
+                            "type": "boolean"
+                          },
                           "steam": {
                             "type": "object",
                             "nullable": true,
@@ -34915,6 +35317,66 @@
                               "lastSyncedAt",
                               "nextRefreshAt"
                             ]
+                          },
+                          "games": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "game": {
+                                  "type": "string",
+                                  "enum": [
+                                    "lol",
+                                    "tft"
+                                  ]
+                                },
+                                "region": {
+                                  "type": "string",
+                                  "nullable": true
+                                },
+                                "publicPath": {
+                                  "type": "string",
+                                  "nullable": true
+                                },
+                                "sync": {
+                                  "type": "object",
+                                  "properties": {
+                                    "status": {
+                                      "type": "string",
+                                      "enum": [
+                                        "never",
+                                        "queued",
+                                        "running",
+                                        "ok",
+                                        "failed",
+                                        "provider_private"
+                                      ]
+                                    },
+                                    "lastSyncedAt": {
+                                      "type": "string",
+                                      "nullable": true,
+                                      "format": "date-time"
+                                    },
+                                    "nextRefreshAt": {
+                                      "type": "string",
+                                      "nullable": true,
+                                      "format": "date-time"
+                                    }
+                                  },
+                                  "required": [
+                                    "status",
+                                    "lastSyncedAt",
+                                    "nextRefreshAt"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "game",
+                                "region",
+                                "publicPath",
+                                "sync"
+                              ]
+                            }
                           }
                         },
                         "required": [
@@ -34922,8 +35384,10 @@
                           "provider",
                           "displayName",
                           "showsLibrary",
+                          "showsMatches",
                           "steam",
-                          "sync"
+                          "sync",
+                          "games"
                         ]
                       }
                     }
@@ -35597,6 +36061,1374 @@
           },
           "503": {
             "description": "Gaming is unavailable (`GAMING_UNAVAILABLE`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "BAD_REQUEST",
+                            "UNAUTHORIZED",
+                            "FORBIDDEN",
+                            "NOT_FOUND",
+                            "CONFLICT",
+                            "PRECONDITION_FAILED",
+                            "TOO_MANY_REQUESTS",
+                            "PAYLOAD_TOO_LARGE",
+                            "NOT_IMPLEMENTED",
+                            "SERVICE_UNAVAILABLE",
+                            "INTERNAL_SERVER_ERROR"
+                          ]
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "nullable": true
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/me/gaming-accounts/matches": {
+      "get": {
+        "operationId": "listOwnMatches",
+        "summary": "The signed-in user's recent Riot matches",
+        "description": "Answers 200 with `status: unavailable` during a Gaming outage.",
+        "tags": [
+          "gaming"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "required": false,
+            "name": "linkId",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "lol",
+                "tft"
+              ]
+            },
+            "required": false,
+            "name": "game",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "maxLength": 512,
+              "pattern": "^[A-Za-z0-9_-]+$"
+            },
+            "required": false,
+            "name": "cursor",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50,
+              "default": 10
+            },
+            "required": false,
+            "name": "limit",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One page, newest first; empty without a Riot link",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "linkId": {
+                            "type": "string"
+                          },
+                          "card": {
+                            "$ref": "#/components/schemas/MatchCard"
+                          }
+                        },
+                        "required": [
+                          "linkId",
+                          "card"
+                        ]
+                      }
+                    },
+                    "nextCursor": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "ok",
+                        "unavailable"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "nextCursor",
+                    "status"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed input (including a NUL character)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "BAD_REQUEST",
+                            "UNAUTHORIZED",
+                            "FORBIDDEN",
+                            "NOT_FOUND",
+                            "CONFLICT",
+                            "PRECONDITION_FAILED",
+                            "TOO_MANY_REQUESTS",
+                            "PAYLOAD_TOO_LARGE",
+                            "NOT_IMPLEMENTED",
+                            "SERVICE_UNAVAILABLE",
+                            "INTERNAL_SERVER_ERROR"
+                          ]
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "nullable": true
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "BAD_REQUEST",
+                            "UNAUTHORIZED",
+                            "FORBIDDEN",
+                            "NOT_FOUND",
+                            "CONFLICT",
+                            "PRECONDITION_FAILED",
+                            "TOO_MANY_REQUESTS",
+                            "PAYLOAD_TOO_LARGE",
+                            "NOT_IMPLEMENTED",
+                            "SERVICE_UNAVAILABLE",
+                            "INTERNAL_SERVER_ERROR"
+                          ]
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "nullable": true
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Legal consent, onboarding or a ban is outstanding",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "BAD_REQUEST",
+                            "UNAUTHORIZED",
+                            "FORBIDDEN",
+                            "NOT_FOUND",
+                            "CONFLICT",
+                            "PRECONDITION_FAILED",
+                            "TOO_MANY_REQUESTS",
+                            "PAYLOAD_TOO_LARGE",
+                            "NOT_IMPLEMENTED",
+                            "SERVICE_UNAVAILABLE",
+                            "INTERNAL_SERVER_ERROR"
+                          ]
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "nullable": true
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "BAD_REQUEST",
+                            "UNAUTHORIZED",
+                            "FORBIDDEN",
+                            "NOT_FOUND",
+                            "CONFLICT",
+                            "PRECONDITION_FAILED",
+                            "TOO_MANY_REQUESTS",
+                            "PAYLOAD_TOO_LARGE",
+                            "NOT_IMPLEMENTED",
+                            "SERVICE_UNAVAILABLE",
+                            "INTERNAL_SERVER_ERROR"
+                          ]
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "nullable": true
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/me/gaming-accounts/{linkId}/match-cards": {
+      "post": {
+        "operationId": "createMatchCard",
+        "summary": "Get one of the signed-in user's matches ready to post",
+        "description": "Answers the card and a signed token for `createPost`, valid for ten minutes. Nothing is stored until the post is created.",
+        "tags": [
+          "gaming"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "required": true,
+            "name": "linkId",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "matchId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128
+                  }
+                },
+                "required": [
+                  "matchId"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The card and its token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "token": {
+                      "type": "string"
+                    },
+                    "expiresAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "matchCard": {
+                      "type": "object",
+                      "properties": {
+                        "version": {
+                          "type": "integer"
+                        },
+                        "game": {
+                          "type": "string",
+                          "enum": [
+                            "lol",
+                            "tft"
+                          ]
+                        },
+                        "matchId": {
+                          "type": "string"
+                        },
+                        "matchStartedAt": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "card": {
+                          "$ref": "#/components/schemas/MatchCard"
+                        }
+                      },
+                      "required": [
+                        "version",
+                        "game",
+                        "matchId",
+                        "matchStartedAt",
+                        "card"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "token",
+                    "expiresAt",
+                    "matchCard"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed input (including a NUL character)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "BAD_REQUEST",
+                            "UNAUTHORIZED",
+                            "FORBIDDEN",
+                            "NOT_FOUND",
+                            "CONFLICT",
+                            "PRECONDITION_FAILED",
+                            "TOO_MANY_REQUESTS",
+                            "PAYLOAD_TOO_LARGE",
+                            "NOT_IMPLEMENTED",
+                            "SERVICE_UNAVAILABLE",
+                            "INTERNAL_SERVER_ERROR"
+                          ]
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "nullable": true
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "BAD_REQUEST",
+                            "UNAUTHORIZED",
+                            "FORBIDDEN",
+                            "NOT_FOUND",
+                            "CONFLICT",
+                            "PRECONDITION_FAILED",
+                            "TOO_MANY_REQUESTS",
+                            "PAYLOAD_TOO_LARGE",
+                            "NOT_IMPLEMENTED",
+                            "SERVICE_UNAVAILABLE",
+                            "INTERNAL_SERVER_ERROR"
+                          ]
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "nullable": true
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Cross-origin write refused, consent/onboarding/ban outstanding, or the account is being deleted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "BAD_REQUEST",
+                            "UNAUTHORIZED",
+                            "FORBIDDEN",
+                            "NOT_FOUND",
+                            "CONFLICT",
+                            "PRECONDITION_FAILED",
+                            "TOO_MANY_REQUESTS",
+                            "PAYLOAD_TOO_LARGE",
+                            "NOT_IMPLEMENTED",
+                            "SERVICE_UNAVAILABLE",
+                            "INTERNAL_SERVER_ERROR"
+                          ]
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "nullable": true
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such linked Riot account, or no such match",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "BAD_REQUEST",
+                            "UNAUTHORIZED",
+                            "FORBIDDEN",
+                            "NOT_FOUND",
+                            "CONFLICT",
+                            "PRECONDITION_FAILED",
+                            "TOO_MANY_REQUESTS",
+                            "PAYLOAD_TOO_LARGE",
+                            "NOT_IMPLEMENTED",
+                            "SERVICE_UNAVAILABLE",
+                            "INTERNAL_SERVER_ERROR"
+                          ]
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "nullable": true
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "BAD_REQUEST",
+                            "UNAUTHORIZED",
+                            "FORBIDDEN",
+                            "NOT_FOUND",
+                            "CONFLICT",
+                            "PRECONDITION_FAILED",
+                            "TOO_MANY_REQUESTS",
+                            "PAYLOAD_TOO_LARGE",
+                            "NOT_IMPLEMENTED",
+                            "SERVICE_UNAVAILABLE",
+                            "INTERNAL_SERVER_ERROR"
+                          ]
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "nullable": true
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Gaming is unavailable (`GAMING_UNAVAILABLE`), or writes are paused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "BAD_REQUEST",
+                            "UNAUTHORIZED",
+                            "FORBIDDEN",
+                            "NOT_FOUND",
+                            "CONFLICT",
+                            "PRECONDITION_FAILED",
+                            "TOO_MANY_REQUESTS",
+                            "PAYLOAD_TOO_LARGE",
+                            "NOT_IMPLEMENTED",
+                            "SERVICE_UNAVAILABLE",
+                            "INTERNAL_SERVER_ERROR"
+                          ]
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "nullable": true
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/users/{username}/matches": {
+      "get": {
+        "operationId": "getUserMatches",
+        "summary": "The recent Riot matches a profile shows the caller",
+        "description": "Answers 200 with `status: unavailable` during a Gaming outage.",
+        "tags": [
+          "gaming"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 3,
+              "maxLength": 20
+            },
+            "required": true,
+            "name": "username",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "required": false,
+            "name": "linkId",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "lol",
+                "tft"
+              ]
+            },
+            "required": false,
+            "name": "game",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "maxLength": 512,
+              "pattern": "^[A-Za-z0-9_-]+$"
+            },
+            "required": false,
+            "name": "cursor",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50,
+              "default": 10
+            },
+            "required": false,
+            "name": "limit",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One page, newest first; empty when no match is shown to this viewer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "linkId": {
+                            "type": "string"
+                          },
+                          "card": {
+                            "$ref": "#/components/schemas/MatchCard"
+                          }
+                        },
+                        "required": [
+                          "linkId",
+                          "card"
+                        ]
+                      }
+                    },
+                    "nextCursor": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "ok",
+                        "unavailable"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "nextCursor",
+                    "status"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed input (including a NUL character)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "BAD_REQUEST",
+                            "UNAUTHORIZED",
+                            "FORBIDDEN",
+                            "NOT_FOUND",
+                            "CONFLICT",
+                            "PRECONDITION_FAILED",
+                            "TOO_MANY_REQUESTS",
+                            "PAYLOAD_TOO_LARGE",
+                            "NOT_IMPLEMENTED",
+                            "SERVICE_UNAVAILABLE",
+                            "INTERNAL_SERVER_ERROR"
+                          ]
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "nullable": true
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "BAD_REQUEST",
+                            "UNAUTHORIZED",
+                            "FORBIDDEN",
+                            "NOT_FOUND",
+                            "CONFLICT",
+                            "PRECONDITION_FAILED",
+                            "TOO_MANY_REQUESTS",
+                            "PAYLOAD_TOO_LARGE",
+                            "NOT_IMPLEMENTED",
+                            "SERVICE_UNAVAILABLE",
+                            "INTERNAL_SERVER_ERROR"
+                          ]
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "nullable": true
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Legal consent, onboarding or a ban is outstanding",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "BAD_REQUEST",
+                            "UNAUTHORIZED",
+                            "FORBIDDEN",
+                            "NOT_FOUND",
+                            "CONFLICT",
+                            "PRECONDITION_FAILED",
+                            "TOO_MANY_REQUESTS",
+                            "PAYLOAD_TOO_LARGE",
+                            "NOT_IMPLEMENTED",
+                            "SERVICE_UNAVAILABLE",
+                            "INTERNAL_SERVER_ERROR"
+                          ]
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "nullable": true
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such user, or hidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "BAD_REQUEST",
+                            "UNAUTHORIZED",
+                            "FORBIDDEN",
+                            "NOT_FOUND",
+                            "CONFLICT",
+                            "PRECONDITION_FAILED",
+                            "TOO_MANY_REQUESTS",
+                            "PAYLOAD_TOO_LARGE",
+                            "NOT_IMPLEMENTED",
+                            "SERVICE_UNAVAILABLE",
+                            "INTERNAL_SERVER_ERROR"
+                          ]
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "nullable": true
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "BAD_REQUEST",
+                            "UNAUTHORIZED",
+                            "FORBIDDEN",
+                            "NOT_FOUND",
+                            "CONFLICT",
+                            "PRECONDITION_FAILED",
+                            "TOO_MANY_REQUESTS",
+                            "PAYLOAD_TOO_LARGE",
+                            "NOT_IMPLEMENTED",
+                            "SERVICE_UNAVAILABLE",
+                            "INTERNAL_SERVER_ERROR"
+                          ]
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "nullable": true
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/users/{username}/shared-matches": {
+      "get": {
+        "operationId": "getSharedMatches",
+        "summary": "The Riot matches the caller and a profile's owner were both in",
+        "description": "Answers 200 with `status: unavailable` during a Gaming outage.",
+        "tags": [
+          "gaming"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 3,
+              "maxLength": 20
+            },
+            "required": true,
+            "name": "username",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "lol",
+                "tft"
+              ]
+            },
+            "required": false,
+            "name": "game",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "maxLength": 512,
+              "pattern": "^[A-Za-z0-9_-]+$"
+            },
+            "required": false,
+            "name": "cursor",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50,
+              "default": 10
+            },
+            "required": false,
+            "name": "limit",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One page, newest first; empty on the caller's own profile, without a Riot account of the caller, and when no match is shown to them",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "matchId": {
+                            "type": "string"
+                          },
+                          "game": {
+                            "type": "string",
+                            "enum": [
+                              "lol",
+                              "tft"
+                            ]
+                          },
+                          "startedAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "sameTeam": {
+                            "type": "boolean"
+                          },
+                          "viewerCard": {
+                            "$ref": "#/components/schemas/MatchCard"
+                          },
+                          "targetCard": {
+                            "$ref": "#/components/schemas/MatchCard"
+                          }
+                        },
+                        "required": [
+                          "matchId",
+                          "game",
+                          "startedAt",
+                          "sameTeam",
+                          "viewerCard",
+                          "targetCard"
+                        ]
+                      }
+                    },
+                    "nextCursor": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "ok",
+                        "unavailable"
+                      ]
+                    },
+                    "total": {
+                      "type": "integer"
+                    },
+                    "totalIsCapped": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "nextCursor",
+                    "status",
+                    "total",
+                    "totalIsCapped"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed input (including a NUL character)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "BAD_REQUEST",
+                            "UNAUTHORIZED",
+                            "FORBIDDEN",
+                            "NOT_FOUND",
+                            "CONFLICT",
+                            "PRECONDITION_FAILED",
+                            "TOO_MANY_REQUESTS",
+                            "PAYLOAD_TOO_LARGE",
+                            "NOT_IMPLEMENTED",
+                            "SERVICE_UNAVAILABLE",
+                            "INTERNAL_SERVER_ERROR"
+                          ]
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "nullable": true
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "BAD_REQUEST",
+                            "UNAUTHORIZED",
+                            "FORBIDDEN",
+                            "NOT_FOUND",
+                            "CONFLICT",
+                            "PRECONDITION_FAILED",
+                            "TOO_MANY_REQUESTS",
+                            "PAYLOAD_TOO_LARGE",
+                            "NOT_IMPLEMENTED",
+                            "SERVICE_UNAVAILABLE",
+                            "INTERNAL_SERVER_ERROR"
+                          ]
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "nullable": true
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Legal consent, onboarding or a ban is outstanding",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "BAD_REQUEST",
+                            "UNAUTHORIZED",
+                            "FORBIDDEN",
+                            "NOT_FOUND",
+                            "CONFLICT",
+                            "PRECONDITION_FAILED",
+                            "TOO_MANY_REQUESTS",
+                            "PAYLOAD_TOO_LARGE",
+                            "NOT_IMPLEMENTED",
+                            "SERVICE_UNAVAILABLE",
+                            "INTERNAL_SERVER_ERROR"
+                          ]
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "nullable": true
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such user, or hidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "BAD_REQUEST",
+                            "UNAUTHORIZED",
+                            "FORBIDDEN",
+                            "NOT_FOUND",
+                            "CONFLICT",
+                            "PRECONDITION_FAILED",
+                            "TOO_MANY_REQUESTS",
+                            "PAYLOAD_TOO_LARGE",
+                            "NOT_IMPLEMENTED",
+                            "SERVICE_UNAVAILABLE",
+                            "INTERNAL_SERVER_ERROR"
+                          ]
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "nullable": true
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited",
             "content": {
               "application/json": {
                 "schema": {

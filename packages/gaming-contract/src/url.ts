@@ -67,3 +67,20 @@ export function canonicalStatsPath(
   const slug = `${profile.gameName}-${profile.tagLine}`.normalize("NFC");
   return localizePath(`/${profile.game}/${profile.region}/${encodeURIComponent(slug)}`, locale);
 }
+
+/** The page of one match, seen from one profile. */
+export function canonicalMatchPath(
+  profile: Parameters<typeof canonicalStatsPath>[0],
+  matchId: string,
+  locale: Locale = "en",
+): string {
+  return `${canonicalStatsPath(profile, locale)}/match/${encodeURIComponent(matchId)}`;
+}
+
+/**
+ * The opt-out: `info` explains it, a link to `start` leads to Riot, and `callback` is where
+ * Riot sends the person back. GET asks for a confirmation there, POST carries it out.
+ */
+export function optOutPath(step: "info" | "start" | "callback", locale: Locale = "en"): string {
+  return localizePath(step === "info" ? "/opt-out" : `/opt-out/${step}`, locale);
+}

@@ -7,28 +7,35 @@ import { viewerHandleAtom } from "@/atoms/session";
 import { PageCard } from "@/components/page-card";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { localizeGamingError } from "@/lib/gaming-error";
+import { PROVIDER_NAMES, type GamingProvider } from "@/lib/gaming-providers";
 import { m } from "@/paraglide/messages.js";
 import { cn } from "cn";
 
+/** Whether one pair of the return address says that the person did sign in. */
+const CONFIRMATIONS = {
+  steam: ([name, value]) => name === "openid.mode" && value === "id_res",
+  riot: ([name, value]) => name === "code" && value !== "",
+} satisfies Record<GamingProvider, (entry: [string, string]) => boolean>;
+
 /**
  * The return address as raw pairs: the server refuses a repeated field, so none
- * may be merged here. Null when Steam did not confirm a sign-in (it was
+ * may be merged here. Null when the provider did not confirm a sign-in (it was
  * cancelled) or the page was opened without one.
  */
-function readSteamReturn() {
+function readReturn(provider: GamingProvider) {
   const entries = [...new URLSearchParams(window.location.search)];
   const state = entries.find(([name]) => name === "state")?.[1];
-  const confirmed = entries.some(([name, value]) => name === "openid.mode" && value === "id_res");
-  return state && confirmed ? { state, entries } : null;
+  return state && entries.some(CONFIRMATIONS[provider]) ? { state, entries } : null;
 }
 
 /**
- * Finishes a Steam sign-in, but only once the person confirms which MyTuums
- * account gets it: a link opened by someone else, or a session planted by a
- * sibling subdomain, would otherwise attach the Steam account silently.
+ * Finishes a sign-in at Steam or Riot, but only once the person confirms which
+ * MyTuums account gets it: a link opened by someone else, or a session planted by a
+ * sibling subdomain, would otherwise attach the gaming account silently.
  */
-export function SteamCallbackPage() {
-  const [steamReturn] = useState(readSteamReturn);
+export function GamingCallbackPage({ provider: id }: { provider: GamingProvider }) {
+  const provider = PROVIDER_NAMES[id];
+  const [signIn] = useState(() => readReturn(id));
   const handle = useAtomValue(viewerHandleAtom);
   const completion = useAtomValue(completeGamingLinkAtom);
   const navigate = useNavigate();
@@ -41,18 +48,20 @@ export function SteamCallbackPage() {
   const leave = () => void navigate({ to: "/settings/account", replace: true });
 
   // An attempt is spent by its first completion, so a refusal offers no retry.
-  const failure = !steamReturn
-    ? m.gaming_callback_incomplete()
+  const failure = !signIn
+    ? m.gaming_callback_incomplete({ provider })
     : completion.isError
-      ? localizeGamingError(completion.error, m.gaming_callback_error())
+      ? localizeGamingError(completion.error, id, m.gaming_callback_error())
       : null;
 
-  if (!steamReturn || failure !== null) {
+  if (!signIn || failure !== null) {
     return (
       <div className="mx-auto w-full max-w-md px-4 py-10">
         <PageCard className="space-y-4 text-center">
           <TriangleAlert className="text-destructive mx-auto h-10 w-10" aria-hidden="true" />
-          <h1 className="text-xl font-bold tracking-tight">{m.gaming_callback_failed_title()}</h1>
+          <h1 className="text-xl font-bold tracking-tight">
+            {m.gaming_callback_failed_title({ provider })}
+          </h1>
           <p role="alert" className="text-muted-foreground text-sm">
             {failure}
           </p>
@@ -81,7 +90,7 @@ export function SteamCallbackPage() {
         <div className="space-y-3 text-center">
           <Gamepad2 className="text-primary mx-auto h-10 w-10" aria-hidden="true" />
           <h1 className="text-xl font-bold tracking-tight [overflow-wrap:anywhere]">
-            {m.gaming_callback_title({ handle })}
+            {m.gaming_callback_title({ provider, handle })}
           </h1>
           <p className="text-muted-foreground text-sm">{m.gaming_callback_body()}</p>
         </div>
@@ -97,7 +106,7 @@ export function SteamCallbackPage() {
           <Button
             className="flex-1 gap-2 rounded-full"
             disabled={completion.isPending || completion.isSuccess}
-            onClick={() => completion.mutate(steamReturn, { onSuccess: leave })}
+            onClick={() => completion.mutate(signIn, { onSuccess: leave })}
           >
             {completion.isPending && (
               <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" />

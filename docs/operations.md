@@ -535,6 +535,8 @@ To follow one failure, search its `x-request-id` response header as `requestId`.
   something went wrong earlier, such as a restore. A link whose settings were older in Gaming is
   repaired by the check itself and appears in no count. An `outdated` that returns every day is a
   revision above two billion, which Core does not follow.
+  `ended` counts the links that people ended in Gaming, by an opt-out: they are deleted here with
+  their posted match cards. That is normal and stays at `info`.
 - `unavailable`: Gaming gave no answer in four tries of one step, over about four minutes. An outage
   while listing unlinks nothing; one while checking settings keeps what was done so far. The
   next day starts over. `unbound`: there is no `GAMING_API` binding.
@@ -545,6 +547,10 @@ To follow one failure, search its `x-request-id` response header as `requestId`.
   unlinked and no settings were sent. Check that Core's database is the right one and complete.
   After a restore that really lost those links, the refusal returns every day until the limit
   (`looksWiped` in `packages/api/src/gaming-reconcile.ts`) is changed for one release.
+  The same limits protect against a fault in Gaming, with `ended` measured against all of Core's
+  links. When `ended` is what passed them, find out in Gaming whether these people really opted out. If
+  they did, change the limit for one release within 90 days: Gaming then stops naming the links, and
+  their match cards would stay until the 13 months are over.
 
 **To verify on preview, not proven yet:** Cloudflare allows
 [32 Worker invocations per request](https://developers.cloudflare.com/workers/runtime-apis/bindings/service-bindings/#limits),
@@ -722,8 +728,8 @@ update user_gaming_account set revision = revision + 1000;
 Every day at 04:00 UTC the pruning Workflow permanently erases what people deleted,
 empty groups and old logins (docs/product.md, "Content people deleted"). The jobs
 Worker's `CONTENT_ERASURE` variable, `on` or `off`, controls that part alone: with
-`off`, old notifications, moderation records and link previews not fetched for 90
-days are still pruned. Any other value,
+`off`, old notifications, moderation records, match cards 13 months after the match and link
+previews not fetched for 90 days are still pruned. Any other value,
 or none, erases nothing and ends the whole run errored, every retry included.
 
 - **At once:** in the Cloudflare dashboard, open the `mytuums-production-jobs`

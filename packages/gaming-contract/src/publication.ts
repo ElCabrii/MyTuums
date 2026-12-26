@@ -10,7 +10,7 @@ export type PublicationInput = {
   scope: PublicProfileScope;
   page:
     | { kind: "sample" }
-    /** `profile` is null when no such account is stored. */
+    /** A match page too, by its owner's profile. `profile` is null when no such account is stored. */
     | {
         kind: "profile";
         profile: { publicProfile: boolean; paused: boolean; optedOut: boolean } | null;

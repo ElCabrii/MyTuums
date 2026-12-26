@@ -12,9 +12,6 @@ import {
 } from "@/lib/video-preflight";
 import { uploadVideo, VideoTransferError, type VideoUploadStage } from "@/lib/video-upload";
 
-export interface VideoAttachmentInput {
-  videoId: string;
-}
 interface VideoDraft {
   selectionId: string;
   file: File;

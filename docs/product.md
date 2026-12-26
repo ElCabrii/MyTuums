@@ -205,6 +205,9 @@ and nothing can bring erased content back.
   member's account is deleted, its 30 days of [grace](#account-deletion) are the
   wait, and the group goes with the next run if nobody else left it, was invited or
   wrote in the last 30 days.
+- **A Riot match shown in a post**: deleted 13 months after the match, however new the
+  post is; the post stays. It goes at once when the post is deleted or the account it
+  came from is unlinked. That is why a match needs a text or an image beside it.
 - **An expired login** (with its IP address and browser): deleted 12 months after
   it expired. Logging out deletes a login at once.
 
@@ -670,22 +673,24 @@ notification when a badge is earned.
 
 ## Linked gaming accounts
 
-A person links a Steam account in Settings → Account → Gaming accounts, at most
-three per provider. Each link asks for consent with an unticked box, separate
+A person links Steam and Riot Games accounts in Settings → Account → Gaming accounts, at
+most three per provider. Each link asks for consent with an unticked box, separate
 from the terms and privacy policy accepted at sign-up, so nobody who does not link
-is ever asked. They sign in at Steam, and on the way back confirm the `@handle`
+is ever asked. They sign in at Steam or Riot, and on the way back confirm the `@handle`
 that gets the account; nothing is linked before that. An account somebody else linked is refused, never moved. Linking one's
 own account again returns the existing link.
 
-A new link is visible to its owner only and shares no library. For each link the owner chooses
-who sees it (everyone, followers, only me), whether the library is shown, and
-whether the profile may be public on the stats site. Others see the number of games, play time
+A new link is visible to its owner only and shares no library and no matches. For each link the owner chooses
+who sees it (everyone, followers, only me). A Steam link also has a choice for its library; a
+Riot link has one for its matches and one for a public page on stats.mytuums.com, which anyone
+can open. All of them start off. Others see the number of games, play time
 and sync state only when the library is shown. A private profile shows its
 accounts to followers only.
 
 The owner can ask for a sync, which Gaming allows every 15 minutes, and can unlink at any
 time: the synced data is then deleted. A library that stays private on Steam is deleted after
-7 days, or 8 if Steam cannot be read; the link and the Steam name stay until the unlink. A ban or a pending account deletion pauses
+7 days, or 8 if Steam cannot be read; the link and the Steam name stay until the unlink. Unlinking a Riot account also removes
+its matches from the owner's posts. A ban or a pending account deletion pauses
 syncing, and the account purge unlinks. If Gaming is down, profiles still list the
 linked accounts, without their data.
 
@@ -698,8 +703,21 @@ played or name, searched by name, or narrowed to the games MyTuums has a page
 for. Those link to their page and use its cover; any other game has a local
 placeholder, never a picture from Steam. The address names the open library, so
 going back from a game returns to it. Links to the former Steam tab open the posts.
-Settings offers who sees the account and whether the library shows. The stats-site
-choice has no control yet and stays off.
+
+Each Riot account has a card with its Riot ID and its games, linked to their public page when
+there is one. The card opens the recent League of Legends and Teamfight Tactics matches of that
+account alone in a dialog, narrowed to one game if wanted. On somebody else's profile, a viewer
+who linked a Riot account too has a second tab, "Played together": the matches the two people
+were both in, on the same team or not. It counts every Riot account whose matches the owner shows and all
+of the viewer's, so it is the same whichever card opened it.
+
+Someone with a linked Riot account can add one of their own matches to a post, a reply or a
+quote, beside a text or images and never beside a video. The post and its quotes show the
+champion or the traits, the result and the main numbers. If the match can no longer be
+posted, it leaves the composer and the text stays.
+
+Settings, the matches dialog, the composer's match picker and the legal notice carry Riot's
+disclaimer.
 
 ## Games
 

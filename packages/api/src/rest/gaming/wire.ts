@@ -1,4 +1,6 @@
 import type { GamingAccountRow, readSteamLibrary, readUserGaming } from "../../gaming-accounts.js";
+import type { readSharedMatches, readUserMatches } from "../../gaming-matches.js";
+import { wireMatchCard } from "../match-card.js";
 
 /** The owner's view. The consent record and the sync revision stay inside. */
 export function wireGamingAccount(account: GamingAccountRow) {
@@ -29,16 +31,23 @@ function wireSync(sync: SteamLibrary["sync"]) {
 export function wireUserGaming({ status, accounts }: UserGaming) {
   return {
     status,
-    accounts: accounts.map(({ linkId, provider, displayName, showsLibrary, steam, sync }) => ({
-      linkId,
-      provider,
-      displayName,
-      showsLibrary,
+    accounts: accounts.map(({ steam, sync, games, ...account }) => ({
+      linkId: account.linkId,
+      provider: account.provider,
+      displayName: account.displayName,
+      showsLibrary: account.showsLibrary,
+      showsMatches: account.showsMatches,
       steam: steam && {
         gameCount: steam.gameCount,
         totalPlaytimeMinutes: steam.totalPlaytimeMinutes,
       },
       sync: sync && wireSync(sync),
+      games: games.map((played) => ({
+        game: played.game,
+        region: played.region,
+        publicPath: played.publicPath,
+        sync: wireSync(played.sync),
+      })),
     })),
   };
 }
@@ -55,5 +64,34 @@ export function wireSteamLibrary({ items, nextCursor, sync }: SteamLibrary) {
     })),
     nextCursor,
     sync: wireSync(sync),
+  };
+}
+
+export function wireRecentMatches({
+  status,
+  items,
+  nextCursor,
+}: Awaited<ReturnType<typeof readUserMatches>>) {
+  return {
+    status,
+    items: items.map(({ linkId, card }) => ({ linkId, card: wireMatchCard(card) })),
+    nextCursor,
+  };
+}
+
+export function wireSharedMatches(page: Awaited<ReturnType<typeof readSharedMatches>>) {
+  return {
+    status: page.status,
+    items: page.items.map((match) => ({
+      matchId: match.matchId,
+      game: match.game,
+      startedAt: match.startedAt,
+      sameTeam: match.sameTeam,
+      viewerCard: wireMatchCard(match.viewerCard),
+      targetCard: wireMatchCard(match.targetCard),
+    })),
+    nextCursor: page.nextCursor,
+    total: page.total,
+    totalIsCapped: page.totalIsCapped,
   };
 }

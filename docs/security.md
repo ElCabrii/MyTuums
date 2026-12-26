@@ -904,7 +904,7 @@ view-history store to leak.
   fallback credentials. Email templates receive the deployment origin explicitly,
   including notices that contain no action link.
 - `BETTER_AUTH_SECRET` belongs only to the app's authentication sessions.
-  `APPEAL_TOKEN_SECRET` independently keys appeal links and is shared by the app
+  `APPEAL_TOKEN_SECRET` independently keys appeal links and match-card tokens and is shared by the app
   and jobs Workers. Rotating the latter invalidates outstanding appeal links;
   rotate it consistently on both Workers. Pending notices hold private content
   in Postgres for at most 24 hours, are deleted after acknowledged delivery, and cascade
@@ -1021,20 +1021,22 @@ joined members drops out of Message requests; neither reveals the block.
 **Source:** `packages/api/src/gaming-accounts.ts`, `gaming-client.ts`, `gaming-sync.ts`, `gaming-reconcile.ts`
 
 - **MyTuums-Gaming is reached only over a private Service Binding** (`GAMING_API`), and
-  learns no MyTuums user ID, handle or address. Core stores no Steam ID, token or proof. The
+  learns no MyTuums user ID, handle or address. Core stores no Steam or Riot ID, token or proof. The
   only shared identifier is the random link ID. It opens nothing: every route also
   checks who owns the link or who may see it.
 - **A sign-in belongs to one login.** The `state` is 256 random bits, stored as a SHA-256
   hash, bound to the account and the session that started it, valid for ten minutes and
   claimed once in one statement. Steam has no `state` of its own, so it travels in the signed
-  return address, whose exact value Gaming checks.
+  return address, whose exact value Gaming checks. Riot returns `state` itself; its one-use code
+  only works with the PKCE verifier of the same attempt, which never reaches the browser.
 - **The browser sends the return address as raw pairs.** The server, not the browser, refuses
-  a repeated `openid.*` field. Gaming then verifies the signature with Steam.
+  a repeated `openid.*` field or `code`. Gaming then verifies the sign-in with the provider.
 - **A linked account is never taken over.** One that someone else holds answers 409.
 - **Private until the owner says otherwise.** A new link is visible to its owner only.
   Blocks, bans, closed and private accounts answer 404, and each link's own visibility
   is applied, all before Gaming is called. Game counts, sync state and library stay hidden from others
-  unless the owner shares the library.
+  unless the owner shares the library. Matches, those shared with the viewer included, stay hidden until
+  the owner turns on `showMatches`, and the path to the public stats page until `publicStatsProfile`.
 - **A library that turns private on Steam is not kept.** Gaming hides it at the first sync that
   reads it as private and deletes it after 7 days, or 8 when Steam cannot be read. The link stays,
   and so does the Steam display name, which Core also stores to show the account.
@@ -1045,6 +1047,15 @@ joined members drops out of Message requests; neither reveals the block.
   still syncs under another revision. Under the same revision, which only a restored database
   or a manual edit can cause, it cannot tell: raising the revisions is a step of
   [every restore](operations.md#maintenance).
+- **An opt-out in Gaming reaches Core within a day.** The daily check deletes a link that Gaming
+  says has ended, with its posted match cards, unless so many ended at once that Gaming itself looks wrong.
+- **A client cannot invent a match.** `createPost` takes a card only inside a token that Core signed
+  (HMAC-SHA256, `APPEAL_TOKEN_SECRET`, purpose `match-card`) for that person, that link and ten minutes, and
+  the publishing transaction checks the link again under its lock. The token is readable by its owner, whose
+  match it is; it can be used more than once until it expires.
+- **A posted match card is a copy with an end.** Nothing can change it, and it is deleted with the link,
+  with the post, and 13 months after the match at the latest (`post_match_card`). It is hidden wherever the
+  post's attachments are, and never copied into a report, a notification or a feed snapshot.
 - **Logs hold counts, method names and durations.** `gaming_call_failed`,
   `gaming_intents_delivered` and `gaming_links_reconciled` have closed fields (`packages/observability/src/gaming.ts`).
 

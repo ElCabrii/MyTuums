@@ -33,4 +33,4 @@ URL codec. It is a vendored copy; the contract package of MyTuums-Gaming owns it
 
 `pnpm --filter @my-tuums/gaming-contract test:unit`. The second parity test
 compares with a MyTuums-Gaming checkout beside this repository and is skipped
-where there is none, CI included.
+where there is none, CI and T3 worktrees included.

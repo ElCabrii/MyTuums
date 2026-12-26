@@ -9,6 +9,7 @@ import {
 import { toast } from "sonner";
 import {
   completeGamingLink,
+  createMatchCard,
   refreshGamingAccount,
   removeGamingAccount,
   startGamingLink,
@@ -16,19 +17,26 @@ import {
 } from "@/api/generated/api";
 import type {
   CompleteGamingLinkBody,
+  CreateMatchCard201,
   GetUserGaming200,
   ListGamingAccounts200,
   RefreshGamingAccount202,
   RemoveGamingAccount200,
   StartGamingLink201,
+  StartGamingLinkBody,
   UpdateGamingAccountBody,
 } from "@/api/generated/model";
 import { protectedProductReadyAtom } from "@/atoms/query-readiness";
 import {
   gamingAccountsQueryOptions,
   isUserGamingKey,
+  matchesQueryOptions,
+  postListQueryKeyPrefix,
+  sharedMatchesQueryOptions,
   steamLibraryQueryOptions,
+  threadQueryKeyPrefix,
   userGamingQueryOptions,
+  type MatchListQuery,
   type SteamLibraryQuery,
 } from "@/lib/query-definitions";
 import { m } from "@/paraglide/messages.js";
@@ -74,6 +82,37 @@ export function userSteamLibraryAtomFamily(query: SteamLibraryQuery) {
   return steamLibraryFamily(JSON.stringify({ username, linkId, sort, matchedOnly, q: q.trim() }));
 }
 
+const matchesFamily = atomFamily((key: string) =>
+  atomWithInfiniteQuery((get) => ({
+    // SAFETY: `matchesAtomFamily` is the only writer of these keys.
+    ...matchesQueryOptions(JSON.parse(key) as MatchListQuery),
+    enabled: get(protectedProductReadyAtom),
+  })),
+);
+
+/** The Riot matches of a profile, or the viewer's own, page by page. */
+export function matchesAtomFamily({ username, linkId, game }: MatchListQuery) {
+  return matchesFamily(JSON.stringify({ username, linkId, game }));
+}
+
+type SharedMatchesQuery = Pick<MatchListQuery, "game"> & { username: string };
+
+const sharedMatchesFamily = atomFamily((key: string) =>
+  atomWithInfiniteQuery((get) => {
+    // SAFETY: `sharedMatchesAtomFamily` is the only writer of these keys.
+    const { username, game } = JSON.parse(key) as SharedMatchesQuery;
+    return {
+      ...sharedMatchesQueryOptions(username, game),
+      enabled: get(protectedProductReadyAtom),
+    };
+  }),
+);
+
+/** The Riot matches the viewer and a profile's owner were both in, page by page. */
+export function sharedMatchesAtomFamily({ username, game }: SharedMatchesQuery) {
+  return sharedMatchesFamily(JSON.stringify({ username, game }));
+}
+
 function refetchProfiles(queryClient: QueryClient): void {
   void queryClient.invalidateQueries({ predicate: ({ queryKey }) => isUserGamingKey(queryKey) });
 }
@@ -88,13 +127,15 @@ function setAccounts(
   );
 }
 
-/** Starts a Steam sign-in and leaves for it. Send only what the person ticked. */
-export const startSteamLinkAtom = atomWithMutation<StartGamingLink201, boolean, Error>(() => ({
-  mutationFn: (consent) => startGamingLink({ provider: "steam", consent }),
-  onSuccess: ({ authorizeUrl }) => window.location.assign(authorizeUrl),
-}));
+/** Starts a sign-in at the provider and leaves for it. Send only what the person ticked. */
+export const startGamingLinkAtom = atomWithMutation<StartGamingLink201, StartGamingLinkBody, Error>(
+  () => ({
+    mutationFn: (body) => startGamingLink(body),
+    onSuccess: ({ authorizeUrl }) => window.location.assign(authorizeUrl),
+  }),
+);
 
-/** Finishes the sign-in Steam sent back. */
+/** Finishes the sign-in the provider sent back. */
 export const completeGamingLinkAtom = atomWithMutation<
   GamingAccount,
   CompleteGamingLinkBody,
@@ -143,6 +184,9 @@ export const removeGamingAccountAtom = atomWithMutation<
         accounts.filter((account) => account.linkId !== linkId),
       );
       refetchProfiles(queryClient);
+      // The matches this account had in posts went with it.
+      void queryClient.invalidateQueries({ queryKey: postListQueryKeyPrefix });
+      void queryClient.invalidateQueries({ queryKey: threadQueryKeyPrefix });
     },
   };
 });
@@ -159,8 +203,19 @@ export const refreshGamingAccountAtom = atomWithMutation<
   };
 });
 
+/** Asks for the signed copy of one own match that a post can carry. */
+export const createMatchCardAtom = atomWithMutation<
+  CreateMatchCard201,
+  { linkId: string; matchId: string },
+  Error
+>(() => ({
+  mutationFn: ({ linkId, matchId }) => createMatchCard(linkId, { matchId }),
+}));
+
 /** Sweeps the viewer-relative families at sign-out — see the module doc. */
 export function clearGamingFamilies(): void {
   for (const key of userGamingAtomFamily.getParams()) userGamingAtomFamily.remove(key);
   for (const key of steamLibraryFamily.getParams()) steamLibraryFamily.remove(key);
+  for (const key of matchesFamily.getParams()) matchesFamily.remove(key);
+  for (const key of sharedMatchesFamily.getParams()) sharedMatchesFamily.remove(key);
 }

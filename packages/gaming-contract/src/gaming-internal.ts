@@ -2,6 +2,7 @@ import * as z from "zod";
 import {
   gamingAccountDtoSchema,
   matchCardDtoSchema,
+  matchIdSchema,
   providerSchema,
   riotGameSchema,
   sharedMatchDtoSchema,
@@ -9,6 +10,7 @@ import {
   syncDtoSchema,
 } from "./dto.js";
 import {
+  authorizationCodeSchema,
   cursorSchema,
   isoDateTimeSchema,
   opaqueIdSchema,
@@ -36,9 +38,10 @@ const steamProofSchema = z.object({
 });
 const riotProofSchema = z.object({
   kind: z.literal("riot_rso"),
-  code: z.string().min(1).max(4096),
+  code: authorizationCodeSchema,
   codeVerifier,
   nonce: token,
+  /** The `returnTo` of `beginLink`, letter for letter. */
   redirectUri: returnUrl,
 });
 
@@ -67,6 +70,9 @@ export const gamingInternalContract = {
    * An account another user holds answers ALREADY_LINKED (HTTP 409 in MyTuums) and
    * is never transferred. Relinking an account this user already holds returns the
    * surviving link as `reusedLinkId`.
+   *
+   * MyTuums calls it only after a fresh consent for this `linkId`, so a verified Riot
+   * proof also ends an earlier opt-out of that account.
    */
   linkAccount: rpcMethod(
     z.discriminatedUnion("provider", [
@@ -128,11 +134,20 @@ export const gamingInternalContract = {
   /** `core-jobs` only: pages through every live link for the drift check. */
   reconcileLinks: rpcMethod(
     z.object({ cursor: cursorSchema.optional(), limit: z.int().min(1).max(1000) }),
-    z.object({ linkIds: z.array(opaqueIdSchema), nextCursor: cursorSchema.nullable() }),
+    z.object({
+      linkIds: z.array(opaqueIdSchema),
+      /**
+       * Since 1.1.0: links that ended in the last seven days, on either side. An opt-out ends
+       * one here first, and MyTuums then deletes that link and its posted match cards. A link
+       * in neither list is lost, not ended. `limit` and `cursor` cover both lists together.
+       */
+      endedLinkIds: z.array(opaqueIdSchema).optional(),
+      nextCursor: cursorSchema.nullable(),
+    }),
   ),
 };
 
-/** Phase 1B, after Riot's approval. Absent from the service until then. */
+/** Phase 1B, final since 1.1.0. A deployed service may not have these methods yet. */
 export const gamingInternalPhase1bContract = {
   listRecentMatches: rpcMethod(
     z.object({
@@ -141,12 +156,14 @@ export const gamingInternalPhase1bContract = {
       cursor: cursorSchema.optional(),
       limit: pageLimit,
     }),
-    pageSchema(matchCardDtoSchema),
+    /** `linkId` says whose match it is when several links were asked for. */
+    pageSchema(matchCardDtoSchema.extend({ linkId: opaqueIdSchema.optional() })),
     ["BAD_CURSOR"],
   ),
   getMatchCard: rpcMethod(
-    z.object({ linkId: opaqueIdSchema, matchId: z.string().min(1).max(128) }),
-    matchCardDtoSchema,
+    z.object({ linkId: opaqueIdSchema, matchId: matchIdSchema }),
+    /** `matchStartedAt` is `startedAt`: what MyTuums counts the 13 months of a posted card from. */
+    matchCardDtoSchema.extend({ matchStartedAt: isoDateTimeSchema }),
     ["NOT_FOUND"],
   ),
   getSharedMatches: rpcMethod(

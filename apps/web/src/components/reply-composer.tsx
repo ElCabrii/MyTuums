@@ -44,11 +44,11 @@ export function ReplyComposer({
         author={user}
         value={content}
         onValueChange={setContent}
-        onSubmit={(body, selectedAttachments, video) => {
+        onSubmit={(body, selectedAttachments, extra) => {
           createReply.mutate({
             content: body,
             parentId,
-            ...video,
+            ...extra,
             attachments: selectedAttachments?.map(({ file }) => file) ?? [],
           });
         }}

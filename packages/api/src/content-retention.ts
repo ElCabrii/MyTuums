@@ -1,14 +1,18 @@
 import { sql } from "drizzle-orm";
 import type { PgDatabase } from "@my-tuums/db";
-import { DELETED_CONTENT_RETENTION_DAYS, EXPIRED_SESSION_RETENTION_MONTHS } from "./constants.js";
+import {
+  DELETED_CONTENT_RETENTION_DAYS,
+  EXPIRED_SESSION_RETENTION_MONTHS,
+  MATCH_CARD_RETENTION_MONTHS,
+} from "./constants.js";
 import { reportedFiles } from "./message-media.js";
 import { releasePostMedia } from "./post-mutations.js";
 import { withTransactionRetry, type PgTx } from "./transactions.js";
 
 /**
  * Permanent erasure (docs/product.md, "Content people deleted"): what an author
- * deleted, groups nobody is in, and expired logins; and, last, stale link cards,
- * which `CONTENT_ERASURE` does not hold back. Each function is one bounded,
+ * deleted, groups nobody is in, and expired logins; and old match cards and stale
+ * link cards, which `CONTENT_ERASURE` does not hold back. Each function is one bounded,
  * restartable step of the daily pruning job. Everything is decided on the
  * database clock and nothing can be undone.
  *
@@ -181,6 +185,24 @@ export async function deleteExpiredSessions(db: Pick<PgDatabase, "execute">, bat
       select id from session
       where expires_at <= clock_timestamp()
         - ${EXPIRED_SESSION_RETENTION_MONTHS} * interval '1 month'
+      limit ${batchSize} for update skip locked)`);
+  return { deleted: deleted.rowCount ?? 0, hasMore: deleted.rowCount === batchSize };
+}
+
+/**
+ * Deletes posted match cards 13 months after the match, however recent the post.
+ * The post stays. A card in an open case goes too: the limit has no exception.
+ */
+export async function pruneExpiredPostMatchCards(
+  db: Pick<PgDatabase, "execute">,
+  batchSize = 5_000,
+) {
+  const deleted = await db.execute(sql`
+    delete from post_match_card where post_id in (
+      select post_id from post_match_card
+      where match_started_at < clock_timestamp()
+        - ${MATCH_CARD_RETENTION_MONTHS} * interval '1 month'
+      order by match_started_at
       limit ${batchSize} for update skip locked)`);
   return { deleted: deleted.rowCount ?? 0, hasMore: deleted.rowCount === batchSize };
 }

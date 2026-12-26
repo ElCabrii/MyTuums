@@ -2,6 +2,7 @@ import { AppError } from "./errors.js";
 import { and, eq, not, sql, type SQL } from "drizzle-orm";
 import type { PgDatabase } from "@my-tuums/db";
 import { post, postAttachment, user } from "@my-tuums/db/schema";
+import { insertPostMatchCard } from "./match-card.js";
 import { claimPostMediaUpload } from "./post-media-upload.js";
 import { withTransactionRetry, type PgTx } from "./transactions.js";
 import { invisibleAuthorOf, privatePostHiddenOf } from "./visibility.js";
@@ -35,6 +36,7 @@ export interface PublishPostArgs {
   isPrivate: boolean;
   attachments: PublishAttachment[];
   imageUpload?: boolean;
+  matchCard?: Parameters<typeof insertPostMatchCard>[2] | null;
 }
 
 export interface CreatedPost {
@@ -203,7 +205,9 @@ export async function publishPost(db: PgDatabase, args: PublishPostArgs): Promis
         noticeCte(quotedAuthor, args.authorId, "quote", args.postId),
       ].filter((notice): notice is SQL => notice !== undefined);
 
-      return insertPostRows(tx, args, notices);
+      const created = await insertPostRows(tx, args, notices);
+      if (args.matchCard) await insertPostMatchCard(tx, args.postId, args.matchCard);
+      return created;
     }),
   );
 }

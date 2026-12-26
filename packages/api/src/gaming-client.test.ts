@@ -57,6 +57,22 @@ describe("createGamingClient", () => {
           returnTo: "https://mytuums.test/",
         }),
     ],
+    [
+      "listRecentMatches",
+      1_500,
+      (gaming) => gaming.call("listRecentMatches", { linkIds: [linkId], limit: 5 }),
+    ],
+    [
+      "getSharedMatches",
+      1_500,
+      (gaming) =>
+        gaming.call("getSharedMatches", {
+          viewerLinkIds: [linkId],
+          targetLinkIds: [linkId],
+          limit: 5,
+        }),
+    ],
+    ["getMatchCard", 2_000, (gaming) => gaming.call("getMatchCard", { linkId, matchId: "EUW1_1" })],
     ["requestRefresh", 2_000, (gaming) => gaming.call("requestRefresh", { linkId })],
     ["unlinkAccount", 2_000, (gaming) => gaming.call("unlinkAccount", { linkId })],
   ] satisfies [string, number, (gaming: GamingClient) => Promise<object>][])(

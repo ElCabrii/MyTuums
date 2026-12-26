@@ -3,6 +3,7 @@ import {
   CURSOR_MAX_ENCODED_LENGTH,
   GAME_SLUG_MAX_LENGTH,
   LINK_CARD_URL_MAX_LENGTH,
+  MATCH_CARD_TOKEN_MAX_LENGTH,
   POST_ATTACHMENT_MAX_COUNT,
   POST_MAX_LENGTH,
   POST_PAGE_SIZE,
@@ -26,13 +27,23 @@ export const createPostFields = {
   attachments: postFiles,
   videoId: z.uuid().optional(),
   isPrivate: z.boolean().optional(),
+  /** From `createMatchCardToken`: the match to show under the post. */
+  matchCardToken: z.string().max(MATCH_CARD_TOKEN_MAX_LENGTH).optional(),
 };
 export const createPostInput = z.object(createPostFields);
 
 export function checkPostCreate(
-  { content, parentId, quotedPostId, attachments, videoId }: z.output<typeof createPostInput>,
+  {
+    content,
+    parentId,
+    quotedPostId,
+    attachments,
+    videoId,
+    matchCardToken,
+  }: z.output<typeof createPostInput>,
   ctx: z.RefinementCtx,
 ) {
+  // A match card alone is not a post: unlinking deletes the card and would leave nothing.
   if (!content && !attachments.length && !videoId) {
     ctx.addIssue({ code: "custom", message: "Post cannot be empty.", path: ["content"] });
   }
@@ -48,6 +59,15 @@ export function checkPostCreate(
       code: "custom",
       message: "A post can contain one video or up to four images.",
       path: ["attachments"],
+    });
+  }
+  // A video's post is published later, by a job. Until then a copy of the card would
+  // have to wait where neither an unlink nor the 13 months would delete it.
+  if (videoId && matchCardToken) {
+    ctx.addIssue({
+      code: "custom",
+      message: "A post with a video cannot show a match.",
+      path: ["matchCardToken"],
     });
   }
 }

@@ -1,7 +1,9 @@
+import { readPostMatchCard, type PostMatchCard } from "../../match-card.js";
 import type { LinkCardView } from "../../link-card.js";
 import type { PostAttachment } from "../../post-media.js";
 import type { createPost } from "../../post-service.js";
 import type { getThread, listPosts, RankingMetadata } from "../../posts.js";
+import { wirePostMatchCard } from "../match-card.js";
 import { wireUserCard } from "../user-card.js";
 
 export function wireAttachment(attachment: PostAttachment) {
@@ -29,6 +31,11 @@ export function wireAttachment(attachment: PostAttachment) {
     : wire;
 }
 
+function wireStoredMatchCard(stored: PostMatchCard | null) {
+  const matchCard = readPostMatchCard(stored);
+  return matchCard && wirePostMatchCard(matchCard);
+}
+
 type CreatedPost = Awaited<ReturnType<typeof createPost>>;
 type ReadPost = Awaited<ReturnType<typeof getThread>>["post"];
 
@@ -47,6 +54,7 @@ function wirePostFields(item: ReadPost | CreatedPost) {
     parentId: item.parentId,
     quotedPostId: item.quotedPostId,
     attachments: item.attachments.map(wireAttachment),
+    matchCard: wireStoredMatchCard(item.matchCard),
     author: wireUserCard(item.author),
     likeCount: item.likeCount,
     replyCount: item.replyCount,
@@ -81,6 +89,7 @@ export function wirePost(item: ReadPost) {
           deleted: item.quoted.deleted,
           removedReason: item.quoted.removedReason,
           attachments: item.quoted.attachments.map(wireAttachment),
+          matchCard: wireStoredMatchCard(item.quoted.matchCard),
           author: wireUserCard(item.quoted.author),
         }
       : null,

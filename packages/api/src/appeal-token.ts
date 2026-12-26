@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { createTokenSigner } from "./signed-token.js";
 
 /**
  * The payload an appeal token carries (issue #38).
@@ -43,93 +44,16 @@ export const APPEAL_TOKEN_TTL_MS = 7 * 24 * 60 * 60 * 1000;
  */
 export const APPEAL_TOKEN_MAX_LENGTH = 4 * 1024;
 
-/** SHA-256 in unpadded base64url is always 43 ASCII characters. */
-const APPEAL_TOKEN_SIGNATURE_LENGTH = 43;
-const BASE64URL_RE = /^[A-Za-z0-9_-]+$/;
-
-/**
- * Unpadded base64url. The one encoder, kept here because this module loads
- * nothing but zod: `native-auth.ts` would bring Better Auth into whatever
- * imports it.
- */
-export function base64Url(bytes: Uint8Array): string {
-  return btoa(String.fromCharCode(...bytes))
-    .replaceAll("+", "-")
-    .replaceAll("/", "_")
-    .replaceAll("=", "");
-}
-
-/** Capabilities have one textual representation, including unused padding bits. */
-function decode(value: string): Uint8Array<ArrayBuffer> | null {
-  if (!BASE64URL_RE.test(value)) return null;
-  try {
-    const bytes = Uint8Array.from(atob(value.replaceAll("-", "+").replaceAll("_", "/")), (char) =>
-      char.charCodeAt(0),
-    );
-    return base64Url(bytes) === value ? bytes : null;
-  } catch {
-    return null;
-  }
-}
-
-/**
- * HMAC-SHA256 capabilities use Web Crypto verification and the existing
- * base64url(payload).base64url(signature) format. The entrypoint supplies its
- * secret explicitly; importing this module never reads environment variables.
- */
+/** An appeal link's token, signed as every capability here is (`signed-token.ts`). */
 export function createAppealTokenSigner(secret: string) {
-  if (secret.trim().length < 32)
-    throw new Error("Appeal signing requires a secret of at least 32 characters.");
-  const encoder = new TextEncoder();
-  // Import inside the first request, since Workers disallow top-level async I/O.
-  let key: ReturnType<typeof crypto.subtle.importKey> | undefined;
-  function signingKey() {
-    key ??= crypto.subtle.importKey(
-      "raw",
-      encoder.encode(secret),
-      { name: "HMAC", hash: "SHA-256" },
-      false,
-      ["sign", "verify"],
-    );
-    return key;
-  }
-
-  async function sign(payload: AppealTokenPayload): Promise<string> {
-    const json = JSON.stringify(payloadSchema.parse(payload));
-    if (json.length > APPEAL_TOKEN_MAX_LENGTH) throw new Error("Appeal token is too large.");
-    const body = base64Url(encoder.encode(json));
-    if (body.length + 1 + APPEAL_TOKEN_SIGNATURE_LENGTH > APPEAL_TOKEN_MAX_LENGTH)
-      throw new Error("Appeal token is too large.");
-    const signature = await crypto.subtle.sign("HMAC", await signingKey(), encoder.encode(body));
-    return `${body}.${base64Url(new Uint8Array(signature))}`;
-  }
-
+  const { sign, open } = createTokenSigner(secret, {
+    name: "Appeal",
+    maxLength: APPEAL_TOKEN_MAX_LENGTH,
+    schema: payloadSchema,
+  });
   async function verify(raw: string, now: number = Date.now()): Promise<AppealTokenPayload | null> {
-    // Bound allocation and cryptographic work even outside the route schema.
-    if (raw.length === 0 || raw.length > APPEAL_TOKEN_MAX_LENGTH) return null;
-    const dot = raw.lastIndexOf(".");
-    if (dot <= 0) return null;
-    const body = raw.slice(0, dot);
-    const encodedSignature = raw.slice(dot + 1);
-    if (encodedSignature.length !== APPEAL_TOKEN_SIGNATURE_LENGTH) return null;
-    const provided = decode(encodedSignature);
-    const bytes = decode(body);
-    if (!provided || !bytes) return null;
-    if (!(await crypto.subtle.verify("HMAC", await signingKey(), provided, encoder.encode(body))))
-      return null;
-
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(
-        new TextDecoder("utf-8", { fatal: true, ignoreBOM: false }).decode(bytes),
-      );
-    } catch {
-      return null;
-    }
-    const result = payloadSchema.safeParse(parsed);
-    if (!result.success) return null;
-    if (result.data.iat * 1000 + APPEAL_TOKEN_TTL_MS <= now) return null;
-    return result.data;
+    const payload = await open(raw);
+    return payload && payload.iat * 1000 + APPEAL_TOKEN_TTL_MS > now ? payload : null;
   }
   return { sign, verify };
 }

@@ -1,0 +1,163 @@
+import { and, eq, not, sql, type SQL } from "drizzle-orm";
+import { opaqueIdSchema } from "@my-tuums/gaming-contract";
+import type { PgDatabase } from "@my-tuums/db";
+import { postMatchCard, user, userGamingAccount } from "@my-tuums/db/schema";
+import { z } from "zod";
+import { MATCH_CARD_RETENTION_MONTHS, MATCH_CARD_TOKEN_MAX_LENGTH } from "./constants.js";
+import { AppError } from "./errors.js";
+import { outerPostOwner, qualified, type AttachmentOwnerPost } from "./post-media.js";
+import { createTokenSigner } from "./signed-token.js";
+import type { PgTx } from "./transactions.js";
+import { deactivated, effectivelyBanned } from "./visibility.js";
+
+/**
+ * The Riot match a post shows: a copy that lives in `post_match_card` and
+ * nowhere else, so that deleting the row deletes the data. Never put `card` in a
+ * report, a notification, a snapshot or a cache. Nothing here calls Gaming.
+ */
+
+const count = z.int().nonnegative();
+const storedGame = z.enum(["lol", "tft"]);
+const storedMatchId = z.string().min(1).max(128);
+
+/**
+ * What the rows of version 1 hold. Frozen, and on purpose not the contract's schema:
+ * a field that Gaming adds to its version 1 is missing from every card already
+ * stored, and requiring it would hide them. Store a new shape under a new version.
+ */
+const storedCardV1 = z.object({
+  v: z.literal(1),
+  matchId: storedMatchId,
+  game: storedGame,
+  queue: z.string(),
+  patch: z.string(),
+  startedAt: z.iso.datetime(),
+  durationSeconds: count,
+  result: z.enum(["win", "loss", "remake"]).nullable(),
+  placement: z.int().min(1).max(8).nullable(),
+  unit: z.object({ id: z.string(), name: z.string(), iconKey: z.string().nullable() }).nullable(),
+  stats: z.object({ kills: count, deaths: count, assists: count, cs: count }).nullable(),
+  traits: z.array(z.object({ id: z.string(), name: z.string(), tier: count })),
+});
+
+/** A row of `post_match_card`; `version` says how to read `card`. Unknown versions do not parse. */
+const postMatchCardSchema = z.discriminatedUnion("version", [
+  z.object({
+    version: z.literal(1),
+    game: storedGame,
+    matchId: storedMatchId,
+    matchStartedAt: z.iso.datetime(),
+    card: storedCardV1,
+  }),
+]);
+export type PostMatchCard = z.infer<typeof postMatchCardSchema>;
+
+/** Null for no card, and for a card this release cannot read: the post is still shown. */
+export function readPostMatchCard(stored: PostMatchCard | null): PostMatchCard | null {
+  return postMatchCardSchema.nullable().catch(null).parse(stored);
+}
+
+/** Beside a post's attachments, and hidden exactly when `postAttachmentsSelection()` hides them. */
+export function postMatchCardSelection(
+  owner: AttachmentOwnerPost = outerPostOwner(),
+): SQL<PostMatchCard | null> {
+  return sql<PostMatchCard | null>`(
+    select jsonb_build_object(
+      'version', ${qualified(postMatchCard.version)},
+      'game', ${qualified(postMatchCard.game)},
+      'matchId', ${qualified(postMatchCard.matchId)},
+      'matchStartedAt', to_char(${qualified(postMatchCard.matchStartedAt)} at time zone 'UTC',
+        'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
+      'card', ${qualified(postMatchCard.card)}
+    )
+    from ${postMatchCard}
+    where ${qualified(postMatchCard.postId)} = ${owner.id}
+      and ${owner.removedAt} is null and ${owner.deletedAt} is null
+  )`;
+}
+
+const TOKEN_TTL_MS = 10 * 60_000;
+
+const tokenSchema = z.object({
+  purpose: z.literal("match-card"),
+  userId: z.string().min(1),
+  linkId: opaqueIdSchema,
+  matchCard: postMatchCardSchema,
+  /** Milliseconds since the epoch. */
+  expiresAt: z.int().positive(),
+});
+type Grant = Pick<z.infer<typeof tokenSchema>, "userId" | "linkId" | "matchCard">;
+
+/**
+ * Lets `createPost` store a card it did not fetch. Gaming's answer is signed for
+ * one person, one link and ten minutes, so a post never waits for Gaming and a
+ * client cannot invent a match.
+ */
+export function createMatchCardTokenSigner(secret: string) {
+  const { sign, open } = createTokenSigner(secret, {
+    name: "Match card",
+    maxLength: MATCH_CARD_TOKEN_MAX_LENGTH,
+    schema: tokenSchema,
+  });
+  return {
+    async sign(grant: Grant, now: number = Date.now()) {
+      const expiresAt = now + TOKEN_TTL_MS;
+      const token = await sign({ purpose: "match-card", ...grant, expiresAt });
+      return { token, expiresAt: new Date(expiresAt) };
+    },
+    async verify(raw: string, userId: string, now: number = Date.now()): Promise<Grant | null> {
+      const grant = await open(raw);
+      return grant && grant.userId === userId && grant.expiresAt > now ? grant : null;
+    },
+  };
+}
+export type MatchCardTokenSigner = ReturnType<typeof createMatchCardTokenSigner>;
+
+export function matchCardRefused() {
+  return new AppError("BAD_REQUEST", {
+    message: "This match can no longer be posted. Choose it again.",
+    data: { reason: "MATCH_CARD_INVALID" },
+  });
+}
+
+/** The person's own Riot link, while nothing pauses it: no ban and no pending deletion. */
+export function activeRiotLink(
+  db: Pick<PgDatabase, "select">,
+  { userId, linkId }: Pick<Grant, "userId" | "linkId">,
+) {
+  return db
+    .select({ linkId: userGamingAccount.linkId })
+    .from(userGamingAccount)
+    .innerJoin(user, eq(user.id, userGamingAccount.userId))
+    .where(
+      and(
+        eq(userGamingAccount.linkId, linkId),
+        eq(userGamingAccount.userId, userId),
+        eq(userGamingAccount.provider, "riot"),
+        not(effectivelyBanned),
+        not(deactivated),
+      ),
+    );
+}
+
+/**
+ * Stores the card in the transaction that publishes its post, which has locked the
+ * author. The link's own lock makes an unlink in progress win: it either refuses
+ * the post here or deletes the card with the link.
+ */
+export async function insertPostMatchCard(
+  tx: PgTx,
+  postId: string,
+  { matchCard, ...link }: Grant,
+): Promise<void> {
+  const [held] = await activeRiotLink(tx, link).for("key share", { of: userGamingAccount });
+  if (!held) throw matchCardRefused();
+  const matchStartedAt = new Date(matchCard.matchStartedAt);
+  const stored = await tx.execute(sql`
+    insert into post_match_card (post_id, link_id, version, game, match_id, match_started_at, card)
+    select ${postId}, ${link.linkId}, ${matchCard.version}::smallint, ${matchCard.game},
+      ${matchCard.matchId}, ${matchStartedAt}::timestamptz, ${JSON.stringify(matchCard.card)}::jsonb
+    where ${matchStartedAt}::timestamptz
+      > clock_timestamp() - ${MATCH_CARD_RETENTION_MONTHS} * interval '1 month'`);
+  if (!stored.rowCount) throw matchCardRefused();
+}

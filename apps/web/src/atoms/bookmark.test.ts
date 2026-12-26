@@ -45,6 +45,7 @@ function makePost(overrides: Partial<Post> & { id: string }): Post {
     parentPrivate: false,
     quotedPrivate: false,
     attachments: [],
+    matchCard: null,
     ...overrides,
   };
 }

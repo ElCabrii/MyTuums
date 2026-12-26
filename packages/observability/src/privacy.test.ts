@@ -250,6 +250,7 @@ describe("the gaming events", () => {
       outcome: "refused",
       listed: 40,
       orphans: 30,
+      ended: 2,
       checked: 0,
       outdated: 0,
       missing: 0,
@@ -282,6 +283,9 @@ describe("the gaming events", () => {
       "getSteamLibrary",
       "requestRefresh",
       "reconcileLinks",
+      "listRecentMatches",
+      "getMatchCard",
+      "getSharedMatches",
     ]) {
       reportGamingCallFailed("jobs", { method, outcome: "threw", durationMs: 1 }, sink);
       expect(lines.at(-1)?.event.method).toBe(method);

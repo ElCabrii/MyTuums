@@ -1,11 +1,12 @@
 import { atom, type PrimitiveAtom } from "jotai";
 import { atomFamily } from "jotai-family";
 import { atomWithMutation, queryClientAtom } from "jotai-tanstack-query";
-import { createPost, getListPendingVideosQueryKey } from "@/api/generated/api";
+import { getListPendingVideosQueryKey } from "@/api/generated/api";
 import type { CreatePostBody } from "@/api/generated/model";
 import { postListQueryKeyPrefix, threadQueryKeyPrefix } from "@/lib/query-definitions";
 import { store } from "@/lib/store";
 import { isStillAuthor, viewerIdAtom } from "@/atoms/session";
+import { clearMatchDraft, publishPost } from "@/atoms/match-draft";
 import { clearVideoDraft } from "@/atoms/video-upload";
 import type { ComposerAttachment } from "./composer.js";
 
@@ -49,13 +50,14 @@ export const createReplyAtomFamily = atomFamily((parentId: string) =>
 
     return {
       mutationKey: createReplyKey(parentId),
-      mutationFn: (body: CreatePostBody) => createPost(body),
+      mutationFn: (body: CreatePostBody) => publishPost(`reply:${parentId}`, body),
       onMutate: () => ({ authorId: get(viewerIdAtom) }),
       onSuccess: async (_post, _body, { authorId }) => {
         if (isStillAuthor(get, authorId)) {
           store.set(replyDraftAtomFamily(parentId), "");
           store.set(replyAttachmentsAtomFamily(parentId), []);
           clearVideoDraft(`reply:${parentId}`);
+          clearMatchDraft(`reply:${parentId}`);
         }
 
         // Two prefixes, because a reply lands in two different caches:

@@ -3,6 +3,7 @@ import type { Auth } from "@my-tuums/auth";
 import type { PgDatabase } from "@my-tuums/db";
 import type { GamingInternalService } from "@my-tuums/gaming-contract";
 import type { LinkFetchTransport } from "./link-card-http.js";
+import type { MatchCardTokenSigner } from "./match-card.js";
 import type { MessageNotifier } from "./message-events.js";
 import type { RateLimiter } from "./rate-limit.js";
 import type { ObjectStorage } from "./object-storage.js";
@@ -43,6 +44,7 @@ export interface ApiServices {
   webPushPublicKey?: string;
   webOrigin: string;
   appealToken: AppealTokenSigner;
+  matchCardToken: MatchCardTokenSigner;
   /**
    * Set while MAINTENANCE_MODE is `writes-blocked`. Reads that would
    * otherwise refresh a cache or write on a miss check this and serve only

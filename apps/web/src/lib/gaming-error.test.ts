@@ -13,17 +13,17 @@ afterEach(() => overwriteGetLocale(() => "en"));
 
 describe("localizeGamingError", () => {
   it.each([...gamingReasons.keys()])("says what %s means, in each language", (reason) => {
-    const english = localizeGamingError(refused({ reason }), "fallback");
+    const english = localizeGamingError(refused({ reason }), "riot", "fallback");
     overwriteGetLocale(() => "fr");
-    const french = localizeGamingError(refused({ reason }), "fallback");
+    const french = localizeGamingError(refused({ reason }), "riot", "fallback");
     expect(new Set([english, french, "fallback", m.api_error_unavailable()]).size).toBe(4);
   });
 
   it("leaves a refusal that is not about gaming to the shared messages", () => {
-    expect(localizeGamingError(refused({ reason: "writes-blocked" }), "fallback")).toBe(
+    expect(localizeGamingError(refused({ reason: "writes-blocked" }), "riot", "fallback")).toBe(
       m.api_error_unavailable(),
     );
-    expect(localizeGamingError(new Error("boom"), "fallback")).toBe("fallback");
+    expect(localizeGamingError(new Error("boom"), "riot", "fallback")).toBe("fallback");
   });
 
   // Renamed in the API, a reason would silently read as the vaguer fallback.

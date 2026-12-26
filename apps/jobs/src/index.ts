@@ -29,6 +29,7 @@ import {
   jobIntentInsert,
   pruneExpiredNotifications,
   pruneModerationRecords,
+  pruneExpiredPostMatchCards,
   eraseDeletedContent,
   isContentErasureOn,
   deleteAbandonedGroups,
@@ -430,6 +431,7 @@ export class MaintenanceWorkflow extends WorkflowEntrypoint<PgJobsEnv, JobParams
               const results: { hasMore: boolean }[] = [
                 await pruneExpiredNotifications(db),
                 await pruneModerationRecords(db),
+                await pruneExpiredPostMatchCards(db),
               ];
               if (erase)
                 results.push(

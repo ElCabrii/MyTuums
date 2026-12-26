@@ -9,7 +9,7 @@ import {
 } from "@my-tuums/auth/native";
 import type { PgDatabase } from "@my-tuums/db";
 import { nativeAuthorizationCode, session, user } from "@my-tuums/db/schema";
-import { base64Url } from "./appeal-token.js";
+import { base64Url } from "./signed-token.js";
 import type { EmailSender } from "./context.js";
 import { AppError } from "./errors.js";
 import { deactivated } from "./visibility.js";

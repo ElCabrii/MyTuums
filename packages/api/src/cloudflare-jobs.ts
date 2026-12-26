@@ -21,6 +21,7 @@ export {
   deleteStaleLinkCards,
   eraseDeletedContent,
   isContentErasureOn,
+  pruneExpiredPostMatchCards,
 } from "./content-retention.js";
 export { deliverGamingIntents } from "./gaming-sync.js";
 export { reconcileGamingLinks } from "./gaming-reconcile.js";

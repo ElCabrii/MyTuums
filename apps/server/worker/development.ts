@@ -2,7 +2,11 @@ import { WorkerEntrypoint } from "cloudflare:workers";
 import type { OutgoingEmail } from "@my-tuums/auth";
 import { createAuth } from "@my-tuums/auth";
 import { createAuthRateLimitStorage } from "@my-tuums/auth/rate-limit-storage";
-import { createAppealTokenSigner, createR2Storage } from "@my-tuums/api/cloudflare-app";
+import {
+  createAppealTokenSigner,
+  createMatchCardTokenSigner,
+  createR2Storage,
+} from "@my-tuums/api/cloudflare-app";
 import { createDistributedRateLimiter } from "@my-tuums/api/distributed-rate-limit";
 import { createMessageNotifier } from "@my-tuums/api/message-events";
 import { createWorkerApplicationPg } from "./application.js";
@@ -58,6 +62,7 @@ async function application(env: DevelopmentEnv) {
     emailSender: { send: sendEmail },
     messageNotifier: createMessageNotifier(env.MESSAGE_HUB),
     appealToken: createAppealTokenSigner(secret),
+    matchCardToken: createMatchCardTokenSigner(secret),
     linkTransport: createWorkerLinkTransport(env.LINK_FETCHER),
     videoWorkflow: null,
     stream: null,

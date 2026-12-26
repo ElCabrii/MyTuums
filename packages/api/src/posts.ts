@@ -35,6 +35,7 @@ import {
   type RankSuggestion,
 } from "./feed-rank.js";
 import { gameMentionsFor } from "./games.js";
+import { postMatchCardSelection, type PostMatchCard } from "./match-card.js";
 import {
   outerPost,
   postAttachments,
@@ -102,6 +103,7 @@ export interface QuotedPreview {
   deleted: boolean;
   removedReason: string | null;
   attachments: PostAttachment[];
+  matchCard: PostMatchCard | null;
   author: PreviewAuthor;
 }
 
@@ -174,6 +176,7 @@ function quotedPreview(viewerId: string | null): SQL<QuotedPreview | null> {
         else null
       end,
       'attachments', ${postAttachmentsSelection(false, quotedAttachmentOwner)},
+      'matchCard', ${postMatchCardSelection(quotedAttachmentOwner)},
       'author', ${previewAuthor(quotedAuthor)}
     )
     from ${post} as quoted_post
@@ -256,6 +259,7 @@ export const postSelection = (viewerId: string | null) => ({
   quoted: quotedPreview(viewerId),
   quotedPrivate: quotedPrivateFlag(viewerId),
   attachments: postAttachments,
+  matchCard: postMatchCardSelection(),
   // The thread queries left-join `user`: an account tombstone has no author,
   // and its card is the blank one `unavailable` posts already carry. Plain SQL
   // fields, not columns, so Drizzle never collapses the object to null.
@@ -601,6 +605,7 @@ async function feedEventPage(
         quotedPostId: null,
         quoted: null,
         attachments: [],
+        matchCard: null,
         author: { id: "", name: "", username: null, displayUsername: null, image: null },
         likeCount: 0,
         replyCount: 0,

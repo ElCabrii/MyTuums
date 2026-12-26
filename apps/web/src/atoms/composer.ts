@@ -3,11 +3,12 @@ import { atomWithStorage, RESET } from "jotai/utils";
 import { jsonStorage } from "@/lib/json-storage";
 import * as z from "zod/mini";
 import { atomWithMutation, queryClientAtom } from "jotai-tanstack-query";
-import { createPost, getListPendingVideosQueryKey } from "@/api/generated/api";
+import { getListPendingVideosQueryKey } from "@/api/generated/api";
 import type { CreatePostBody } from "@/api/generated/model";
 import { postListQueryKeyPrefix } from "@/lib/query-definitions";
 import { store } from "@/lib/store";
 import { isStillAuthor, viewerIdAtom } from "@/atoms/session";
+import { clearMatchDraft, publishPost } from "@/atoms/match-draft";
 import { clearVideoDraft } from "@/atoms/video-upload";
 
 const STORAGE_KEY = "my-tuums.composer-draft";
@@ -112,13 +113,14 @@ export const createPostAtom = atomWithMutation<
   const queryClient = get(queryClientAtom);
   return {
     mutationKey: createPostKey,
-    mutationFn: (body: CreatePostBody) => createPost(body),
+    mutationFn: (body: CreatePostBody) => publishPost("post", body),
     onMutate: () => ({ authorId: get(viewerIdAtom) }),
     onSuccess: async (_post, _body, { authorId }) => {
       clearComposerDraft(authorId);
       if (isStillAuthor(get, authorId)) {
         clearComposerAttachments();
         clearVideoDraft("post");
+        clearMatchDraft("post");
         clearComposerPrivacy();
       }
       // A new post belongs at the top of every feed it qualifies for, and

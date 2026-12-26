@@ -20,6 +20,7 @@ import {
 import { retryUnlessClientError, type PostListPage } from "@/lib/api-types";
 import * as z from "zod/mini";
 import { RestApiError } from "@/api/rest-client";
+import { GamingOutageError } from "@/lib/gaming-error";
 import {
   createFeedSnapshot,
   getApiV1Games,
@@ -68,10 +69,16 @@ import {
   listModerationTeam,
   previewAppeal,
   searchModerationUsers,
+  getGetSharedMatchesQueryKey,
   getGetUserGamingQueryOptions,
+  getGetUserMatchesQueryKey,
   getGetUserSteamLibraryQueryKey,
   getListGamingAccountsQueryOptions,
+  getListOwnMatchesQueryKey,
+  getSharedMatches,
+  getUserMatches,
   getUserSteamLibrary,
+  listOwnMatches,
 } from "@/api/generated/api";
 import type {
   GetApiV1GamesParams,
@@ -92,6 +99,7 @@ import type {
   ListModerationCasesParams,
   PreviewAppealParams,
   GetUserSteamLibraryParams,
+  MatchCard,
 } from "@/api/generated/model";
 import {
   hydrateAppealPreview,
@@ -550,9 +558,62 @@ export function steamLibraryQueryOptions({
   };
 }
 
-const userGamingKeyPattern = /^\/api\/v1\/users\/[^/]+\/(?:gaming|steam-library)$/;
+/** One list of Riot matches: whose, and of which game. An unset `game` asks for both. */
+export interface MatchListQuery {
+  /** The profile. Null for the viewer's own, whatever they show to others. */
+  username: string | null;
+  /** One of their Riot accounts. Unset asks for all of them. */
+  linkId?: string | undefined;
+  game?: MatchCard["game"] | undefined;
+}
 
-/** Every profile's gaming accounts and Steam libraries: what a change to a link makes stale. */
+function matchListOptions<Page extends { status: "ok" | "unavailable"; nextCursor: string | null }>(
+  queryKey: QueryKey,
+  load: (page: { cursor?: string }, options: { signal: AbortSignal }) => Promise<Page>,
+) {
+  return {
+    ...infiniteQueryOptions({
+      queryKey: untagged(queryKey),
+      queryFn: async ({ pageParam, signal }) => {
+        const page = await load(pageParam ? { cursor: pageParam } : {}, { signal });
+        if (page.status === "unavailable") throw new GamingOutageError();
+        return page;
+      },
+      initialPageParam:
+        // SAFETY: the first page has no cursor; the page-param type flows from the input getter.
+        undefined as string | undefined,
+      getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
+    }),
+    // The API has already tried again before it answers with an outage.
+    retry: (failureCount: number, error: Error) =>
+      !(error instanceof GamingOutageError) && retryUnlessClientError(failureCount, error),
+  };
+}
+
+/** The matches of a profile, or the viewer's own. */
+export function matchesQueryOptions({ username, linkId, game }: MatchListQuery) {
+  const filter = { ...(linkId && { linkId }), ...(game && { game }) };
+  return username === null
+    ? matchListOptions(getListOwnMatchesQueryKey(filter), (page, options) =>
+        listOwnMatches({ ...filter, ...page }, options),
+      )
+    : matchListOptions(getGetUserMatchesQueryKey(username, filter), (page, options) =>
+        getUserMatches(username, { ...filter, ...page }, options),
+      );
+}
+
+/** The matches the viewer and a profile's owner were both in. */
+export function sharedMatchesQueryOptions(username: string, game?: MatchListQuery["game"]) {
+  const filter = game ? { game } : {};
+  return matchListOptions(getGetSharedMatchesQueryKey(username, filter), (page, options) =>
+    getSharedMatches(username, { ...filter, ...page }, options),
+  );
+}
+
+const userGamingKeyPattern =
+  /^\/api\/v1\/(?:users\/[^/]+\/(?:gaming|steam-library|matches|shared-matches)|me\/gaming-accounts\/matches)$/;
+
+/** Every profile's gaming accounts, Steam libraries and Riot matches, and the viewer's own: what a change to a link makes stale. */
 export function isUserGamingKey(queryKey: readonly unknown[]): boolean {
   return userGamingKeyPattern.test(String(queryKey[0]));
 }

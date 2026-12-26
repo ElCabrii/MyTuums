@@ -1,8 +1,10 @@
 import {
   callSchema,
   gamingInternalContract,
+  gamingInternalPhase1bContract,
   type Call,
   type GamingInternalService,
+  type MatchCardDto,
 } from "@my-tuums/gaming-contract";
 
 const sync = {
@@ -11,6 +13,27 @@ const sync = {
   nextRefreshAt: null,
 } as const;
 
+const contract = { ...gamingInternalContract, ...gamingInternalPhase1bContract };
+
+/** A Teamfight Tactics match as Gaming sends one player's side of it. */
+export function matchCardFixture(changes: Partial<MatchCardDto> = {}): MatchCardDto {
+  return {
+    v: 1,
+    matchId: "EUW1_7012345678",
+    game: "tft",
+    queue: "Ranked",
+    patch: "16.24",
+    startedAt: new Date(Date.now() - 86_400_000).toISOString(),
+    durationSeconds: 1_980,
+    result: null,
+    placement: 2,
+    unit: { id: "TFT16_Ahri", name: "Ahri", iconKey: "tft/units/ahri" },
+    stats: null,
+    traits: [{ id: "TFT16_Sorcerer", name: "Sorcerer", tier: 3 }],
+    ...changes,
+  };
+}
+
 /**
  * MyTuums-Gaming in memory. Like the real one it parses each call with the
  * contract, so an input the service would refuse throws here. `answers`
@@ -18,16 +41,16 @@ const sync = {
  */
 export function fakeGaming(answers: Partial<GamingInternalService> = {}) {
   const calls: { method: string; linkId?: string }[] = [];
-  const accept = <M extends keyof typeof gamingInternalContract>(
+  const accept = <M extends keyof typeof contract>(
     method: M,
     call: Call,
-    input: Parameters<GamingInternalService[M]>[1],
+    input: Parameters<NonNullable<GamingInternalService[M]>>[1],
   ) => {
     callSchema.parse(call);
-    gamingInternalContract[method].input.parse(input);
+    contract[method].input.parse(input);
     calls.push("linkId" in input ? { method, linkId: input.linkId } : { method });
   };
-  const defaults: GamingInternalService = {
+  const defaults: Required<GamingInternalService> = {
     beginLink: (_call, { returnTo }) =>
       Promise.resolve({
         ok: true,
@@ -76,10 +99,43 @@ export function fakeGaming(answers: Partial<GamingInternalService> = {}) {
         ok: true,
         data: { status: "queued", nextRefreshAt: "2026-12-24T10:15:00.000Z" },
       }),
+    listRecentMatches: (_call, { linkIds }) =>
+      Promise.resolve({
+        ok: true,
+        data: {
+          items: linkIds.map((linkId) => ({ ...matchCardFixture(), linkId })),
+          nextCursor: "next",
+        },
+      }),
+    getMatchCard: (_call, { matchId }) => {
+      const card = matchCardFixture({ matchId });
+      return Promise.resolve({ ok: true, data: { ...card, matchStartedAt: card.startedAt } });
+    },
+    getSharedMatches: () => {
+      const { matchId, game, startedAt } = matchCardFixture();
+      return Promise.resolve({
+        ok: true,
+        data: {
+          items: [
+            {
+              matchId,
+              game,
+              startedAt,
+              sameTeam: false,
+              viewerCard: matchCardFixture(),
+              targetCard: matchCardFixture({ placement: 5 }),
+            },
+          ],
+          nextCursor: null,
+          total: 1,
+          totalIsCapped: false,
+        },
+      });
+    },
     reconcileLinks: () => Promise.resolve({ ok: true, data: { linkIds: [], nextCursor: null } }),
   };
   const chosen = { ...defaults, ...answers };
-  const service: GamingInternalService = {
+  const service: Required<GamingInternalService> = {
     beginLink: (call, input) => {
       accept("beginLink", call, input);
       return chosen.beginLink(call, input);
@@ -107,6 +163,18 @@ export function fakeGaming(answers: Partial<GamingInternalService> = {}) {
     requestRefresh: (call, input) => {
       accept("requestRefresh", call, input);
       return chosen.requestRefresh(call, input);
+    },
+    listRecentMatches: (call, input) => {
+      accept("listRecentMatches", call, input);
+      return chosen.listRecentMatches(call, input);
+    },
+    getMatchCard: (call, input) => {
+      accept("getMatchCard", call, input);
+      return chosen.getMatchCard(call, input);
+    },
+    getSharedMatches: (call, input) => {
+      accept("getSharedMatches", call, input);
+      return chosen.getSharedMatches(call, input);
     },
     reconcileLinks: (call, input) => {
       accept("reconcileLinks", call, input);

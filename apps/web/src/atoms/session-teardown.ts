@@ -116,6 +116,13 @@ export function clearViewerState(queryClient: QueryClient): void {
   );
 
   sweepFamily(
+    "match_draft",
+    () => import("@/atoms/match-draft"),
+    ({ clearMatchDrafts }) => {
+      clearMatchDrafts();
+    },
+  );
+  sweepFamily(
     "profile",
     () => import("@/atoms/profile"),
     ({ profileAtomFamily }) => {

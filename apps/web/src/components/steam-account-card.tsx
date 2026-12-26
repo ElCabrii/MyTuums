@@ -30,8 +30,8 @@ export function SteamAccountCard({
   username,
   isOwnProfile,
   account,
-  isLibraryRequested,
-  onLibraryOpenChange,
+  isDialogRequested,
+  onDialogOpenChange,
 }: ProviderCardProps) {
   const { linkId, displayName, steam, showsLibrary } = account;
   const note = libraryNote(account, isOwnProfile);
@@ -40,11 +40,11 @@ export function SteamAccountCard({
   const [lastSummary, setLastSummary] = useState(summary);
   if (summary !== null && summary !== lastSummary) setLastSummary(summary);
 
-  const isOpen = isLibraryRequested && showsLibrary && lastSummary !== null;
+  const isOpen = isDialogRequested && showsLibrary && lastSummary !== null;
   // An address that asks for a library this card cannot show must not open it later on.
-  const isRefused = isLibraryRequested && !isOpen;
+  const isRefused = isDialogRequested && !isOpen;
   useEffect(() => {
-    if (isRefused) onLibraryOpenChange(false);
+    if (isRefused) onDialogOpenChange(false);
   });
 
   const cardRef = useRef<HTMLElement | null>(null);
@@ -60,7 +60,7 @@ export function SteamAccountCard({
   );
 
   return (
-    <Dialog open={isOpen} onOpenChange={onLibraryOpenChange}>
+    <Dialog open={isOpen} onOpenChange={onDialogOpenChange}>
       {summary === null ? (
         // Focusable by script only: where the focus lands when an open library closes.
         <div ref={setCard} tabIndex={-1} className={`${CARD} outline-none`}>
@@ -92,8 +92,9 @@ export function SteamAccountCard({
           <DialogTitle className="[overflow-wrap:anywhere]">
             <bdi>{displayName}</bdi>
           </DialogTitle>
-          <DialogDescription>
-            {m.steam_heading()} · {lastSummary}
+          <DialogDescription className="flex flex-wrap gap-x-3">
+            <span>{m.steam_heading()}</span>
+            <span>{lastSummary}</span>
           </DialogDescription>
         </DialogHeader>
         <LazyErrorBoundary>
@@ -106,7 +107,7 @@ export function SteamAccountCard({
   );
 }
 
-/** "142 games · 1,204.5 hr played" */
+/** "142 games, 1,204.5 hr played" */
 function librarySummary({
   gameCount,
   totalPlaytimeMinutes,
@@ -116,7 +117,7 @@ function librarySummary({
       ? m.steam_summary_games_one({ count: 1 })
       : m.steam_summary_games_other({ count: formatCount(gameCount, getLocale()) });
   const time = formatPlaytime(totalPlaytimeMinutes, getLocale());
-  return `${games} · ${m.steam_summary_playtime({ time })}`;
+  return `${games}, ${m.steam_summary_playtime({ time })}`;
 }
 
 /** Why there are no games to browse, or null. The rail itself explains an outage. */
