@@ -42,6 +42,9 @@ import { m } from "@/paraglide/messages.js";
 /** One linked account as its owner sees it, settings included. */
 export type GamingAccount = ListGamingAccounts200["items"][number];
 
+/** One account as a profile shows it to the viewer. */
+export type ProfileGamingAccount = GetUserGaming200["accounts"][number];
+
 /** The viewer's own linked accounts, oldest first. */
 export const myGamingAccountsAtom = atomWithQuery((get) => ({
   ...gamingAccountsQueryOptions(),
@@ -55,11 +58,6 @@ export const userGamingAtomFamily = atomFamily((username: string) =>
     enabled: get(protectedProductReadyAtom),
   })),
 );
-
-/** The accounts that have a Steam library; the contract already names other providers. */
-export function steamAccountsOf(gaming: GetUserGaming200 | undefined) {
-  return gaming?.accounts.filter((account) => account.provider === "steam") ?? [];
-}
 
 /** Keyed by a string, as every family is: the free text may hold any separator, hence JSON. */
 const steamLibraryFamily = atomFamily((key: string) =>

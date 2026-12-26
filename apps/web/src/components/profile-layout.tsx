@@ -4,6 +4,7 @@ import { useAtomValue, useSetAtom } from "jotai";
 import { ProfileEditDialog } from "@/components/profile-edit-dialog";
 import { AccountMenu } from "@/components/account-menu";
 import { ProfileGameRail } from "@/components/profile-game-rail";
+import { ProfileGamingRail } from "@/components/profile-gaming-rail";
 import { RestApiError } from "@/api/rest-client";
 import { BANNER_ASPECT_RATIO } from "@my-tuums/api/constants";
 import {
@@ -412,8 +413,9 @@ export function ProfileLayout() {
             <Outlet />
           </div>
           {!isLocked && (
-            <aside className="min-w-0">
+            <aside className="min-w-0 space-y-6">
               <ProfileGameRail username={username} isOwnProfile={isOwnProfile} />
+              <ProfileGamingRail username={username} isOwnProfile={isOwnProfile} />
             </aside>
           )}
         </div>

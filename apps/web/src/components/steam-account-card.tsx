@@ -1,0 +1,94 @@
+import { lazy, Suspense } from "react";
+import { GamesSkeleton } from "@/components/games-skeleton";
+import { LazyErrorBoundary } from "@/components/lazy-error-boundary";
+import type { ProviderCardProps } from "@/components/profile-gaming-rail";
+import { ResponsiveDialogContent } from "@/components/responsive-dialog-content";
+import { Badge } from "@/components/ui/badge";
+import {
+  Dialog,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
+import { formatCount, formatPlaytime } from "@/lib/format";
+import { m } from "@/paraglide/messages.js";
+import { getLocale } from "@/paraglide/runtime.js";
+
+const SteamLibrary = lazy(() =>
+  import("@/components/steam-library").then((module) => ({ default: module.SteamLibrary })),
+);
+
+const CARD = "border-border bg-card block w-full space-y-1.5 rounded-2xl border p-3 text-start";
+
+/** One Steam account beside the profile. The card opens its library when there is one to browse. */
+export function SteamAccountCard({ username, isOwnProfile, account }: ProviderCardProps) {
+  const { linkId, displayName, steam } = account;
+  const note = libraryNote(account, isOwnProfile);
+  const name = (
+    <span className="flex items-center gap-2">
+      <bdi className="min-w-0 truncate text-sm font-medium">{displayName}</bdi>
+      <Badge variant="secondary">Steam</Badge>
+    </span>
+  );
+
+  if (note !== null || !steam) {
+    return (
+      <div className={CARD}>
+        {name}
+        {note && <p className="text-muted-foreground text-xs">{note}</p>}
+      </div>
+    );
+  }
+
+  const games =
+    steam.gameCount === 1
+      ? m.steam_summary_games_one({ count: 1 })
+      : m.steam_summary_games_other({ count: formatCount(steam.gameCount, getLocale()) });
+  const time = formatPlaytime(steam.totalPlaytimeMinutes, getLocale());
+  const summary = `${games} · ${m.steam_summary_playtime({ time })}`;
+
+  return (
+    <Dialog>
+      <DialogTrigger
+        className={`${CARD} hover:bg-muted focus-visible:ring-ring cursor-pointer transition-colors outline-none focus-visible:ring-2`}
+      >
+        {name}
+        <span className="flex flex-wrap justify-between gap-x-3 gap-y-1 text-xs">
+          <span className="text-muted-foreground">{summary}</span>
+          <span className="text-link font-medium">{m.steam_view_library()}</span>
+        </span>
+      </DialogTrigger>
+      {/* A set height: filtering the games must not resize the dialog under the reader. */}
+      <ResponsiveDialogContent className="h-[min(48rem,calc(100dvh-2rem))] sm:max-w-3xl">
+        <DialogHeader>
+          <DialogTitle className="[overflow-wrap:anywhere]">
+            <bdi>{displayName}</bdi>
+          </DialogTitle>
+          <DialogDescription>
+            {m.steam_heading()} · {summary}
+          </DialogDescription>
+        </DialogHeader>
+        <LazyErrorBoundary>
+          <Suspense fallback={<GamesSkeleton />}>
+            <SteamLibrary username={username} linkId={linkId} />
+          </Suspense>
+        </LazyErrorBoundary>
+      </ResponsiveDialogContent>
+    </Dialog>
+  );
+}
+
+/** Why there are no games to browse, or null. The rail itself explains an outage. */
+function libraryNote(
+  { showsLibrary, steam, sync }: ProviderCardProps["account"],
+  isOwnProfile: boolean,
+): string | null {
+  if (!showsLibrary) return m.steam_not_shared();
+  if (sync?.status === "provider_private")
+    return isOwnProfile ? m.steam_private_own() : m.steam_private_other();
+  // A copy from an earlier sync stays open to browse while the next one runs or fails.
+  if (!sync || steam?.gameCount) return null;
+  if (sync.status === "ok") return m.steam_empty();
+  return sync.status === "failed" ? m.steam_unavailable() : m.steam_syncing();
+}

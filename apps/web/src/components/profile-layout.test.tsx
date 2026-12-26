@@ -12,7 +12,7 @@ import { m } from "@/paraglide/messages.js";
 import { installModerationRest, moderationApi } from "@/test/moderation-rest";
 import type { Profile } from "@/lib/api-types";
 
-// Profiles, the favorites rail, the follow lists and the moderation actions are
+// Profiles, the two rails, the follow lists and the moderation actions are
 // REST: profile URLs answer with the test's own mock, every list with an empty
 // page, and moderation URLs with `moderationApi`.
 const byUsername = vi.fn<(url: string) => Promise<Profile>>();
@@ -20,6 +20,7 @@ installModerationRest((url: string) => {
   if (url.includes("/favorite-games") || url.includes("/followers") || url.includes("/following")) {
     return Promise.resolve({ items: [], nextCursor: null });
   }
+  if (url.endsWith("/gaming")) return Promise.resolve({ status: "ok", accounts: [] });
   return byUsername(url);
 });
 
