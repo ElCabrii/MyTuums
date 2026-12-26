@@ -64,7 +64,8 @@ stay text.
   runs before the unchanged `ON DELETE CASCADE` foreign keys and covers every
   deletion path, not only the purge.
 - **`gaming_sync_intent` is written only by triggers** (migration
-  `0017_gaming_triggers`), one row per link with the latest state
+  `0017_gaming_triggers`) and, for a link only Gaming has, by the daily drift check
+  (`packages/api/src/gaming-reconcile.ts`), one row per link with the latest state
   MyTuums-Gaming must reach. A worker may lease, reschedule and delete a row, and
   deletes it only while `revision` and `desired_state` are the ones it sent.
   - A new `user_gaming_account` sends revision 1. Changing `public_stats_profile`

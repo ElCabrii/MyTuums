@@ -114,7 +114,7 @@ error-code enum for it.
 | Change media URLs or variants                                 | `src/constants.ts` (`MEDIA_VARIANT_WIDTHS`, `mediaVariantKey`), `src/r2-storage.ts`                                                                                                  | `apps/server/worker/media.ts` (Cloudflare Images generates the variants), `src/reconcile-media.ts`, the web app's `srcset` builders                                                                                                                      |
 | Add a shared constant for the web app                         | `src/constants.ts`                                                                                                                                                                   | must stay free of `@my-tuums/db`                                                                                                                                                                                                                         |
 | Change account deletion (grace, hiding, purge, emails)        | `src/account-deletion.ts`, `src/visibility.ts` (`deactivatedOf`), `src/rest/account/`                                                                                                | `../auth/src/rules.ts` (grace days), `../db/src/account-deletion.ts`, `src/moderation-email-content.ts` + `../auth/src/email.ts` (the two notices), `apps/jobs` duties, `docs/product.md`                                                                |
-| Change linked gaming accounts                                 | `src/gaming-accounts.ts` (rules), `src/gaming-client.ts` (every RPC, timeouts, retry), `src/gaming-sync.ts` (the jobs duty), `src/rest/gaming/`                                      | `src/testing/gaming.ts` (the in-memory service, which parses inputs with the contract); `../db/CONTEXT.md` for the triggers; `docs/security.md` Linked gaming accounts                                                                                   |
+| Change linked gaming accounts                                 | `src/gaming-accounts.ts` (rules), `src/gaming-client.ts` (every RPC, timeouts, retry), `src/gaming-sync.ts`, `src/gaming-reconcile.ts` (jobs), `src/rest/gaming/`                    | `src/testing/gaming.ts` (the in-memory service, which parses inputs with the contract); `../db/CONTEXT.md` for the triggers; `docs/security.md` Linked gaming accounts                                                                                   |
 | Change an account rule                                        | `../auth/src/rules.ts`                                                                                                                                                               | not `src/constants.ts` — see the invariant below                                                                                                                                                                                                         |
 
 ## Invariants
@@ -137,7 +137,18 @@ error-code enum for it.
   trigger undo the link. Give up a
   `verifying` attempt by deleting it, except when Gaming's answer was lost: it then stays for the jobs duty, and while it does, `ALREADY_LINKED` for the same person answers 503. Link IDs
   are 12 random bytes as base64url, because the contract refuses a UUID. No code here
-  writes `gaming_sync_intent` except the duty's lease, reschedule and conditional delete.
+  writes `gaming_sync_intent` except the duty's lease, reschedule and conditional delete, and
+  the unlinks the drift check inserts.
+- **The gaming drift check reads Gaming first, then Core, and never deletes a link of Core.**
+  `reconcileGamingLinks` queues an unlink only for an ID with no link, attempt or intent in one
+  statement that starts after Gaming listed it. A link being made always has one of the three, and
+  IDs are never reused, so no grace period is needed. If 20 or more such IDs are over half
+  of the page, it queues nothing (`refused`). `reconcileLinks` carries no settings: Core's are sent
+  again under their current revision, which changes nothing in Gaming unless it was behind. When Gaming answers a
+  newer revision, only the link's own revision is raised, and only while it is lower, so the
+  trigger queues whatever Core holds by then. `NOT_FOUND` is only counted (`missing`): the
+  owner has to unlink and sign in again. Not detectable: both sides at the same revision with
+  different settings, because Gaming does not report the ones it holds.
 - **Account deletion is one module and one predicate.** `src/account-deletion.ts`
   holds the request (one transaction: dates, sessions, native codes, the
   confirmation notice), the reminder queue and the purge; `src/rest/account/`

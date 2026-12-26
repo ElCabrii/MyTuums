@@ -830,27 +830,37 @@ describe.skipIf(!reachable)("Postgres Workflows in workerd", () => {
       expect(
         await worker.scheduled({ scheduledTime: new Date(time), cron: "* * * * *" }),
       ).toMatchObject({ outcome: "ok" });
-    // The day's first tick: the catalog sync and the inventory missed theirs.
-    await tick(hour(4));
+    // The day's first tick: every job but the gaming check missed its own.
+    await tick(hour(5));
     await completed(await workflows.VIDEO_WORKFLOW.get(`video-${id}`));
-    await completed(await workflows.MAINTENANCE_WORKFLOW.get(`recover-${hour(4)}`));
+    await completed(await workflows.MAINTENANCE_WORKFLOW.get(`recover-${hour(5)}`));
     await completed(await workflows.GAME_SYNC_WORKFLOW.get(`games-${hour(0)}`));
     await completed(await workflows.MAINTENANCE_WORKFLOW.get(`inventory-${hour(3)}`));
     await completed(await workflows.MAINTENANCE_WORKFLOW.get(`prune-${hour(4)}-0`));
-    await logged("jobs_cron_heartbeat", "mode: 'ok'", "dispatched: 5");
+    await completed(await workflows.MAINTENANCE_WORKFLOW.get(`gaming-links-${hour(5)}`));
+    await logged("jobs_cron_heartbeat", "mode: 'ok'", "dispatched: 6");
     await logged("workflow_completed", "workflow: 'video'");
     await logged("daily_job_completed", "job: 'prune'", "durationMs: ");
+    // Both pages came over the real binding, and only counts are logged.
+    await logged("gaming_links_reconciled", "outcome: 'complete'", "listed: 2", "orphans: 2");
+    expect(JSON.stringify(logs)).not.toContain("OrphanOnPage");
     expect(
       await rows<{ state: string }>("select state from video where id = $1", [id]),
     ).toMatchObject([{ state: "failed" }]);
     expect(await rows("select * from notification where video_id = $1", [id])).toHaveLength(1);
-    expect(await rows("select * from job_intent")).toHaveLength(5);
-    await tick(hour(4));
+    expect(await rows("select * from job_intent")).toHaveLength(6);
+    await tick(hour(5));
     expect(await rows("select * from job_intent")).toHaveLength(0);
     // Later hours leave the jobs that ran alone.
-    await tick(hour(5));
-    expect(await rows("select id from job_intent")).toEqual([{ id: `recover-${hour(5)}` }]);
-    await completed(await workflows.MAINTENANCE_WORKFLOW.get(`recover-${hour(5)}`));
+    await tick(hour(6));
+    expect(await rows("select id from job_intent")).toEqual([{ id: `recover-${hour(6)}` }]);
+    await completed(await workflows.MAINTENANCE_WORKFLOW.get(`recover-${hour(6)}`));
+    // A minute run, this one at the latest, has delivered the unlinks the check queued.
+    expect(
+      await rows(
+        "select distinct link_id from test_unlink where link_id like 'Orphan%' order by link_id",
+      ),
+    ).toEqual([{ link_id: "OrphanOnPage0001" }, { link_id: "OrphanOnPage0002" }]);
   }, 300_000);
 
   it("cleans R2 debt and reconciles orphans while retaining the live game cover", async () => {

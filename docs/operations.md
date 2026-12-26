@@ -488,20 +488,21 @@ None of these alerts exists until someone creates it in the dashboard. In the
 [Query Builder](https://developers.cloudflare.com/workers/observability/query-builder/),
 filter on the event's own fields:
 
-| Question                      | Filter                                                              | Alert when                                                                     |
-| ----------------------------- | ------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
-| Is Postgres reachable?        | `event = health_check_failed`                                       | any; only a probe of `/health` logs it, so point an uptime check there         |
-| Did the app start?            | `event = application_initialization_failed`                         | any; every request answers 503 while it lasts                                  |
-| Is it the right environment?  | `event = environment_identity_refused`                              | any                                                                            |
-| Is the minute Cron alive?     | `event = jobs_cron_heartbeat`                                       | fewer than 5 in 10 minutes; `mode` is `maintenance_skipped` during a freeze    |
-| Did the Cron fail?            | `event = jobs_cron_failed`                                          | more than 2 in 10 minutes                                                      |
-| Did a daily job fail?         | `event = daily_job_failed`, grouped by `job`                        | any (`game-sync` starts at 00:00, `inventory` at 03:00, `prune` at 04:00, UTC) |
-| Did a daily job run?          | `event = daily_job_completed`, grouped by `job`                     | a job has none in 26 hours                                                     |
-| Are queries failing?          | `event = db_query_failed` and `level = error`, grouped by `dbCode`  | more than 10 in 5 minutes                                                      |
-| Did a release break browsers? | `event = client_error_reported`, grouped by `release`               | more than 50 in 10 minutes, or well above the previous release                 |
-| Is Gaming answering?          | `event = gaming_call_failed`, grouped by `method` and `outcome`     | more than 20 in 10 minutes; `unbound` means there is no `GAMING_API` binding   |
-| Are unlinks stuck?            | `event = gaming_intents_delivered`, maximum of `oldestPendingHours` | 24 or more: someone's deleted gaming data is still in Gaming                   |
-| Is the link fetcher down?     | `event = link_fetch_failed` and `level = error`                     | more than 10 in 10 minutes; a dead external link is a `warn` with `status` 502 |
+| Question                      | Filter                                                              | Alert when                                                                                              |
+| ----------------------------- | ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| Is Postgres reachable?        | `event = health_check_failed`                                       | any; only a probe of `/health` logs it, so point an uptime check there                                  |
+| Did the app start?            | `event = application_initialization_failed`                         | any; every request answers 503 while it lasts                                                           |
+| Is it the right environment?  | `event = environment_identity_refused`                              | any                                                                                                     |
+| Is the minute Cron alive?     | `event = jobs_cron_heartbeat`                                       | fewer than 5 in 10 minutes; `mode` is `maintenance_skipped` during a freeze                             |
+| Did the Cron fail?            | `event = jobs_cron_failed`                                          | more than 2 in 10 minutes                                                                               |
+| Did a daily job fail?         | `event = daily_job_failed`, grouped by `job`                        | any (`game-sync` starts at 00:00, `inventory` at 03:00, `prune` at 04:00, `gaming-links` at 05:00, UTC) |
+| Did a daily job run?          | `event = daily_job_completed`, grouped by `job`                     | a job has none in 26 hours                                                                              |
+| Are queries failing?          | `event = db_query_failed` and `level = error`, grouped by `dbCode`  | more than 10 in 5 minutes                                                                               |
+| Did a release break browsers? | `event = client_error_reported`, grouped by `release`               | more than 50 in 10 minutes, or well above the previous release                                          |
+| Is Gaming answering?          | `event = gaming_call_failed`, grouped by `method` and `outcome`     | more than 20 in 10 minutes; `unbound` means there is no `GAMING_API` binding                            |
+| Are unlinks stuck?            | `event = gaming_intents_delivered`, maximum of `oldestPendingHours` | 24 or more: someone's deleted gaming data is still in Gaming                                            |
+| Do the gaming links agree?    | `event = gaming_links_reconciled` and `level != info`               | any; see [Gaming link check](#gaming-link-check)                                                        |
+| Is the link fetcher down?     | `event = link_fetch_failed` and `level = error`                     | more than 10 in 10 minutes; a dead external link is a `warn` with `status` 502                          |
 
 The thresholds are starting points; adjust them once a normal week is known. A daily
 job whose minute Cron missed (an outage, a freeze) starts at the next full hour of the
@@ -523,6 +524,22 @@ same UTC day.
   - 503 answers to writes during planned maintenance.
 
 To follow one failure, search its `x-request-id` response header as `requestId`.
+
+### Gaming link check
+
+`gaming_links_reconciled` is logged once a day, after 05:00 UTC, with counts only. Its `outcome`:
+
+- `complete`: `orphans` links only Gaming had are queued for deletion, and `outdated` links had
+  newer settings there and are queued again; both repair themselves. `missing` links
+  exist only in Core: nothing deletes them, and their owners have to unlink and link again.
+  Any count above zero means something went wrong earlier, such as a restore.
+- `unavailable` or `unbound`: Gaming did not answer or is not bound. The next day tries again.
+- `truncated`: more links than one run checks (50,000 listed, 5,000 of Core's). The rest are never checked
+  until the job is extended.
+- `refused`: Core does not know 20 or more links that are over half of a page, so nothing was unlinked
+  and no settings were sent. Check that Core's database is the right one and complete. After
+  a restore that really lost those links, the refusal returns every day until the limit in
+  `packages/api/src/gaming-reconcile.ts` is changed for one release.
 
 ### Probes and other sources
 

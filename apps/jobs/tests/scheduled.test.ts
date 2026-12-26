@@ -95,8 +95,10 @@ async function tick(database: string, maintenanceMode: string) {
     ],
   });
   try {
+    // A full hour at which every daily job is due.
+    const time = Date.UTC(2026, 8, 16, 5);
     const response = await runtime.dispatchFetch(
-      `http://localhost/cdn-cgi/local/scheduled?time=${Date.now()}&format=json`,
+      `http://localhost/cdn-cgi/local/scheduled?time=${time}&format=json`,
     );
     const text = await response.text();
     // A failed tick logs its cause first; every tick ends on one of these two events.

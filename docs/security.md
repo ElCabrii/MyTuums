@@ -1018,7 +1018,7 @@ joined members drops out of Message requests; neither reveals the block.
 
 ## Linked gaming accounts
 
-**Source:** `packages/api/src/gaming-accounts.ts`, `gaming-client.ts`, `gaming-sync.ts`
+**Source:** `packages/api/src/gaming-accounts.ts`, `gaming-client.ts`, `gaming-sync.ts`, `gaming-reconcile.ts`
 
 - **MyTuums-Gaming is reached only over a private Service Binding** (`GAMING_API`), and
   learns no MyTuums user ID, handle or address. Core stores no Steam ID, token or proof. The
@@ -1040,9 +1040,10 @@ joined members drops out of Message requests; neither reveals the block.
   and so does the Steam display name, which Core also stores to show the account.
 - **An unlink always reaches Gaming.** Deleting a link, or the account, queues the deletion of
   its synced data in the same transaction, and it is retried until Gaming confirms. A sign-in
-  whose answer was lost is undone the same way.
-- **Logs hold counts, method names and durations.** `gaming_call_failed` and
-  `gaming_intents_delivered` have closed fields (`packages/observability/src/gaming.ts`).
+  whose answer was lost is undone the same way. A daily check also unlinks what only Gaming still has,
+  and pauses a banned or closing account that Gaming still syncs.
+- **Logs hold counts, method names and durations.** `gaming_call_failed`,
+  `gaming_intents_delivered` and `gaming_links_reconciled` have closed fields (`packages/observability/src/gaming.ts`).
 
 ## Further reading
 

@@ -106,4 +106,10 @@ export class GamingFixture extends WorkerEntrypoint<Env> {
     );
     return { ok: true, data: { removed: true } };
   }
+
+  /** Two links, one on each page. MyTuums holds neither. */
+  reconcileLinks(_call: { requestId: string; deadline: string }, { cursor }: { cursor?: string }) {
+    const linkIds = [cursor ? "OrphanOnPage0002" : "OrphanOnPage0001"];
+    return { ok: true, data: { linkIds, nextCursor: cursor ? null : linkIds[0] } };
+  }
 }
