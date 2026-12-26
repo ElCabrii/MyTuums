@@ -205,6 +205,9 @@ and nothing can bring erased content back.
   member's account is deleted, its 30 days of [grace](#account-deletion) are the
   wait, and the group goes with the next run if nobody else left it, was invited or
   wrote in the last 30 days.
+- **A Riot match shown in a post**: deleted 13 months after the match, however new the
+  post is; the post stays. It goes at once when the post is deleted or the account it
+  came from is unlinked. No screen posts one yet.
 - **An expired login** (with its IP address and browser): deleted 12 months after
   it expired. Logging out deletes a login at once.
 

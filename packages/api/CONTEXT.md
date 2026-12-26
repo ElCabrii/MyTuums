@@ -138,8 +138,8 @@ error-code enum for it.
   `verifying` attempt by deleting it, except when Gaming's answer was lost: it then stays for the jobs duty, and while it does, `ALREADY_LINKED` for the same person answers 503. Link IDs
   are 12 random bytes as base64url, because the contract refuses a UUID. No code here
   writes `gaming_sync_intent` except the duty's lease, reschedule and conditional delete, and
-  the unlinks the drift check inserts.
-- **The gaming drift check reads Gaming first, then Core, and never deletes a link of Core.**
+  the drift check: it inserts the unlinks of orphans, and deletes the intents of links that ended in Gaming.
+- **The gaming drift check reads Gaming first, then Core, and deletes a link of Core only when Gaming says it ended.**
   `reconcileGamingLinks` queues an unlink only for an ID with no link, attempt or intent in one
   statement that starts after Gaming listed it. A link being made always has one of the three, and
   IDs are never reused, so no grace period is needed. It lists everything first and queues nothing
@@ -148,7 +148,11 @@ error-code enum for it.
   are sent again under their current revision, which changes nothing in Gaming unless it was behind. When
   Gaming answers a newer revision, only the link's own revision is raised, and only while it is
   lower, so the trigger queues whatever Core holds by then. `NOT_FOUND` is only counted (`missing`): the
-  owner has to unlink and sign in again. Any other failure throws `GamingUnavailableError` before the
+  owner has to unlink and sign in again. A link in `endedLinkIds` ended in Gaming, by an opt-out: it is
+  deleted, its `post_match_card` rows cascade, and the `unlinked` intent that the delete's trigger queues
+  goes in the same transaction. That runs before the orphan guard and after an incomplete listing, because
+  Gaming names an ended link for seven days only, under a guard of its own with the same limits, measured
+  against all of Core's links. Any other failure throws `GamingUnavailableError` before the
   step writes to Core, so the Workflow can retry it. Not detectable: both sides at the same revision with
   different settings, because Gaming does not report the ones it holds; a restore therefore
   raises every revision ([docs/operations.md](../../docs/operations.md#maintenance)).
@@ -190,6 +194,10 @@ error-code enum for it.
   copies live content into a report must take the `ROW EXCLUSIVE` lock on `report`
   before reading that content, as `reportContent` does.
   `content-retention.int.test.ts` pins every limit and what survives.
+- **A posted match card lasts 13 months from the match.** `pruneExpiredPostMatchCards`
+  runs in the same Workflow whatever `CONTENT_ERASURE` says, 5,000 per step. Every other
+  deletion is the database's own ([packages/db/CONTEXT.md](../db/CONTEXT.md)), so no
+  code here may keep a copy of a card: not in a snapshot, a cache or a report.
 - **A link card is a cache.** The same Workflow deletes cards 90 days after their
   last fetch, whatever `CONTENT_ERASURE` says, and queues their images in the same
   statement because no trigger does. A purged card is kept: its row is what stops

@@ -1,13 +1,20 @@
 import { randomUUID } from "node:crypto";
-import { asc, eq, sql } from "drizzle-orm";
+import { asc, eq, ne, sql } from "drizzle-orm";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
-import { gamingLinkAttempt, gamingSyncIntent, user, userGamingAccount } from "@my-tuums/db/schema";
+import {
+  gamingLinkAttempt,
+  gamingSyncIntent,
+  post,
+  postMatchCard,
+  user,
+  userGamingAccount,
+} from "@my-tuums/db/schema";
 import type { GamingInternalService } from "@my-tuums/gaming-contract";
 import { reconcileGamingLinks } from "./gaming-reconcile.js";
 import { deliverGamingIntents } from "./gaming-sync.js";
 import { base64Url } from "./native-auth.js";
 import { fakeGaming } from "./testing/gaming.js";
-import { createTestUser, truncateAll, type TestUser } from "./testing/harness.js";
+import { createTestUser, seedPosts, truncateAll, type TestUser } from "./testing/harness.js";
 import { closeDb, db } from "./testing/runtime.js";
 
 /** The daily check that Gaming holds the links and settings Core holds, and no others. */
@@ -42,19 +49,31 @@ async function seedLink(owner: TestUser) {
 
 /**
  * Gaming's links and what it applied to each, with the rules of the real service:
- * pages in ID order, and settings no newer than the applied ones are ignored.
+ * pages in ID order over the live and the `ended` links together, and settings no
+ * newer than the applied ones are ignored.
  */
 function gamingWith(
   linkIds: string[],
-  { pageSize = 1000, ...answers }: Partial<GamingInternalService> & { pageSize?: number } = {},
+  {
+    pageSize = 1000,
+    ended = [],
+    ...answers
+  }: Partial<GamingInternalService> & { pageSize?: number; ended?: string[] } = {},
 ) {
   const links = new Map(linkIds.map((linkId) => [linkId, { linkRevision: 0, paused: false }]));
   const { service, calls } = fakeGaming({
     reconcileLinks: (_call, { cursor = "" }) => {
-      const rest = [...links.keys()].sort().filter((linkId) => linkId > cursor);
+      const rest = [...links.keys(), ...ended].sort().filter((linkId) => linkId > cursor);
       const page = rest.slice(0, pageSize);
       const nextCursor = rest.length > pageSize ? (page.at(-1) ?? null) : null;
-      return Promise.resolve({ ok: true, data: { linkIds: page, nextCursor } });
+      return Promise.resolve({
+        ok: true,
+        data: {
+          linkIds: page.filter((linkId) => !ended.includes(linkId)),
+          endedLinkIds: page.filter((linkId) => ended.includes(linkId)),
+          nextCursor,
+        },
+      });
     },
     updateLinkPreferences: (_call, { linkId, linkRevision, paused }) => {
       const applied = links.get(linkId);
@@ -96,7 +115,7 @@ const intents = () =>
     })
     .from(gamingSyncIntent)
     .orderBy(asc(gamingSyncIntent.linkId));
-const clean = { outcome: "complete", orphans: 0, outdated: 0, missing: 0 };
+const clean = { outcome: "complete", orphans: 0, ended: 0, outdated: 0, missing: 0 };
 
 describe("reconcileGamingLinks", () => {
   it("writes nothing when both sides agree, and holds no connection while Gaming answers", async () => {
@@ -235,6 +254,107 @@ describe("reconcileGamingLinks", () => {
     expect(await intents()).toEqual([]);
     expect(await db.select().from(userGamingAccount)).toMatchObject([{ linkId, revision: 1 }]);
   });
+
+  it("ends the links that ended in Gaming, with their match cards, and tells Gaming nothing", async () => {
+    const owner = await createTestUser();
+    const linkIds = Array.from(
+      { length: 103 },
+      (_, index) => `opt${String(index).padStart(13, "0")}`,
+    );
+    const kept = newLinkIds(104);
+    await seedLinks(owner, [...linkIds, ...kept]);
+    const [optedOut, unaffected] = await seedPosts(owner.id, 2);
+    await db.insert(postMatchCard).values(
+      [
+        { postId: optedOut.id, linkId: linkIds[102] },
+        { postId: unaffected.id, linkId: kept[0] },
+      ].map((card) => ({
+        ...card,
+        version: 1,
+        game: "lol" as const,
+        matchId: "EUW1_1",
+        matchStartedAt: new Date(),
+        card: {},
+      })),
+    );
+    // Its settings were never delivered: that intent must not outlive the link either.
+    await db.delete(gamingSyncIntent).where(ne(gamingSyncIntent.linkId, linkIds[0]));
+    // Unlinked in Core: Gaming lists it as ended too, and the queue still settles it.
+    const unlinkedHere = await seedLink(owner);
+    await db.delete(userGamingAccount).where(eq(userGamingAccount.linkId, unlinkedHere));
+    const { service, calls } = gamingWith(kept, {
+      ended: [...linkIds, unlinkedHere],
+      pageSize: 50,
+    });
+
+    expect(await reconcile(service)).toEqual({ ...clean, listed: 104, ended: 103, checked: 104 });
+    const left = await db.select({ linkId: userGamingAccount.linkId }).from(userGamingAccount);
+    expect(left.map(({ linkId }) => linkId).sort()).toEqual([...kept].sort());
+    expect(await db.select({ postId: postMatchCard.postId }).from(postMatchCard)).toEqual([
+      { postId: unaffected.id },
+    ]);
+    expect(await db.$count(post)).toBe(2);
+    expect(await intents()).toEqual([
+      { linkId: unlinkedHere, desiredState: "unlinked", revision: 2 },
+    ]);
+    const asked = new Set(calls.map(({ linkId }) => linkId));
+    expect(linkIds.some((linkId) => asked.has(linkId))).toBe(false);
+    // Still listed for seven days: the next run finds nothing more to do.
+    expect(await reconcile(service)).toEqual({ ...clean, listed: 104, checked: 104 });
+  });
+
+  it("ends them even when the listing breaks off, or Core looks like the side that lost data", async () => {
+    const owner = await createTestUser();
+    const [first, second] = ["ended00000000001", "ended00000000002"];
+    await seedLinks(owner, [first, second, ...newLinkIds(1)]);
+    await db.delete(gamingSyncIntent);
+    const breaking = gamingWith([], { ended: [first, "ended0000000000x"], pageSize: 1 });
+    const once: GamingInternalService = {
+      ...breaking.service,
+      reconcileLinks: (call, input) =>
+        input.cursor
+          ? Promise.reject(new Error("down"))
+          : breaking.service.reconcileLinks(call, input),
+    };
+    expect(await reconcile(once)).toEqual({
+      ...clean,
+      outcome: "unavailable",
+      listed: 0,
+      ended: 1,
+      checked: 0,
+    });
+    const { service } = gamingWith(newLinkIds(5), { ended: [second] });
+    expect(await reconcile(service)).toEqual({
+      ...clean,
+      outcome: "refused",
+      listed: 5,
+      orphans: 5,
+      ended: 1,
+      checked: 0,
+    });
+    expect(await db.$count(userGamingAccount)).toBe(1);
+    expect(await intents()).toEqual([]);
+  });
+
+  it.each([
+    { links: 4, ended: 4, outcome: "complete" },
+    { links: 5, ended: 5, outcome: "refused" },
+    { links: 39, ended: 20, outcome: "refused" },
+    { links: 40, ended: 20, outcome: "complete" },
+  ])(
+    "answers $outcome when $ended of Core's $links links ended",
+    async ({ links, ended, outcome }) => {
+      const linkIds = newLinkIds(links);
+      await seedLinks(await createTestUser(), linkIds);
+      await db.delete(gamingSyncIntent);
+      const { service } = gamingWith(linkIds.slice(ended), { ended: linkIds.slice(0, ended) });
+      expect(await reconcile(service)).toMatchObject({ outcome, ended, missing: 0 });
+      expect(await db.$count(userGamingAccount)).toBe(
+        outcome === "refused" ? links : links - ended,
+      );
+      expect(await intents()).toEqual([]);
+    },
+  );
 
   it("judges the whole listing before it unlinks anything", async () => {
     // Sorted: 20 kept and 10 orphans on the first page, then orphans only.

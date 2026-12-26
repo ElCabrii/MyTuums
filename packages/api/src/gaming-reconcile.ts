@@ -1,16 +1,18 @@
 import { and, eq, lt, sql } from "drizzle-orm";
 import type { PgDatabase } from "@my-tuums/db";
-import { userGamingAccount } from "@my-tuums/db/schema";
+import { gamingSyncIntent, userGamingAccount } from "@my-tuums/db/schema";
 import type { GamingInternalService } from "@my-tuums/gaming-contract";
 import type { GamingReconcileCounts } from "@my-tuums/observability";
 import { createGamingClient, type GamingClient } from "./gaming-client.js";
 import { runSql, textIn } from "./sql.js";
+import { withTransactionRetry } from "./transactions.js";
 
 /**
  * The daily drift check with MyTuums-Gaming. The triggers and
  * `deliverGamingIntents` keep both sides equal, so this finds only what a
- * restored database, a manual edit or a bug left behind. Gaming lists link IDs
- * and nothing else, so its settings are checked by sending Core's again.
+ * restored database, a manual edit or a bug left behind. It is also the only way an
+ * opt-out made in Gaming reaches Core. Gaming lists link IDs and nothing else, so its
+ * settings are checked by sending Core's again.
  * No database connection is open while Gaming answers.
  */
 
@@ -18,6 +20,8 @@ import { runSql, textIn } from "./sql.js";
 const LISTED_PER_STEP = 1000;
 /** Under the 32 Service Binding calls Cloudflare allows one invocation. */
 const CHECKED_PER_STEP = 25;
+/** Links ended by one transaction. Each takes its posted match cards with it. */
+const ENDED_PER_STEP = 100;
 /** At most five calls at once, because Gaming's database allows few connections. */
 const CONCURRENCY = 5;
 // shortcut: a run stops after 50,000 listed and 5,000 checked links and logs `truncated`;
@@ -36,6 +40,8 @@ export interface GamingReconcileStep {
   seen: number;
   /** Link IDs only Gaming has. */
   orphans: string[];
+  /** Links of Core that Gaming says have ended. */
+  ended: string[];
   /** Links Gaming holds newer settings for. */
   outdated: number;
   /** Links of Core that Gaming does not have. */
@@ -46,6 +52,7 @@ const NOTHING: GamingReconcileStep = {
   cursor: null,
   seen: 0,
   orphans: [],
+  ended: [],
   outdated: 0,
   missing: 0,
 };
@@ -73,26 +80,55 @@ const orphansOf = (linkIds: string[]) => sql`
     and not exists (select 1 from gaming_link_attempt where link_id = listed.link_id)
     and not exists (select 1 from gaming_sync_intent where link_id = listed.link_id)`;
 
-async function listOrphans(
+async function listLinks(
   withDb: WithDb,
   gaming: GamingClient,
   after: string | undefined,
 ): Promise<GamingReconcileStep> {
   const listed = await gaming.call("reconcileLinks", { cursor: after, limit: LISTED_PER_STEP });
   if (!listed.ok) throw new GamingUnavailableError();
-  const { linkIds, nextCursor } = listed.data;
-  const orphans = await withDb((db) => runSql<{ link_id: string }>(db, orphansOf(linkIds)));
+  const { linkIds, endedLinkIds = [], nextCursor } = listed.data;
+  const { orphans, ended } = await withDb(async (db) => ({
+    orphans: await runSql<{ link_id: string }>(db, orphansOf(linkIds)),
+    // Gaming also lists the links that were unlinked here, which Core no longer has.
+    ended: await db
+      .select({ linkId: userGamingAccount.linkId })
+      .from(userGamingAccount)
+      .where(textIn(userGamingAccount.linkId, endedLinkIds)),
+  }));
   return {
     ...NOTHING,
     cursor: nextCursor,
     seen: linkIds.length,
     orphans: orphans.map((orphan) => orphan.link_id),
+    ended: ended.map(({ linkId }) => linkId),
   };
 }
 
-/** So many orphans look like a Core database that lost its links, not like drift. */
-const looksWiped = (listed: number, orphans: number) =>
-  (orphans >= 20 && orphans * 2 > listed) || (orphans >= 5 && orphans === listed);
+/**
+ * So many orphans look like a Core database that lost its links, not like drift; so many
+ * of Core's links ended look like a fault in Gaming, not like people opting out.
+ */
+const looksWiped = (all: number, gone: number) =>
+  (gone >= 20 && gone * 2 > all) || (gone >= 5 && gone === all);
+
+/** Deletes links that already ended in Gaming; their posted match cards cascade. */
+const endLinks = (db: PgDatabase, linkIds: string[]) =>
+  withTransactionRetry(() =>
+    db.transaction(async (tx) => {
+      const deleted = await tx
+        .delete(userGamingAccount)
+        .where(textIn(userGamingAccount.linkId, linkIds))
+        .returning({ linkId: userGamingAccount.linkId });
+      // The delete's trigger has just queued an unlink that Gaming needs no more.
+      await tx.delete(gamingSyncIntent).where(
+        textIn(
+          gamingSyncIntent.linkId,
+          deleted.map(({ linkId }) => linkId),
+        ),
+      );
+    }),
+  );
 
 type CoreLink = {
   linkId: string;
@@ -202,7 +238,7 @@ export async function reconcileGamingLinks({
   withDb: WithDb;
   step: (name: string, work: () => Promise<GamingReconcileStep>) => Promise<GamingReconcileStep>;
 }): Promise<GamingReconcileCounts> {
-  const counts = { listed: 0, orphans: 0, checked: 0, outdated: 0, missing: 0 };
+  const counts = { listed: 0, orphans: 0, ended: 0, checked: 0, outdated: 0, missing: 0 };
   if (!binding) return { outcome: "unbound", ...counts };
   const gaming = createGamingClient(binding, { service: "jobs", requestId: crypto.randomUUID() });
 
@@ -210,7 +246,7 @@ export async function reconcileGamingLinks({
   async function pass(
     name: string,
     maxSteps: number,
-    run: typeof listOrphans,
+    run: typeof listLinks,
     add: (page: GamingReconcileStep) => void,
   ): Promise<"complete" | "truncated" | "unavailable"> {
     let cursor: string | undefined;
@@ -230,11 +266,29 @@ export async function reconcileGamingLinks({
   }
 
   const orphans: string[] = [];
-  const listing = await pass("list-gaming-links", MAX_LISTING_STEPS, listOrphans, (page) => {
+  const ended: string[] = [];
+  const listing = await pass("list-gaming-links", MAX_LISTING_STEPS, listLinks, (page) => {
     counts.listed += page.seen;
     orphans.push(...page.orphans);
+    ended.push(...page.ended);
   });
   counts.orphans = orphans.length;
+  counts.ended = ended.length;
+  if (ended.length > 0) {
+    // Even after an incomplete listing and before the check on the orphans: Gaming names a link
+    // as ended for seven days only, and an opt-out must not wait for another problem's end.
+    const held = await step("count-core-gaming-links", async () => ({
+      ...NOTHING,
+      seen: await withDb((db) => db.$count(userGamingAccount)),
+    }));
+    if (looksWiped(held.seen, ended.length)) return { outcome: "refused", ...counts };
+    for (let start = 0; start < ended.length; start += ENDED_PER_STEP) {
+      await step(`end-gaming-links-${start / ENDED_PER_STEP}`, async () => {
+        await withDb((db) => endLinks(db, ended.slice(start, start + ENDED_PER_STEP)));
+        return NOTHING;
+      });
+    }
+  }
   // Nothing is unlinked before the whole listing passed the guard. Without an answer the
   // rest would fail too, and a doubtful Core must not send its settings.
   if (listing === "unavailable") return { outcome: listing, ...counts };

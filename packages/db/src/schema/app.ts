@@ -21,6 +21,7 @@ import {
   jsonb,
   pgTable,
   primaryKey,
+  smallint,
   text,
   timestamp,
   uniqueIndex,
@@ -1100,6 +1101,37 @@ export const userGamingAccount = pgTable(
     ),
     check("user_gaming_account_revision", sql`${t.revision} >= 1`),
     index("user_gaming_account_user_idx").on(t.userId, t.createdAt, t.linkId),
+  ],
+);
+
+/**
+ * The Riot match a post shows, copied once so that no post ever waits for Gaming.
+ * It is still the player's data: it goes with the link (an unlink, an opt-out, the
+ * account), with the post, deleted or tombstoned (a trigger on `post.deleted_at`),
+ * and 13 months after the match. A trigger refuses every update (both in 0019).
+ */
+export const postMatchCard = pgTable(
+  "post_match_card",
+  {
+    postId: text("post_id")
+      .primaryKey()
+      .references(() => post.id, { onDelete: "cascade" }),
+    linkId: text("link_id")
+      .notNull()
+      .references(() => userGamingAccount.linkId, { onDelete: "cascade" }),
+    /** The shape of `card`. */
+    version: smallint("version").notNull(),
+    game: text("game").$type<"lol" | "tft">().notNull(),
+    matchId: text("match_id").notNull(),
+    /** What the 13 months count from, whenever the card was posted. */
+    matchStartedAt: ts("match_started_at").notNull(),
+    card: jsonb("card").notNull(),
+    createdAt: ts("created_at").notNull().defaultNow(),
+  },
+  (t) => [
+    check("post_match_card_game", sql`${t.game} in ('lol', 'tft')`),
+    index("post_match_card_link_idx").on(t.linkId),
+    index("post_match_card_started_idx").on(t.matchStartedAt),
   ],
 );
 

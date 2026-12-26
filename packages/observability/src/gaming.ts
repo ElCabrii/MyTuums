@@ -26,11 +26,13 @@ export interface GamingDeliveryCounts {
 }
 
 export interface GamingReconcileCounts {
-  /** `refused`: so many links of Gaming are unknown here that Core itself looks wrong. */
+  /** `refused`: so many links are unknown here, or ended in Gaming, that one side looks wrong. */
   outcome: "complete" | "truncated" | "unavailable" | "unbound" | "refused";
   /** Links Gaming listed, and those of them Core does not have. */
   listed: number;
   orphans: number;
+  /** Links of Core that ended in Gaming, as after an opt-out: deleted here, unless they are why it was `refused`. */
+  ended: number;
   /** Links of Core that Gaming answered for, those it held newer settings for, and those it lost. */
   checked: number;
   outdated: number;
@@ -69,7 +71,7 @@ export function reportGamingIntentsDelivered(counts: GamingDeliveryCounts, sink?
 
 /** One daily drift check of the jobs Worker. */
 export function reportGamingLinksReconciled(
-  { outcome, listed, orphans, checked, outdated, missing }: GamingReconcileCounts,
+  { outcome, listed, orphans, ended, checked, outdated, missing }: GamingReconcileCounts,
   sink?: EventSink,
 ): void {
   const isClean = outcome === "complete" && orphans + outdated + missing === 0;
@@ -81,6 +83,7 @@ export function reportGamingLinksReconciled(
       outcome,
       listed,
       orphans,
+      ended,
       checked,
       outdated,
       missing,

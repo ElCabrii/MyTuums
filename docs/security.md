@@ -1045,6 +1045,10 @@ joined members drops out of Message requests; neither reveals the block.
   still syncs under another revision. Under the same revision, which only a restored database
   or a manual edit can cause, it cannot tell: raising the revisions is a step of
   [every restore](operations.md#maintenance).
+- **An opt-out in Gaming reaches Core within a day.** The daily check deletes a link that Gaming
+  says has ended, with its posted match cards, unless so many ended at once that Gaming itself looks wrong.
+- **A posted match card is a copy with an end.** Nothing can change it, and it is deleted with the link,
+  with the post, and 13 months after the match at the latest (`post_match_card`).
 - **Logs hold counts, method names and durations.** `gaming_call_failed`,
   `gaming_intents_delivered` and `gaming_links_reconciled` have closed fields (`packages/observability/src/gaming.ts`).
 

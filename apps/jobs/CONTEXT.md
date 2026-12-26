@@ -51,7 +51,7 @@ are in [docs/operations.md](../../docs/operations.md#resource-identities).
   unless that Workflow instance exists: a missed minute costs an hour and not a day,
   and a run that finished or that an operator terminated is not started again. The
   Workflow is asked because monitoring deletes the intent of a finished run.
-- Pruning deletes at most 5,000 notifications (and 250 of each moderation record and
+- Pruning deletes at most 5,000 notifications and 5,000 match cards (and 250 of each moderation record and
   1,000 link cards, below) per step, at most 100 steps per instance, and records a
   continuation intent if more work remains.
 - Dispatch acknowledges only confirmed instance creation. Monitoring visits at
@@ -125,10 +125,12 @@ are in [docs/operations.md](../../docs/operations.md#resource-identities).
   ```
 
 - The daily `gaming-links-*` instance runs `reconcileGamingLinks`: up to 50 steps of 1,000 links
-  Gaming lists (`list-gaming-links-<n>`), one step that queues the unlinks once the whole listing
+  Gaming lists (`list-gaming-links-<n>`), then, only when some of Core's links ended in Gaming, one step
+  that counts Core's links for the guard (`count-core-gaming-links`) and one for each 100 it deletes with their
+  match cards (`end-gaming-links-<n>`), then one step that queues the unlinks once the whole listing
   passed the bulk guard (`unlink-gaming-orphans`), then up to 200 steps of 25 of Core's links, whose
   settings it sends again five at a time (`check-gaming-settings-<n>`). Step results hold counts,
-  the cursor and the orphans, which are link IDs; no log does. No database connection is open during
+  the cursor, the orphans and the ended links, which are link IDs; no log does. No database connection is open during
   a Gaming call. A step Gaming does not answer is tried four times; after that, or without the
   binding, the run ends complete and the next day starts over. A database error fails the run like
   any other. Each run logs `gaming_links_reconciled`, counts only. The rules are in
@@ -143,6 +145,8 @@ are in [docs/operations.md](../../docs/operations.md#resource-identities).
   resolved reports and moderation actions older than 12 months after their
   decision, 250 of each per step, never an open case or a ban in force
   (docs/product.md, "Moderation records").
+- `pruneExpiredPostMatchCards` runs in each batch too: posted match cards 13 months after the
+  match, whatever `CONTENT_ERASURE` says.
 - It then runs the permanent erasures (docs/product.md, "Content people deleted"):
   `eraseDeletedContent` and `deleteAbandonedGroups`, at most 1,000 rows of each
   kind per step, and `deleteExpiredSessions`, 5,000 per step. `CONTENT_ERASURE`

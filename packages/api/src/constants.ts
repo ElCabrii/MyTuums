@@ -279,6 +279,9 @@ export const DELETED_CONTENT_RETENTION_DAYS = 30;
 /** Expired logins: the longest French rules on connection data may require of a host. */
 export const EXPIRED_SESSION_RETENTION_MONTHS = 12;
 
+/** A posted match card, counted from the match: what stats.mytuums.com keeps Riot matches for. */
+export const MATCH_CARD_RETENTION_MONTHS = 13;
+
 /** Maximum encoded length accepted for every opaque keyset cursor. */
 export const CURSOR_MAX_ENCODED_LENGTH = 512;
 

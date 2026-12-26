@@ -15,10 +15,12 @@ import {
   postAttachment,
   postEdit,
   postLike,
+  postMatchCard,
   pushSubscription,
   report,
   session,
   user,
+  userGamingAccount,
   video,
 } from "@my-tuums/db/schema";
 import { purgeDeletedAccounts } from "./account-deletion.js";
@@ -27,6 +29,7 @@ import {
   deleteExpiredSessions,
   deleteStaleLinkCards,
   eraseDeletedContent,
+  pruneExpiredPostMatchCards,
 } from "./content-retention.js";
 import { mediaPathFor } from "./image.js";
 import { linkCardImageObjectKey } from "./link-card.js";
@@ -595,6 +598,49 @@ it("deletes logins twelve months after they expired, with the browser alerts bou
       .where(sql`expires_at > now()`),
   ).toHaveLength(1);
   expect(await db.select().from(pushSubscription)).toEqual([]);
+});
+
+it("deletes a match card 13 months after the match, however new, in bounded steps", async () => {
+  const author = await createTestUser();
+  const linkId = "AbCdEfGh01234567";
+  await db.insert(userGamingAccount).values({
+    linkId,
+    userId: author.id,
+    provider: "riot",
+    displayName: "Player",
+    consentedAt: new Date(),
+    consentVersion: "test",
+  });
+  const posts = await seedPosts(author.id, 4);
+  const limit = sql`now() - interval '13 months'`;
+  // Every card was posted today: only the date of the match counts.
+  const started = [
+    sql`${limit} - interval '1 year'`,
+    sql`${limit} - interval '1 minute'`,
+    sql`${limit} + interval '1 minute'`,
+    sql`now()`,
+  ];
+  await db.insert(postMatchCard).values(
+    started.map((matchStartedAt, index) => ({
+      postId: posts[index].id,
+      linkId,
+      version: 1,
+      game: "tft" as const,
+      matchId: `EUW1_${index}`,
+      matchStartedAt,
+      card: {},
+    })),
+  );
+  const left = async () => {
+    const cards = await db.select({ matchId: postMatchCard.matchId }).from(postMatchCard);
+    return cards.map(({ matchId }) => matchId).sort();
+  };
+  // Oldest match first.
+  expect(await pruneExpiredPostMatchCards(db, 1)).toEqual({ deleted: 1, hasMore: true });
+  expect(await left()).toEqual(["EUW1_1", "EUW1_2", "EUW1_3"]);
+  expect(await pruneExpiredPostMatchCards(db)).toEqual({ deleted: 1, hasMore: false });
+  expect(await left()).toEqual(["EUW1_2", "EUW1_3"]);
+  expect(await db.$count(post)).toBe(4);
 });
 
 it("deletes link cards 90 days after their last fetch, with their images, but never a purged one", async () => {

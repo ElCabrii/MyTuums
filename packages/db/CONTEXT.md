@@ -81,6 +81,13 @@ stay text.
     then delete the attempt. A ban and a deletion also take the user first and reach
     the attempt through its session, so the other order deadlocks. End a `verifying`
     attempt by deleting it: moving it to `abandoned` first skips the undo.
+- **`post_match_card` holds a Riot player's data, so it never outlives its reasons**
+  (migration `0019_post_match_card`). `post_match_card_immutable` refuses every update; only
+  insert and delete. It cascades from `post` and from `user_gaming_account`, and
+  `post_match_card_released` deletes it when `post.deleted_at` is set, which every tombstone
+  does. A new way to empty a post must set that column. `removed_at` keeps the card, because
+  a removal can be undone. `pruneExpiredPostMatchCards` (`packages/api`) deletes the rest 13
+  months after `match_started_at`.
 - **Connections are explicit.** No database is constructed at module import;
   callers supply the environment's `DATABASE_URL` and get one client per request
   or Workflow step, not a pool (`withRequestDatabase`). Test databases are guarded
@@ -145,7 +152,8 @@ Drizzle-generated baseline, `0001_triggers.sql` the hand-written triggers,
 `0002_unaccent.sql` and `0003_search_fold.sql` the search fold (replaced by the
 hand-written `0013_search_fold_plpgsql.sql`), and later files
 Drizzle-generated except where noted as hand-written. `0018_post_hashtags_gin.sql`
-is both: the generated index needs the hand-written function above it.
+is both: the generated index needs the hand-written function above it. So is
+`0019_post_match_card.sql`: the generated table, then its two triggers.
 
 `scripts/migrate.ts` runs them under a 10-second `lock_timeout`: every later query
 on a table waits behind a blocked schema change, so a migration stuck behind a long
@@ -158,10 +166,10 @@ early in a deploy ([what to do then](../../docs/operations.md#migrations)).
 
 ## Postgres layout
 
-The schema and migrations live in `src/schema/` and `drizzle-pg/`. 44 tables (the design's 43 minus `rate_limit`,
+The schema and migrations live in `src/schema/` and `drizzle-pg/`. 45 tables (the design's 43 minus `rate_limit`,
 `post_media_upload` and the three `game_catalog_*` tables, plus
 `game_catalog_lease`, `environment_identity`, `native_authorization_code` and the
-three gaming tables), auth tables hand-copied from the `auth` CLI's pg-adapter
+three gaming tables and `post_match_card`), auth tables hand-copied from the `auth` CLI's pg-adapter
 output with `timestamptz(3)`, and text IDs throughout.
 
 | Path                           | What it is                                                                                                                                |

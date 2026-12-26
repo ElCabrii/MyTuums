@@ -674,6 +674,24 @@ describe.skipIf(!reachable)("Postgres Workflows in workerd", () => {
        values ($1, $2, $3, 'follow', now() - interval '91 days')`,
       [randomUUID(), author, follower],
     );
+    await pool().query(
+      `insert into user_gaming_account
+         (link_id, user_id, provider, display_name, consented_at, consent_version)
+       values ('RiotPlayer000001', $1, 'riot', 'Synthetic player', now(), 'test')`,
+      [author],
+    );
+    const [oldMatch, newMatch] = [randomUUID(), randomUUID()];
+    await pool().query(
+      `insert into post (id, author_id, content) values ($1, $3, 'old'), ($2, $3, 'new')`,
+      [oldMatch, newMatch, author],
+    );
+    // Both posted now: the date of the match decides.
+    await pool().query(
+      `insert into post_match_card (post_id, link_id, version, game, match_id, match_started_at, card)
+       values ($1, 'RiotPlayer000001', 1, 'lol', 'EUW1_1', now() - interval '13 months 1 day', '{}'),
+         ($2, 'RiotPlayer000001', 1, 'lol', 'EUW1_2', now() - interval '12 months', '{}')`,
+      [oldMatch, newMatch],
+    );
     const link = `https://example.test/${randomUUID()}`;
     await pool().query(
       `insert into link_card (id, url, domain, title, image_media_path, fetched_at)
@@ -696,6 +714,7 @@ describe.skipIf(!reachable)("Postgres Workflows in workerd", () => {
            (select count(*)::int from session where user_id = $3) as logins,
            (select count(*)::int from notification where recipient_id = $3) as notifications,
            (select count(*)::int from link_card where url = $4) as cards,
+           (select count(*)::int from post_match_card) as matches,
            (select count(*)::int from media_intent where scope = 'link:' || $4) as images`,
         [gone, groupId, author, link],
       );
@@ -704,13 +723,23 @@ describe.skipIf(!reachable)("Postgres Workflows in workerd", () => {
 
     await ended(await prune("Off", 0), "errored");
     const erasable = { posts: 1, groups: 1, logins: 1 };
-    expect(await left()).toEqual({ ...erasable, notifications: 1, cards: 1, images: 0 });
+    expect(await left()).toEqual({
+      ...erasable,
+      notifications: 1,
+      cards: 1,
+      matches: 2,
+      images: 0,
+    });
     // Off holds back the erasures alone: the other pruning still runs.
     await completed(await prune("off", 1));
-    const pruned = { notifications: 0, cards: 0, images: 1 };
+    const pruned = { notifications: 0, cards: 0, matches: 1, images: 1 };
     expect(await left()).toEqual({ ...erasable, ...pruned });
+    expect(await rows("select post_id from post_match_card")).toEqual([{ post_id: newMatch }]);
     await completed(await prune("on", 2));
     expect(await left()).toEqual({ posts: 0, groups: 0, logins: 0, ...pruned });
+    // The gaming check below reads every link.
+    await pool().query("delete from user_gaming_account where user_id = $1", [author]);
+    await pool().query("delete from gaming_sync_intent");
   }, 60_000);
 
   it("erases everything people deleted even while the link-card sweep keeps failing", async () => {
@@ -865,7 +894,7 @@ describe.skipIf(!reachable)("Postgres Workflows in workerd", () => {
     ).toEqual([{ link_id: "OrphanOnPage0001" }, { link_id: "OrphanOnPage0002" }]);
   }, 300_000);
 
-  it("checks gaming settings through a short Gaming outage, and ends quietly in a long one", async () => {
+  it("ends an opted-out link, checks settings through a short outage, and ends quietly in a long one", async () => {
     const userId = randomUUID();
     const linkId = "BannedPlayer0001";
     await pool().query(
@@ -877,6 +906,22 @@ describe.skipIf(!reachable)("Postgres Workflows in workerd", () => {
          (link_id, user_id, provider, display_name, consented_at, consent_version)
        values ($1, $2, 'steam', 'Synthetic player', now(), 'test')`,
       [linkId, userId],
+    );
+    const [optedOut, postId] = ["OptedOutPlayer01", randomUUID()];
+    await pool().query(
+      `insert into user_gaming_account
+         (link_id, user_id, provider, display_name, consented_at, consent_version)
+       values ($1, $2, 'riot', 'Synthetic player', now(), 'test')`,
+      [optedOut, userId],
+    );
+    await pool().query(`insert into post (id, author_id, content) values ($1, $2, 'a win')`, [
+      postId,
+      userId,
+    ]);
+    await pool().query(
+      `insert into post_match_card (post_id, link_id, version, game, match_id, match_started_at, card)
+       values ($1, $2, 1, 'lol', 'EUW1_1', now(), '{}')`,
+      [postId, optedOut],
     );
     await pool().query("delete from gaming_sync_intent");
     const check = async (offset: number) => {
@@ -894,9 +939,19 @@ describe.skipIf(!reachable)("Postgres Workflows in workerd", () => {
         "insert into test_stream_outage (uid, remaining) values ('updateLinkPreferences', 2)",
       );
       await check(0);
-      await logged("gaming_links_reconciled", "outcome: 'unavailable'", "checked: 0");
+      await logged("gaming_links_reconciled", "outcome: 'unavailable'", "ended: 1", "checked: 0");
       await logged("daily_job_completed", "job: 'gaming-links'");
       expect(await intentOf()).toEqual([]);
+      // The opt-out went through all the same, without an unlink sent back.
+      expect(
+        await rows(
+          `select (select count(*)::int from post where id = $1) as posts,
+             (select count(*)::int from post_match_card where post_id = $1) as cards,
+             (select count(*)::int from user_gaming_account where link_id = $2) as links,
+             (select count(*)::int from gaming_sync_intent where link_id = $2) as intents`,
+          [postId, optedOut],
+        ),
+      ).toEqual([{ posts: 1, cards: 0, links: 0, intents: 0 }]);
 
       // One failure in each pass costs a retry and nothing else.
       await pool().query("delete from test_stream_outage where uid = 'updateLinkPreferences'");
@@ -908,7 +963,7 @@ describe.skipIf(!reachable)("Postgres Workflows in workerd", () => {
       await logged("workflow_step_failed", "list-gaming-links-0", "GamingUnavailableError");
       await logged("gaming_links_reconciled", "outcome: 'complete'", "listed: 2", "outdated: 1");
       expect(await intentOf()).toEqual([{ desired_state: "paused", revision: 8 }]);
-      expect(JSON.stringify(logs)).not.toMatch(/BannedPlayer|OrphanOnPage/);
+      expect(JSON.stringify(logs)).not.toMatch(/BannedPlayer|OrphanOnPage|OptedOutPlayer/);
     } finally {
       await pool().query(
         "delete from test_stream_outage where uid in ('reconcileLinks', 'updateLinkPreferences')",
