@@ -1,5 +1,6 @@
 import * as z from "zod";
 import { isoDateTimeSchema, opaqueIdSchema } from "./rpc.js";
+import { regionSchema } from "./url.js";
 
 const count = z.int().nonnegative();
 
@@ -31,10 +32,23 @@ export const rankDtoSchema = z.object({
 });
 export type RankDto = z.infer<typeof rankDtoSchema>;
 
+/** One point of the rank chart. */
+export const rankPointDtoSchema = rankDtoSchema.pick({
+  queue: true,
+  tier: true,
+  division: true,
+  leaguePoints: true,
+  capturedAt: true,
+});
+export type RankPointDto = z.infer<typeof rankPointDtoSchema>;
+
+/** Riot's own match ID, such as "EUW1_7012345678". */
+export const matchIdSchema = z.string().min(1).max(128);
+
 /** The linked player's side only, never another player. MyTuums stores it as a snapshot. */
 export const matchCardDtoSchema = z.object({
   v: z.literal(1),
-  matchId: z.string().min(1).max(128),
+  matchId: matchIdSchema,
   game: riotGameSchema,
   queue: z.string(),
   patch: z.string(),
@@ -50,7 +64,7 @@ export const matchCardDtoSchema = z.object({
 export type MatchCardDto = z.infer<typeof matchCardDtoSchema>;
 
 export const sharedMatchDtoSchema = z.object({
-  matchId: z.string().min(1).max(128),
+  matchId: matchIdSchema,
   game: riotGameSchema,
   startedAt: isoDateTimeSchema,
   sameTeam: z.boolean(),
@@ -58,6 +72,17 @@ export const sharedMatchDtoSchema = z.object({
   targetCard: matchCardDtoSchema,
 });
 export type SharedMatchDto = z.infer<typeof sharedMatchDtoSchema>;
+
+/** One game of a Riot account. */
+export const accountGameDtoSchema = z.object({
+  game: riotGameSchema,
+  /** Null until the first sync has found where the account plays it. */
+  region: regionSchema.nullable(),
+  /** The English stats.mytuums.com path, or null when the profile is not public. */
+  publicPath: z.string().startsWith("/").nullable(),
+  sync: syncDtoSchema,
+});
+export type AccountGameDto = z.infer<typeof accountGameDtoSchema>;
 
 export const gamingAccountDtoSchema = z.object({
   linkId: opaqueIdSchema,
@@ -69,6 +94,8 @@ export const gamingAccountDtoSchema = z.object({
   /** Empty in Phase 1A. */
   topRanks: z.array(rankDtoSchema).max(3),
   sync: syncDtoSchema,
+  /** Riot only, since 1.1.0. `publicPath` and `sync` above repeat the first one, for older callers. */
+  games: z.array(accountGameDtoSchema).optional(),
 });
 export type GamingAccountDto = z.infer<typeof gamingAccountDtoSchema>;
 

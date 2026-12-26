@@ -4,6 +4,8 @@ import * as z from "zod";
 export const opaqueIdSchema = z.string().regex(/^[A-Za-z0-9_-]{16}$/);
 /** RPC carries plain data only, so times are ISO strings in UTC. */
 export const isoDateTimeSchema = z.iso.datetime();
+/** The one-use code Riot puts on the return address. */
+export const authorizationCodeSchema = z.string().min(1).max(4096);
 export const cursorSchema = z.string().regex(/^[A-Za-z0-9_-]{1,512}$/);
 
 /** The first argument of every method. Gaming refuses to commit after `deadline`. */
