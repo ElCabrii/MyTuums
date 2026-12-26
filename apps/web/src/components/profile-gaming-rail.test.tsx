@@ -20,6 +20,8 @@ const account = (overrides: Partial<Account> = {}): Account => ({
   provider: "steam",
   displayName: "Gordon",
   showsLibrary: true,
+  showsMatches: false,
+  games: [],
   steam: { gameCount: 2, totalPlaytimeMinutes: 600 },
   sync: synced,
   ...overrides,

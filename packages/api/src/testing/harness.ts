@@ -14,7 +14,7 @@ import { randomUUID } from "node:crypto";
 import { AppError } from "../errors.js";
 import { beforeEach, vi } from "vitest";
 import { and, eq, sql, type SQL } from "drizzle-orm";
-import { auth, db, testHelpers, webOrigin, appealToken } from "./runtime.js";
+import { auth, db, testHelpers, webOrigin, appealToken, matchCardToken } from "./runtime.js";
 import {
   follow,
   mediaIntent,
@@ -316,6 +316,7 @@ export async function createTestUser(overrides?: {
       db,
       webOrigin,
       appealToken,
+      matchCardToken,
       session,
       requestId: "test-request-id",
       rateLimiter: forwardingRateLimiter,
@@ -398,6 +399,7 @@ export async function createPasswordTestUser(): Promise<
       db,
       webOrigin,
       appealToken,
+      matchCardToken,
       session,
       requestId: "test-request-id",
       rateLimiter: forwardingRateLimiter,
@@ -416,6 +418,7 @@ export const anonContext: Context = {
   db,
   webOrigin,
   appealToken,
+  matchCardToken,
   session: null,
   requestId: "test-request-id",
   rateLimiter: forwardingRateLimiter,
@@ -443,6 +446,7 @@ export function contextFor(
     db,
     webOrigin,
     appealToken,
+    matchCardToken,
     session: user.session,
     requestId: "test-request-id",
     rateLimiter,
@@ -554,6 +558,7 @@ export async function freshSessionFor(testUser: TestUser): Promise<TestUser> {
       db,
       webOrigin,
       appealToken,
+      matchCardToken,
       session,
       requestId: "test-request-id",
       rateLimiter: forwardingRateLimiter,

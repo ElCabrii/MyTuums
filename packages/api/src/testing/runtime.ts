@@ -5,6 +5,7 @@ import { createPgTestDatabase } from "@my-tuums/db/testing";
 import { afterAll } from "vitest";
 import { createAuthRateLimitStorage } from "@my-tuums/auth/rate-limit-storage";
 import { createAppealTokenSigner } from "../appeal-token.js";
+import { createMatchCardTokenSigner } from "../match-card.js";
 
 /** One local test database per file. */
 export const local = await createPgTestDatabase();
@@ -12,6 +13,7 @@ export const db = local.database;
 export const webOrigin = "http://localhost:3001";
 const secret = "vitest-integration-secret-at-least-32-chars";
 export const appealToken = createAppealTokenSigner(secret);
+export const matchCardToken = createMatchCardTokenSigner(secret);
 export const authEmails: OutgoingEmail[] = [];
 function createMemoryAuthStorage() {
   const counters = new Map<string, { count: number; lastRequest: number }>();

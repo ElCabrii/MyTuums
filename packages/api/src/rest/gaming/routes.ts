@@ -13,19 +13,36 @@ import {
   updateGamingAccount,
 } from "../../gaming-accounts.js";
 import { createGamingClient } from "../../gaming-client.js";
+import {
+  createMatchCardToken,
+  readOwnMatches,
+  readSharedMatches,
+  readUserMatches,
+} from "../../gaming-matches.js";
 import { RATE_LIMITS } from "../../rate-limit.js";
+import { wirePostMatchCard } from "../match-card.js";
 import { memberGates, type RestEnv } from "../middleware.js";
 import {
   completeGamingLinkRoute,
+  createMatchCardRoute,
   listGamingAccountsRoute,
+  ownMatchesRoute,
   refreshGamingAccountRoute,
   removeGamingAccountRoute,
+  sharedMatchesRoute,
   startGamingLinkRoute,
   updateGamingAccountRoute,
   userGamingRoute,
+  userMatchesRoute,
   userSteamLibraryRoute,
 } from "./contract.js";
-import { wireGamingAccount, wireSteamLibrary, wireUserGaming } from "./wire.js";
+import {
+  wireGamingAccount,
+  wireRecentMatches,
+  wireSharedMatches,
+  wireSteamLibrary,
+  wireUserGaming,
+} from "./wire.js";
 
 /** The signed-in caller with what every gaming handler needs. */
 function caller(c: HonoContext<RestEnv>) {
@@ -133,5 +150,40 @@ export function registerGamingRoutes(app: OpenAPIHono<RestEnv>) {
       ...c.req.valid("query"),
     });
     return c.json(wireSteamLibrary(library), 200);
+  });
+
+  app.openapi({ ...ownMatchesRoute, middleware: protectedRead }, async (c) => {
+    const { db, gaming, userId } = caller(c);
+    const page = await readOwnMatches(db, gaming, { userId, ...c.req.valid("query") });
+    return c.json(wireRecentMatches(page), 200);
+  });
+
+  // The `read` budget: like a profile's matches it asks Gaming one thing and stores nothing.
+  app.openapi({ ...createMatchCardRoute, middleware: protectedRead }, async (c) => {
+    const { db, gaming, userId } = caller(c);
+    const { matchCard, token, expiresAt } = await createMatchCardToken(
+      db,
+      gaming,
+      c.get("services").matchCardToken,
+      { userId, linkId: c.req.valid("param").linkId, matchId: c.req.valid("json").matchId },
+    );
+    return c.json(
+      { token, expiresAt: expiresAt.toISOString(), matchCard: wirePostMatchCard(matchCard) },
+      201,
+    );
+  });
+
+  app.openapi({ ...userMatchesRoute, middleware: protectedRead }, async (c) => {
+    const { db, gaming, userId } = caller(c);
+    const { username } = c.req.valid("param");
+    const page = { username, viewerId: userId, ...c.req.valid("query") };
+    return c.json(wireRecentMatches(await readUserMatches(db, gaming, page)), 200);
+  });
+
+  app.openapi({ ...sharedMatchesRoute, middleware: protectedRead }, async (c) => {
+    const { db, gaming, userId } = caller(c);
+    const { username } = c.req.valid("param");
+    const page = { username, viewerId: userId, ...c.req.valid("query") };
+    return c.json(wireSharedMatches(await readSharedMatches(db, gaming, page)), 200);
   });
 }

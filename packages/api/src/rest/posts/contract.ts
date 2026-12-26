@@ -16,6 +16,7 @@ import {
   postKind,
   postListPageInput,
 } from "../../post-input.js";
+import { postMatchCardSchema } from "../match-card.js";
 import { errorResponse, gameMentionsSchema, isoDateTime, jsonResponse, pageOf } from "../schema.js";
 import { userCardSchema } from "../user-card.js";
 
@@ -56,6 +57,8 @@ const postFields = z.object({
   parentId: z.string().nullable(),
   quotedPostId: z.string().nullable(),
   attachments: z.array(postAttachmentSchema),
+  /** The Riot match the post shows. It goes away before the post does: see `docs/product.md`. */
+  matchCard: postMatchCardSchema.nullable(),
   author: userCardSchema,
   likeCount: z.number().int(),
   replyCount: z.number().int(),
@@ -85,6 +88,7 @@ export const searchPostItemSchema = postFields.extend({
       deleted: z.boolean(),
       removedReason: z.string().nullable(),
       attachments: z.array(postAttachmentSchema),
+      matchCard: postMatchCardSchema.nullable(),
       author: previewAuthor,
     })
     .nullable(),

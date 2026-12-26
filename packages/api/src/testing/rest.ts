@@ -5,7 +5,7 @@
  * and error code), not just the service function.
  */
 import { createNativeSession, slideNativeSession } from "@my-tuums/auth";
-import { appealToken, auth, db, webOrigin } from "./runtime.js";
+import { appealToken, auth, db, matchCardToken, webOrigin } from "./runtime.js";
 import { testEmailSender, testMessageNotifier, testStorage, type TestUser } from "./harness.js";
 import { createLinkFetchTransport } from "../link-card-node.js";
 import { createRateLimiter } from "./rate-limiter.js";
@@ -38,6 +38,7 @@ export function restRequest(
         db,
         webOrigin,
         appealToken,
+        matchCardToken,
         // A fresh limiter per request: these suites assert behavior, not budgets.
         rateLimiter: createRateLimiter(),
         storage: testStorage,

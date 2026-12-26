@@ -92,6 +92,7 @@ export async function createWorkerApplicationPg(
     videoJobs: jobs,
     rateLimiter: options.rateLimiter,
     appealToken: options.appealToken,
+    matchCardToken: options.matchCardToken,
     emailSender: options.emailSender,
     messageNotifier: options.messageNotifier,
     linkTransport: options.linkTransport,

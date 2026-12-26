@@ -3,6 +3,7 @@ import { afterAll, beforeAll, expect, it } from "vitest";
 import { createPgDatabase, type PgDatabase } from "@my-tuums/db";
 import * as pgSchema from "@my-tuums/db/schema";
 import { createPgTestDatabase, type PgTestDatabase } from "@my-tuums/db/testing";
+import { createMatchCardTokenSigner } from "./match-card.js";
 import { getThread, listPosts } from "./posts.js";
 import { publishPost } from "./post-publication.js";
 import { addPostBookmark, addPostReaction, removePostReaction } from "./post-reactions.js";
@@ -86,8 +87,10 @@ it("keeps every post call within its round-trip ceiling", async () => {
 
     const [author] = await pgDatabase.select().from(pgSchema.user);
     if (!author) throw new Error("no author");
+    const matchCardToken = createMatchCardTokenSigner("trips-test-secret-of-at-least-32-chars");
+    const services = { db: counter.db, storage: null, videoUploads: null, matchCardToken };
     await measure("reply (service)", () =>
-      createPost({ db: counter.db, storage: null, videoUploads: null }, author, {
+      createPost(services, author, {
         content: "trip reply through the service",
         parentId: ids.root,
         isPrivate: false,

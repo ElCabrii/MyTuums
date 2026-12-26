@@ -21,8 +21,11 @@ import { deactivated, privateUserHidden, visibleUser } from "./visibility.js";
 export type GamingAccountRow = typeof userGamingAccount.$inferSelect;
 type Provider = GamingAccountRow["provider"];
 
-/** The consent text shown when linking. Change it when the text changes meaning. */
-const GAMING_CONSENT_VERSION = "2026-12-24.2";
+/** The consent text each provider's linking shows. Change it when the text changes meaning. */
+const GAMING_CONSENT_VERSION = {
+  steam: "2026-12-24.2",
+  riot: "2026-12-26.1",
+} satisfies Record<Provider, string>;
 
 /** Every field Steam's positive assertion carries; Gaming then checks each value. */
 const STEAM_PROOF_FIELDS = [
@@ -38,6 +41,9 @@ const STEAM_PROOF_FIELDS = [
   "sig",
 ].map((name) => `openid.${name}`);
 
+/** The contract's bound on each of them; a longer one is refused before Gaming hears of it. */
+const STEAM_PROOF_VALUE_MAX_LENGTH = 2048;
+
 /** A 16-character link ID, the only form Gaming accepts (`opaqueIdSchema`); a UUID is refused. */
 const newLinkId = () => base64Url(crypto.getRandomValues(new Uint8Array(12)));
 const newSecret = () => base64Url(crypto.getRandomValues(new Uint8Array(32)));
@@ -46,10 +52,18 @@ async function sha256Hex(value: string): Promise<string> {
   return Array.from(await sha256(value), (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
-/** Steam OpenID has no `state` of its own, so ours travels in the return address it signs. */
-function steamReturnTo(webOrigin: string, state: string): string {
-  return `${webOrigin}/settings/gaming/callback/steam?state=${encodeURIComponent(state)}`;
+/**
+ * Where the provider sends the browser back. Steam OpenID has no `state` of its own,
+ * so ours travels in the address it signs. Riot returns `state` itself and only
+ * accepts the exact address registered with it.
+ */
+function returnToOf(provider: Provider, webOrigin: string, state: string): string {
+  const callback = `${webOrigin}/settings/gaming/callback/${provider}`;
+  return provider === "steam" ? `${callback}?state=${encodeURIComponent(state)}` : callback;
 }
+
+/** Made from the state, so the attempt has nothing more to store. */
+const nonceOf = (state: string) => sha256Hex(`gaming-nonce:${state}`);
 
 export function gamingUnavailable(reason = "GAMING_UNAVAILABLE") {
   return new AppError("SERVICE_UNAVAILABLE", {
@@ -65,7 +79,7 @@ function linkRefused(reason: "LINK_ATTEMPT_INVALID" | "PROOF_INVALID") {
   });
 }
 
-function noSuchLink() {
+export function noSuchLink() {
   return new AppError("NOT_FOUND", { message: "No such linked account." });
 }
 
@@ -90,7 +104,7 @@ export function listGamingAccounts(db: PgDatabase, userId: string): Promise<Gami
 export async function startGamingLink(
   db: PgDatabase,
   gaming: GamingClient,
-  args: { userId: string; sessionId: string; webOrigin: string; provider: "steam" },
+  args: { userId: string; sessionId: string; webOrigin: string; provider: Provider },
 ) {
   const state = newSecret();
   const verifier = newSecret();
@@ -98,9 +112,9 @@ export async function startGamingLink(
   const begun = await gaming.call("beginLink", {
     provider: args.provider,
     state,
-    nonce: await sha256Hex(`gaming-nonce:${state}`),
+    nonce: await nonceOf(state),
     codeChallenge: await codeChallengeOf(verifier),
-    returnTo: steamReturnTo(args.webOrigin, state),
+    returnTo: returnToOf(args.provider, args.webOrigin, state),
   });
   if (!begun.ok) {
     if (begun.error.code !== "PROVIDER_DISABLED") throw gamingUnavailable();
@@ -133,10 +147,46 @@ function steamProof(entries: readonly string[][]): Record<string, string> | null
   const proof = new Map<string, string>();
   for (const [name = "", value = ""] of entries) {
     if (!name.startsWith("openid.")) continue;
-    if (proof.has(name)) return null;
+    if (proof.has(name) || value.length > STEAM_PROOF_VALUE_MAX_LENGTH) return null;
     proof.set(name, value);
   }
   return STEAM_PROOF_FIELDS.every((name) => proof.get(name)) ? Object.fromEntries(proof) : null;
+}
+
+/** Riot's one-use code, or null when Riot refused the sign-in or the code is repeated. */
+function riotCode(entries: readonly string[][]): string | null {
+  const codes = entries.filter(([name]) => name === "code");
+  return (codes.length === 1 && codes[0]?.[1]) || null;
+}
+
+/** What Gaming checks the sign-in with, or null when the return address does not hold it. */
+async function linkProof(
+  { provider, providerCodeVerifier }: typeof gamingLinkAttempt.$inferSelect,
+  { webOrigin, state, entries }: { webOrigin: string; state: string; entries: string[][] },
+) {
+  const returnTo = returnToOf(provider, webOrigin, state);
+  if (provider === "steam") {
+    const params = steamProof(entries);
+    return (
+      params && {
+        provider,
+        proof: { kind: "steam_openid" as const, params, expectedReturnTo: returnTo },
+      }
+    );
+  }
+  const code = riotCode(entries);
+  return (
+    code && {
+      provider,
+      proof: {
+        kind: "riot_rso" as const,
+        code,
+        codeVerifier: providerCodeVerifier,
+        nonce: await nonceOf(state),
+        redirectUri: returnTo,
+      },
+    }
+  );
 }
 
 /**
@@ -155,7 +205,7 @@ export async function completeGamingLink(
     sessionId: string;
     webOrigin: string;
     state: string;
-    entries: readonly string[][];
+    entries: string[][];
   },
 ): Promise<GamingAccountRow> {
   const { userId } = args;
@@ -176,8 +226,8 @@ export async function completeGamingLink(
   if (!attempt?.commitBefore) throw linkRefused("LINK_ATTEMPT_INVALID");
   const { linkId, provider } = attempt;
 
-  const params = steamProof(args.entries);
-  if (provider !== "steam" || !params) {
+  const proof = await linkProof(attempt, args);
+  if (!proof) {
     await endAttempt(db, linkId);
     throw linkRefused("PROOF_INVALID");
   }
@@ -187,13 +237,8 @@ export async function completeGamingLink(
     "linkAccount",
     {
       linkId,
-      provider,
       existingUserLinkIds: existing.map((account) => account.linkId),
-      proof: {
-        kind: "steam_openid",
-        params,
-        expectedReturnTo: steamReturnTo(args.webOrigin, args.state),
-      },
+      ...proof,
     },
     attempt.commitBefore,
   );
@@ -241,7 +286,7 @@ export async function completeGamingLink(
       .select()
       .from(userGamingAccount)
       .where(and(eq(userGamingAccount.linkId, reusedLinkId), eq(userGamingAccount.userId, userId)));
-    // Unlinked while Steam was answering, so Gaming is about to end that link.
+    // Unlinked while the provider was answering, so Gaming is about to end that link.
     if (!reused) throw linkRefused("PROOF_INVALID");
     return reused;
   }
@@ -292,7 +337,11 @@ async function publishGamingLink(
       }
       const [account] = await tx
         .insert(userGamingAccount)
-        .values({ ...link, consentedAt: sql`now()`, consentVersion: GAMING_CONSENT_VERSION })
+        .values({
+          ...link,
+          consentedAt: sql`now()`,
+          consentVersion: GAMING_CONSENT_VERSION[link.provider],
+        })
         .returning();
       await tx.delete(gamingLinkAttempt).where(ofAttempt);
       return account;
@@ -380,7 +429,7 @@ export async function refreshGamingAccount(
  * The links of a profile this viewer may see, oldest first. A profile the viewer
  * may not open is a 404, private accounts included, before Gaming hears anything.
  */
-async function visibleGamingAccounts(
+export async function visibleGamingAccounts(
   db: PgDatabase,
   args: { username: string; viewerId: string },
 ): Promise<{ isOwner: boolean; accounts: GamingAccountRow[] }> {
@@ -459,17 +508,25 @@ export async function readUserGaming(
   if (!args.writesBlocked) await saveDisplayNames(db, accounts, live);
   return {
     status: summary.ok ? ("ok" as const) : ("unavailable" as const),
-    accounts: accounts.map(({ linkId, provider, displayName, showLibrary }) => {
+    accounts: accounts.map((account) => {
+      const { linkId, provider, displayName, publicStatsProfile } = account;
       const data = live.get(linkId);
+      const isRiot = provider === "riot";
       // The sync state says whether the Steam library is private, so it hides with the counts.
-      const showsLibrary = isOwner || showLibrary;
+      const showsLibrary = !isRiot && (isOwner || account.showLibrary);
       return {
         linkId,
         provider,
         displayName: data?.displayName ?? displayName,
         showsLibrary,
+        showsMatches: isRiot && (isOwner || account.showMatches),
         steam: (showsLibrary && data?.steam) || null,
         sync: (showsLibrary && data?.sync) || null,
+        // Gaming may not have heard yet that the public profile was turned off.
+        games: (isRiot && data?.games ? data.games : []).map((played) => ({
+          ...played,
+          publicPath: publicStatsProfile ? played.publicPath : null,
+        })),
       };
     }),
   };

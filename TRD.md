@@ -69,13 +69,20 @@ See CONTEXT.md and docs/architecture.md for detailed boundaries.
   issues a 60-second single-use code; `POST /native/sessions` (no session) redeems
   it with a PKCE verifier for `{ token, expiresAt }`, a bearer token sent as
   `Authorization: Bearer`. See `docs/native-auth.md`.
-- `/api/v1/me/gaming-accounts*`, `/users/{username}/gaming` and `/users/{username}/steam-library`:
+- `/api/v1/me/gaming-accounts*` and `/users/{username}/{gaming,steam-library,matches,shared-matches}`:
   linked gaming accounts. The app and jobs Workers call the private MyTuums-Gaming service over an
   optional Service Binding (`GAMING_API`), outside any transaction and with a timeout per method. No other
-  route calls it, and in an outage profiles list the accounts without their data and the Steam library answers 503.
+  route calls it, `POST /api/v1/posts` included. In an outage profiles list the accounts without their data, the
+  match lists answer 200 with `status: "unavailable"`, and the Steam library and `match-cards` answer 503.
+  Steam and Riot link through the same two routes (`link-attempts`, `link-completions`), each with its own consent.
   Core vendors Contract `1.1.0` (`packages/gaming-contract`): Riot in `beginLink` and `linkAccount`, an account's
   `games[]`, `endedLinkIds` in `reconcileLinks`, and `listRecentMatches`, `getMatchCard` (with `matchStartedAt`) and
-  `getSharedMatches`. Core reads `endedLinkIds`; no route uses the rest yet (Phase 1B, Decisions, 2026-12-26).
+  `getSharedMatches`. Core uses all of it; a Gaming without the last three counts as an outage.
+- A match in a post: `POST /api/v1/me/gaming-accounts/{linkId}/match-cards` with `{ matchId }` fetches the card and
+  answers `{ token, expiresAt, matchCard }`. The token is HMAC-SHA256 over the user, the link, the card and an expiry
+  ten minutes later, signed with `APPEAL_TOKEN_SECRET` under the purpose `match-card`. `POST /api/v1/posts` takes it as
+  `matchCardToken`, beside a text or images and never with a video. Every answer that holds a post has
+  `matchCard: { version, game, matchId, matchStartedAt, card } | null`.
 - `/api/auth/*`: Better Auth HTTP endpoints except `/api/auth/admin/*` and `/api/auth/verify-password` (404).
   A bearer token is accepted only on `get-session` and `sign-out` here, on `/api/v1/*` (except `POST /native/authorizations`)
   and on `/media/*`; everywhere else it is refused with 403.
@@ -127,8 +134,9 @@ shows, at most one per post: `post_id` (key), `link_id`, `version`, `game` (`lol
 UPDATE` trigger refuses every change. The row is deleted with its link (an unlink, an
 opt-out in Gaming, the account purge), when its post is deleted or becomes a tombstone
 (trigger on `post.deleted_at`), and 13 months after the match by the daily pruning
-Workflow. The post stays. A moderator's removal, which can be undone, keeps it. Nothing
-writes the table yet.
+Workflow. The post stays. A moderator's removal, which can be undone, keeps it but hides
+it. Only the transaction that publishes a post writes the table, after it has locked the
+link and found it the author's, Riot's and not paused.
 
 Enforce ownership, uniqueness and transactional invariants in
 Postgres. Cleanup obligations survive deletion of their owners.
@@ -196,11 +204,15 @@ Follow TESTING_STRATEGY.md. Verify UI changes in a browser.
 
 ## Decisions log
 
+2026-12-26 — A match card never carries a post by itself, and a post with a video cannot have one — the card goes with the unlink, the opt-out or the 13 months, which would leave an empty post; and a video's post is published later by a job, so its card would wait in `video_submission`, where none of those reach it — rejected: a card-only post that becomes "Deleted post", a second copy of the card with its own deletion rules.
+
+2026-12-26 — The match-card token is signed with `APPEAL_TOKEN_SECRET`, and `purpose` keeps the two kinds of token apart — it is the one signing secret Core already owns, a card's token lives ten minutes, and both signers parse a payload that names its purpose, so neither accepts the other's — rejected: a new required secret in every environment, `BETTER_AUTH_SECRET` (it signs sessions).
+
 2026-12-26 — A Riot match shown in a post is a copy in Core that never changes, deleted with its link and at the latest 13 months after the match (owner approved) — a copy keeps every feed and thread independent of Gaming, but it is still the player's data: storage limitation, withdrawal of consent and erasure apply (GDPR Art. 5(1)(e), 7(3) and 17), with the period `stats.mytuums.com/legal/privacy` promises. The 13 months count from `match_started_at`, not from the post, so posting an old match does not prolong it, and `CONTENT_ERASURE` does not hold them back. Database triggers refuse an update and drop the card when `post.deleted_at` is set, so every path that deletes a post is covered, the account purge and the previous Worker during a rollout included — rejected: asking Gaming at each read (an outage would reach the feeds), keeping cards as long as the post, deleting them in each caller.
 
 2026-12-26 — Core deletes a link that Gaming lists in `endedLinkIds`, with its match cards, at the next daily check, so an opt-out made at Riot's sign-in reaches Core within 24 hours when Gaming answers (owner approved) — it is the only sign that tells an opt-out from a link that a restore lost, which is still only counted. Gaming has already ended it, so the unlink that the delete's trigger queues is removed in the same transaction. It runs even when the listing breaks off or the orphans look wrong, because Gaming names an ended link for seven days only. When at least 20 ended links are more than half of Core's, or at least 5 are all of them, nothing is deleted and the run logs `refused` as an error: a deleted link needs a new sign-in, and that many look like a fault in Gaming — rejected: deleting without a limit, treating `NOT_FOUND` as an opt-out.
 
-2026-12-26 — Plan for the rest of Core's Phase 1B, not built yet (owner approved) — the composer gets each match with a signed, short-lived token that holds the card, so `createPost` checks a signature and never waits for Gaming; every surface that shows Riot data carries Riot's disclaimer (`RIOT_DISCLAIMER`); linking Riot asks for its own consent with an unticked box — rejected: `getMatchCard` inside `createPost` (a Gaming outage would stop posts), a card sent by the client without a signature (anyone could invent a match).
+2026-12-26 — Plan for the rest of Core's Phase 1B, of which the API is built and the screens are not (owner approved) — the composer gets each match with a signed, short-lived token that holds the card, so `createPost` checks a signature and never waits for Gaming; every surface that shows Riot data carries Riot's disclaimer (`RIOT_DISCLAIMER`); linking Riot asks for its own consent with an unticked box — rejected: `getMatchCard` inside `createPost` (a Gaming outage would stop posts), a card sent by the client without a signature (anyone could invent a match).
 
 2026-12-26 — A daily run of the maintenance Workflow (05:00 UTC, `gaming-links-*`) checks MyTuums-Gaming's links against Core's (owner approved) — a restored database, a manual edit or a bug leaves drift that the triggers and the intent queue never see. `reconcileLinks` lists link IDs and nothing else, so it finds only links Core does not have: each gets an `unlinked` intent, the one insert outside a trigger. Settings and pauses are checked by sending Core's again with `updateLinkPreferences`: Gaming applies them if it was behind, and an `appliedRevision` ahead of Core's raises the link's revision past it, so the trigger queues them. A link Gaming lost is counted, never deleted. Nothing is unlinked when at least 20 orphans are more than half of the whole listing, or at least 5 are all of it, because Core then looks like the side that lost data. Equal revisions with different settings cannot be seen, so a database restore raises every revision. A step makes at most 25 calls, under Cloudflare's 32 Worker invocations per request; whether steps share that limit is still to be verified on preview. A run stops after 50,000 listed and 5,000 checked links — rejected: new fields on `reconcileLinks` (a contract change in both repositories, and still no repair), sending every link through the intent queue daily (a write per link, 25 a minute, in front of real unlinks), running it inside the pruning run (a failure of one would stop the other).
 

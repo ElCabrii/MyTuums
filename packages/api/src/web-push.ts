@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { base64Url } from "./appeal-token.js";
+import { base64Url } from "./signed-token.js";
 
 /** Browser-supplied URLs must never turn the sender into an arbitrary HTTP client. */
 export const pushEndpoint = z

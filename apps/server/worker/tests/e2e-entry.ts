@@ -3,6 +3,7 @@ import { createAuth } from "@my-tuums/auth";
 import { createAuthRateLimitStorage } from "@my-tuums/auth/rate-limit-storage";
 import {
   createAppealTokenSigner,
+  createMatchCardTokenSigner,
   createR2Storage,
   createStreamService,
   type ApiServices,
@@ -79,6 +80,7 @@ async function application(env: Env) {
       consume: (key, policy) => limiter.consume(`${budgetGeneration}:${key}`, policy),
     },
     appealToken: createAppealTokenSigner(E2E_AUTH_SECRET),
+    matchCardToken: createMatchCardTokenSigner(E2E_AUTH_SECRET),
     emailSender: { send: sendEmail },
     messageNotifier: createMessageNotifier(env.MESSAGE_HUB),
     videoWorkflow: env.VIDEO_WORKFLOW,

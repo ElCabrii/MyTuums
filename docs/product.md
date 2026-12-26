@@ -207,7 +207,8 @@ and nothing can bring erased content back.
   wrote in the last 30 days.
 - **A Riot match shown in a post**: deleted 13 months after the match, however new the
   post is; the post stays. It goes at once when the post is deleted or the account it
-  came from is unlinked. No screen posts one yet.
+  came from is unlinked. That is why a match needs a text or an image beside it. No screen
+  posts one yet.
 - **An expired login** (with its IP address and browser): deleted 12 months after
   it expired. Logging out deletes a login at once.
 

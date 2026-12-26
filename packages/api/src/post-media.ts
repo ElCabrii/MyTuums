@@ -170,7 +170,7 @@ export interface AttachmentOwnerPost {
   deletedAt: SQLWrapper;
 }
 
-function outerPostOwner(): AttachmentOwnerPost {
+export function outerPostOwner(): AttachmentOwnerPost {
   return {
     id: outerPost("id"),
     removedAt: outerPost("removed_at"),

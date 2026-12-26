@@ -3,6 +3,7 @@ import type { z } from "zod";
 import { POST_ATTACHMENT_MAX_BYTES, POST_ATTACHMENT_MAX_TOTAL_BYTES } from "./constants.js";
 import type { ApiServices, SessionUser } from "./context.js";
 import { AppError } from "./errors.js";
+import { matchCardRefused } from "./match-card.js";
 import { acceptPostImage, type ImageRejection } from "./post-image.js";
 import type { createPostInput } from "./post-input.js";
 import { beginPostMediaUpload } from "./post-media-upload.js";
@@ -67,7 +68,7 @@ async function readPostAttachments(files: readonly File[]): Promise<PostAttachme
 }
 
 export async function createPost(
-  services: Pick<ApiServices, "db" | "storage" | "videoUploads">,
+  services: Pick<ApiServices, "db" | "storage" | "videoUploads" | "matchCardToken">,
   author: SessionUser,
   input: z.output<typeof createPostInput>,
 ) {
@@ -75,6 +76,10 @@ export async function createPost(
     throw new AppError("BAD_REQUEST", { message: NULL_CHARACTER_MESSAGE });
   }
   const { db } = services;
+  const matchCard = input.matchCardToken
+    ? await services.matchCardToken.verify(input.matchCardToken, author.id)
+    : null;
+  if (input.matchCardToken && !matchCard) throw matchCardRefused();
   // Hidden targets look nonexistent; removed ones stay replyable/quotable. Publication
   // refuses them under its own locks, so asking first only spares a useless upload.
   const uploads = input.attachments.length > 0 || Boolean(input.videoId);
@@ -139,6 +144,7 @@ export async function createPost(
       createdAt: new Date(),
       ...responseDefaults,
       attachments: [],
+      matchCard: null,
     };
   }
 
@@ -165,6 +171,7 @@ export async function createPost(
     isPrivate,
     attachments: postAttachmentRows(prepared),
     imageUpload: storage !== null,
+    matchCard,
   });
 
   return {
@@ -181,6 +188,7 @@ export async function createPost(
         height,
       }),
     ),
+    matchCard: matchCard?.matchCard ?? null,
   };
 }
 

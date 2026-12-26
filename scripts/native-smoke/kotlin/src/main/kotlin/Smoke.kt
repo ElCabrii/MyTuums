@@ -47,6 +47,8 @@ fun main(args: Array<String>) {
 
     val post = PostsApi(base).createPost("hello")
     check(post.content == "hello" && post.parentId == null && post.videoId == null, "kotlin: a post without optional parts")
+    val card = post.matchCard?.card
+    check(card?.unit?.name == "Ahri" && card.placement == null, "kotlin: the match a post shows")
     val reply = PostsApi(base).createPost("reply", parentId = post.id)
     check(reply.parentId == post.id, "kotlin: an id goes back as the server wrote it")
 }

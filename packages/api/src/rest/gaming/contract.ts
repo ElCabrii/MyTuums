@@ -1,5 +1,6 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { CURSOR_MAX_ENCODED_LENGTH, SEARCH_QUERY_MAX_LENGTH } from "../../constants.js";
+import { matchCardSchema, postMatchCardSchema, riotGameSchema } from "../match-card.js";
 import { errorResponse, isoDateTime, jsonResponse, pageOf, usernameParam } from "../schema.js";
 
 /**
@@ -8,7 +9,6 @@ import { errorResponse, isoDateTime, jsonResponse, pageOf, usernameParam } from 
  * synced data. An error's specific cause is `details.reason`.
  */
 
-/** Riot accounts come later; the names are already in the contract with Gaming. */
 const providerSchema = z.enum(["steam", "riot"]);
 const visibilitySchema = z.enum(["everyone", "followers", "only_me"]);
 
@@ -27,8 +27,8 @@ export const gamingAccountSchema = z.object({
 export const gamingAccountsPageSchema = pageOf(gamingAccountSchema);
 
 export const startGamingLinkBodySchema = z.object({
-  provider: z.enum(["steam"]),
-  /** A boolean with a refinement, not `z.literal(true)`: see the account deletion contract. */
+  provider: providerSchema,
+  /** This one account's consent, asked again for every link. A boolean with a refinement, not `z.literal(true)`: see the account deletion contract. */
   consent: z.boolean().refine((value) => value, "Accept the linking terms by sending true."),
 });
 export const gamingLinkAttemptSchema = z.object({
@@ -45,7 +45,7 @@ export const completeGamingLinkBodySchema = z.object({
    * the server can refuse a repeated one. Pairs rather than a tuple schema, which
    * the native generators cannot express.
    */
-  entries: z.array(z.array(z.string().max(2048)).length(2)).max(32),
+  entries: z.array(z.array(z.string().max(4096)).length(2)).max(32),
 });
 
 export const updateGamingAccountBodySchema = z
@@ -74,6 +74,16 @@ const syncSchema = z.object({
   nextRefreshAt: isoDateTime.nullable(),
 });
 
+/** One game of a Riot account. */
+const accountGameSchema = z.object({
+  game: riotGameSchema,
+  /** Null until the first sync has found where the account plays it. */
+  region: z.string().nullable(),
+  /** The page's path on stats.mytuums.com, or null while the public profile is off. */
+  publicPath: z.string().nullable(),
+  sync: syncSchema,
+});
+
 /** One linked account on a profile. `steam` and `sync` are null when the library is hidden. */
 export const userGamingAccountSchema = z.object({
   linkId: z.string(),
@@ -81,10 +91,14 @@ export const userGamingAccountSchema = z.object({
   displayName: z.string(),
   /** Whether this viewer may open the library. */
   showsLibrary: z.boolean(),
+  /** Whether this viewer may read the account's matches. Always false for Steam. */
+  showsMatches: z.boolean(),
   steam: z
     .object({ gameCount: z.number().int(), totalPlaytimeMinutes: z.number().int() })
     .nullable(),
   sync: syncSchema.nullable(),
+  /** Riot only; empty for Steam and during an outage. */
+  games: z.array(accountGameSchema),
 });
 export const userGamingSchema = z.object({
   /** `unavailable`: the accounts are listed without their synced data. */
@@ -103,6 +117,12 @@ export const steamLibraryItemSchema = z.object({
 });
 export const steamLibraryPageSchema = pageOf(steamLibraryItemSchema).extend({ sync: syncSchema });
 
+const gamingCursor = z
+  .string()
+  .max(CURSOR_MAX_ENCODED_LENGTH)
+  .regex(/^[A-Za-z0-9_-]+$/)
+  .optional();
+
 export const steamLibraryQuerySchema = z.object({
   /** Which Steam account, when the profile shows several. The oldest one by default. */
   linkId: z.string().min(1).max(64).optional(),
@@ -113,12 +133,52 @@ export const steamLibraryQuerySchema = z.object({
     .openapi({ type: "boolean" })
     .optional(),
   minPlaytimeMinutes: z.coerce.number().int().min(0).max(2_147_483_647).optional(),
-  cursor: z
-    .string()
-    .max(CURSOR_MAX_ENCODED_LENGTH)
-    .regex(/^[A-Za-z0-9_-]+$/)
-    .optional(),
+  cursor: gamingCursor,
   limit: z.coerce.number().int().min(1).max(100).default(24),
+});
+
+/** `unavailable`: Gaming did not answer, so the page is empty. Ask for the same page again later. */
+const matchPageStatus = { status: z.enum(["ok", "unavailable"]) };
+const matchPageQuery = {
+  game: riotGameSchema.optional(),
+  cursor: gamingCursor,
+  limit: z.coerce.number().int().min(1).max(50).default(10),
+};
+export const userMatchesQuerySchema = z.object(matchPageQuery);
+export const ownMatchesQuerySchema = z.object({
+  /** One of the caller's Riot accounts; all of them by default. */
+  linkId: z.string().min(1).max(64).optional(),
+  ...matchPageQuery,
+});
+
+/** `linkId` is the account that played it. */
+export const recentMatchesPageSchema = pageOf(
+  z.object({ linkId: z.string(), card: matchCardSchema }),
+).extend(matchPageStatus);
+
+export const sharedMatchesPageSchema = pageOf(
+  z.object({
+    matchId: z.string(),
+    game: riotGameSchema,
+    startedAt: isoDateTime,
+    sameTeam: z.boolean(),
+    viewerCard: matchCardSchema,
+    targetCard: matchCardSchema,
+  }),
+).extend({
+  ...matchPageStatus,
+  total: z.number().int(),
+  /** There are more than `total`. */
+  totalIsCapped: z.boolean(),
+});
+
+export const createMatchCardBodySchema = z.object({ matchId: z.string().min(1).max(128) });
+export const matchCardTokenSchema = z.object({
+  /** Send it as `matchCardToken` when creating the post. Only the caller can use it. */
+  token: z.string(),
+  expiresAt: isoDateTime,
+  /** What the post will show. */
+  matchCard: postMatchCardSchema,
 });
 
 const linkIdParam = z.object({ linkId: z.string().min(1).max(64) });
@@ -247,6 +307,39 @@ export const refreshGamingAccountRoute = createRoute({
   },
 });
 
+/** `GET /api/v1/me/gaming-accounts/matches` — what the composer picks a match from. */
+export const ownMatchesRoute = createRoute({
+  operationId: "listOwnMatches",
+  method: "get",
+  path: "/api/v1/me/gaming-accounts/matches",
+  summary: "The signed-in user's recent Riot matches",
+  description: "Answers 200 with `status: unavailable` during a Gaming outage.",
+  tags: ["gaming"],
+  request: { query: ownMatchesQuerySchema },
+  responses: {
+    200: jsonResponse(recentMatchesPageSchema, "One page, newest first; empty without a Riot link"),
+    ...readErrors,
+  },
+});
+
+/** `POST /api/v1/me/gaming-accounts/{linkId}/match-cards` — a match to put in a post. */
+export const createMatchCardRoute = createRoute({
+  operationId: "createMatchCard",
+  method: "post",
+  path: "/api/v1/me/gaming-accounts/{linkId}/match-cards",
+  summary: "Get one of the signed-in user's matches ready to post",
+  description:
+    "Answers the card and a signed token for `createPost`, valid for ten minutes. Nothing is stored until the post is created.",
+  tags: ["gaming"],
+  request: { params: linkIdParam, body: body(createMatchCardBodySchema) },
+  responses: {
+    201: jsonResponse(matchCardTokenSchema, "The card and its token"),
+    ...writeErrors,
+    404: errorResponse("No such linked Riot account, or no such match"),
+    503: errorResponse("Gaming is unavailable (`GAMING_UNAVAILABLE`), or writes are paused"),
+  },
+});
+
 /** `GET /api/v1/users/{username}/gaming` — a profile's gaming cards. */
 export const userGamingRoute = createRoute({
   operationId: "getUserGaming",
@@ -279,6 +372,44 @@ export const userSteamLibraryRoute = createRoute({
   },
 });
 
+/** `GET /api/v1/users/{username}/matches` — a profile's recent Riot matches. */
+export const userMatchesRoute = createRoute({
+  operationId: "getUserMatches",
+  method: "get",
+  path: "/api/v1/users/{username}/matches",
+  summary: "The recent Riot matches a profile shows the caller",
+  description: "Answers 200 with `status: unavailable` during a Gaming outage.",
+  tags: ["gaming"],
+  request: { params: usernameParam, query: userMatchesQuerySchema },
+  responses: {
+    200: jsonResponse(
+      recentMatchesPageSchema,
+      "One page, newest first; empty when no match is shown to this viewer",
+    ),
+    ...readErrors,
+    404: errorResponse("No such user, or hidden"),
+  },
+});
+
+/** `GET /api/v1/users/{username}/shared-matches` — matches both people were in. */
+export const sharedMatchesRoute = createRoute({
+  operationId: "getSharedMatches",
+  method: "get",
+  path: "/api/v1/users/{username}/shared-matches",
+  summary: "The Riot matches the caller and a profile's owner were both in",
+  description: "Answers 200 with `status: unavailable` during a Gaming outage.",
+  tags: ["gaming"],
+  request: { params: usernameParam, query: userMatchesQuerySchema },
+  responses: {
+    200: jsonResponse(
+      sharedMatchesPageSchema,
+      "One page, newest first; empty on the caller's own profile, without a Riot account of the caller, and when no match is shown to them",
+    ),
+    ...readErrors,
+    404: errorResponse("No such user, or hidden"),
+  },
+});
+
 export const gamingRoutes = [
   listGamingAccountsRoute,
   startGamingLinkRoute,
@@ -288,4 +419,8 @@ export const gamingRoutes = [
   refreshGamingAccountRoute,
   userGamingRoute,
   userSteamLibraryRoute,
+  ownMatchesRoute,
+  createMatchCardRoute,
+  userMatchesRoute,
+  sharedMatchesRoute,
 ] as const;

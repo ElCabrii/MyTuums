@@ -100,6 +100,14 @@ import type {
   CreateGroup429,
   CreateGroup503,
   CreateGroupBody,
+  CreateMatchCard201,
+  CreateMatchCard400,
+  CreateMatchCard401,
+  CreateMatchCard403,
+  CreateMatchCard404,
+  CreateMatchCard429,
+  CreateMatchCard503,
+  CreateMatchCardBody,
   CreatePost400,
   CreatePost401,
   CreatePost403,
@@ -311,12 +319,26 @@ import type {
   GetPostThread403,
   GetPostThread404,
   GetPostThread429,
+  GetSharedMatches200,
+  GetSharedMatches400,
+  GetSharedMatches401,
+  GetSharedMatches403,
+  GetSharedMatches404,
+  GetSharedMatches429,
+  GetSharedMatchesParams,
   GetUserGaming200,
   GetUserGaming400,
   GetUserGaming401,
   GetUserGaming403,
   GetUserGaming404,
   GetUserGaming429,
+  GetUserMatches200,
+  GetUserMatches400,
+  GetUserMatches401,
+  GetUserMatches403,
+  GetUserMatches404,
+  GetUserMatches429,
+  GetUserMatchesParams,
   GetUserSteamLibrary200,
   GetUserSteamLibrary400,
   GetUserSteamLibrary401,
@@ -417,6 +439,12 @@ import type {
   ListModerationTeam401,
   ListModerationTeam403,
   ListModerationTeam429,
+  ListOwnMatches200,
+  ListOwnMatches400,
+  ListOwnMatches401,
+  ListOwnMatches403,
+  ListOwnMatches429,
+  ListOwnMatchesParams,
   ListPendingVideos200,
   ListPendingVideos400,
   ListPendingVideos401,
@@ -4561,6 +4589,9 @@ if(createPostBody.videoId !== undefined) {
  }
 if(createPostBody.isPrivate !== undefined) {
  formData.append(`isPrivate`, createPostBody.isPrivate.toString())
+ }
+if(createPostBody.matchCardToken !== undefined) {
+ formData.append(`matchCardToken`, createPostBody.matchCardToken);
  }
 
   return restFetch<SubmittedVideoPost | CreatedPost>(getCreatePostUrl(),
@@ -9473,6 +9504,465 @@ export function useGetUserSteamLibrary<TData = Awaited<ReturnType<typeof getUser
   const queryOptions = getGetUserSteamLibraryQueryOptions(username,params,options)
 
   const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getUserSteamLibrary>>, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getListOwnMatchesUrl = (params?: ListOwnMatchesParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/me/gaming-accounts/matches?${stringifiedParams}` : `/api/v1/me/gaming-accounts/matches`
+}
+
+/**
+ * Answers 200 with `status: unavailable` during a Gaming outage.
+ * @summary The signed-in user's recent Riot matches
+ */
+export const listOwnMatches = async (params?: ListOwnMatchesParams, options?: Parameters<typeof restFetch>[1]): Promise<ListOwnMatches200> => {
+
+  return restFetch<ListOwnMatches200>(getListOwnMatchesUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListOwnMatchesQueryKey = (params?: ListOwnMatchesParams,) => {
+    const queryKey = [
+    `/api/v1/me/gaming-accounts/matches`, ...(params ? [params] : [])
+    ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof listOwnMatches>>, ErrorType<ListOwnMatches400 | ListOwnMatches401 | ListOwnMatches403 | ListOwnMatches429>>;
+    }
+
+
+export const getListOwnMatchesQueryOptions = <TData = Awaited<ReturnType<typeof listOwnMatches>>, TError = ErrorType<ListOwnMatches400 | ListOwnMatches401 | ListOwnMatches403 | ListOwnMatches429>>(params?: ListOwnMatchesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listOwnMatches>>, TError, TData>>, request?: SecondParameter<typeof restFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListOwnMatchesQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listOwnMatches>>> = ({ signal }) => listOwnMatches(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listOwnMatches>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listOwnMatches>>, TError> }
+}
+
+export type ListOwnMatchesQueryResult = NonNullable<Awaited<ReturnType<typeof listOwnMatches>>>
+export type ListOwnMatchesQueryError = ErrorType<ListOwnMatches400 | ListOwnMatches401 | ListOwnMatches403 | ListOwnMatches429>
+
+
+/**
+ * Answers 200 with `status: unavailable` during a Gaming outage.
+ * @summary The signed-in user's recent Riot matches
+ */
+export function useListOwnMatches<TData = Awaited<ReturnType<typeof listOwnMatches>>, TError = ErrorType<ListOwnMatches400 | ListOwnMatches401 | ListOwnMatches403 | ListOwnMatches429>>(
+ params: undefined |  ListOwnMatchesParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listOwnMatches>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listOwnMatches>>,
+          TError,
+          Awaited<ReturnType<typeof listOwnMatches>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listOwnMatches>>, TError> }
+/**
+ * Answers 200 with `status: unavailable` during a Gaming outage.
+ * @summary The signed-in user's recent Riot matches
+ */
+export function useListOwnMatches<TData = Awaited<ReturnType<typeof listOwnMatches>>, TError = ErrorType<ListOwnMatches400 | ListOwnMatches401 | ListOwnMatches403 | ListOwnMatches429>>(
+ params?: ListOwnMatchesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listOwnMatches>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listOwnMatches>>,
+          TError,
+          Awaited<ReturnType<typeof listOwnMatches>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listOwnMatches>>, TError> }
+/**
+ * Answers 200 with `status: unavailable` during a Gaming outage.
+ * @summary The signed-in user's recent Riot matches
+ */
+export function useListOwnMatches<TData = Awaited<ReturnType<typeof listOwnMatches>>, TError = ErrorType<ListOwnMatches400 | ListOwnMatches401 | ListOwnMatches403 | ListOwnMatches429>>(
+ params?: ListOwnMatchesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listOwnMatches>>, TError, TData>>, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listOwnMatches>>, TError> }
+/**
+ * Answers 200 with `status: unavailable` during a Gaming outage.
+ * @summary The signed-in user's recent Riot matches
+ */
+export function useListOwnMatches<TData = Awaited<ReturnType<typeof listOwnMatches>>, TError = ErrorType<ListOwnMatches400 | ListOwnMatches401 | ListOwnMatches403 | ListOwnMatches429>>(
+ params?: ListOwnMatchesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listOwnMatches>>, TError, TData>>, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listOwnMatches>>, TError> } {
+
+  const queryOptions = getListOwnMatchesQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listOwnMatches>>, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getCreateMatchCardUrl = (linkId: string,) => {
+
+
+
+
+  return `/api/v1/me/gaming-accounts/${linkId}/match-cards`
+}
+
+/**
+ * Answers the card and a signed token for `createPost`, valid for ten minutes. Nothing is stored until the post is created.
+ * @summary Get one of the signed-in user's matches ready to post
+ */
+export const createMatchCard = async (linkId: string,
+    createMatchCardBody: CreateMatchCardBody, options?: Parameters<typeof restFetch>[1]): Promise<CreateMatchCard201> => {
+
+  return restFetch<CreateMatchCard201>(getCreateMatchCardUrl(linkId),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(createMatchCardBody)
+  }
+);}
+
+
+
+
+
+export const getCreateMatchCardMutationKey = () => ['createMatchCard'] as const;
+
+export const getCreateMatchCardMutationOptions = <TError = ErrorType<CreateMatchCard400 | CreateMatchCard401 | CreateMatchCard403 | CreateMatchCard404 | CreateMatchCard429 | CreateMatchCard503>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createMatchCard>>, TError,CreateMatchCardMutationVariables, TContext>, request?: SecondParameter<typeof restFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createMatchCard>>, TError,CreateMatchCardMutationVariables, TContext> => {
+
+const mutationKey = getCreateMatchCardMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createMatchCard>>, CreateMatchCardMutationVariables> = (props) => {
+          const {linkId,data} = props ?? {};
+
+          return  createMatchCard(linkId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateMatchCardMutationResult = NonNullable<Awaited<ReturnType<typeof createMatchCard>>>
+    export type CreateMatchCardMutationBody = CreateMatchCardBody
+    export type CreateMatchCardMutationError = ErrorType<CreateMatchCard400 | CreateMatchCard401 | CreateMatchCard403 | CreateMatchCard404 | CreateMatchCard429 | CreateMatchCard503>
+    export type CreateMatchCardMutationVariables = {linkId: string;data: CreateMatchCardBody}
+
+    /**
+ * Answers the card and a signed token for `createPost`, valid for ten minutes. Nothing is stored until the post is created.
+ * @summary Get one of the signed-in user's matches ready to post
+ */
+export const useCreateMatchCard = <TError = ErrorType<CreateMatchCard400 | CreateMatchCard401 | CreateMatchCard403 | CreateMatchCard404 | CreateMatchCard429 | CreateMatchCard503>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createMatchCard>>, TError,CreateMatchCardMutationVariables, TContext>, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof createMatchCard>>,
+        TError,
+        CreateMatchCardMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCreateMatchCardMutationOptions(options), queryClient);
+    }
+
+export const getGetUserMatchesUrl = (username: string,
+    params?: GetUserMatchesParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/users/${username}/matches?${stringifiedParams}` : `/api/v1/users/${username}/matches`
+}
+
+/**
+ * Answers 200 with `status: unavailable` during a Gaming outage.
+ * @summary The recent Riot matches a profile shows the caller
+ */
+export const getUserMatches = async (username: string,
+    params?: GetUserMatchesParams, options?: Parameters<typeof restFetch>[1]): Promise<GetUserMatches200> => {
+
+  return restFetch<GetUserMatches200>(getGetUserMatchesUrl(username,params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetUserMatchesQueryKey = (username: string,
+    params?: GetUserMatchesParams,) => {
+    const queryKey = [
+    `/api/v1/users/${username}/matches`, ...(params ? [params] : [])
+    ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof getUserMatches>>, ErrorType<GetUserMatches400 | GetUserMatches401 | GetUserMatches403 | GetUserMatches404 | GetUserMatches429>>;
+    }
+
+
+export const getGetUserMatchesQueryOptions = <TData = Awaited<ReturnType<typeof getUserMatches>>, TError = ErrorType<GetUserMatches400 | GetUserMatches401 | GetUserMatches403 | GetUserMatches404 | GetUserMatches429>>(username: string,
+    params?: GetUserMatchesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getUserMatches>>, TError, TData>>, request?: SecondParameter<typeof restFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetUserMatchesQueryKey(username,params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getUserMatches>>> = ({ signal }) => getUserMatches(username,params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: username !== null && username !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getUserMatches>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getUserMatches>>, TError> }
+}
+
+export type GetUserMatchesQueryResult = NonNullable<Awaited<ReturnType<typeof getUserMatches>>>
+export type GetUserMatchesQueryError = ErrorType<GetUserMatches400 | GetUserMatches401 | GetUserMatches403 | GetUserMatches404 | GetUserMatches429>
+
+
+/**
+ * Answers 200 with `status: unavailable` during a Gaming outage.
+ * @summary The recent Riot matches a profile shows the caller
+ */
+export function useGetUserMatches<TData = Awaited<ReturnType<typeof getUserMatches>>, TError = ErrorType<GetUserMatches400 | GetUserMatches401 | GetUserMatches403 | GetUserMatches404 | GetUserMatches429>>(
+ username: string,
+    params: undefined |  GetUserMatchesParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getUserMatches>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getUserMatches>>,
+          TError,
+          Awaited<ReturnType<typeof getUserMatches>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getUserMatches>>, TError> }
+/**
+ * Answers 200 with `status: unavailable` during a Gaming outage.
+ * @summary The recent Riot matches a profile shows the caller
+ */
+export function useGetUserMatches<TData = Awaited<ReturnType<typeof getUserMatches>>, TError = ErrorType<GetUserMatches400 | GetUserMatches401 | GetUserMatches403 | GetUserMatches404 | GetUserMatches429>>(
+ username: string,
+    params?: GetUserMatchesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getUserMatches>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getUserMatches>>,
+          TError,
+          Awaited<ReturnType<typeof getUserMatches>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getUserMatches>>, TError> }
+/**
+ * Answers 200 with `status: unavailable` during a Gaming outage.
+ * @summary The recent Riot matches a profile shows the caller
+ */
+export function useGetUserMatches<TData = Awaited<ReturnType<typeof getUserMatches>>, TError = ErrorType<GetUserMatches400 | GetUserMatches401 | GetUserMatches403 | GetUserMatches404 | GetUserMatches429>>(
+ username: string,
+    params?: GetUserMatchesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getUserMatches>>, TError, TData>>, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getUserMatches>>, TError> }
+/**
+ * Answers 200 with `status: unavailable` during a Gaming outage.
+ * @summary The recent Riot matches a profile shows the caller
+ */
+export function useGetUserMatches<TData = Awaited<ReturnType<typeof getUserMatches>>, TError = ErrorType<GetUserMatches400 | GetUserMatches401 | GetUserMatches403 | GetUserMatches404 | GetUserMatches429>>(
+ username: string,
+    params?: GetUserMatchesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getUserMatches>>, TError, TData>>, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getUserMatches>>, TError> } {
+
+  const queryOptions = getGetUserMatchesQueryOptions(username,params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getUserMatches>>, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetSharedMatchesUrl = (username: string,
+    params?: GetSharedMatchesParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/users/${username}/shared-matches?${stringifiedParams}` : `/api/v1/users/${username}/shared-matches`
+}
+
+/**
+ * Answers 200 with `status: unavailable` during a Gaming outage.
+ * @summary The Riot matches the caller and a profile's owner were both in
+ */
+export const getSharedMatches = async (username: string,
+    params?: GetSharedMatchesParams, options?: Parameters<typeof restFetch>[1]): Promise<GetSharedMatches200> => {
+
+  return restFetch<GetSharedMatches200>(getGetSharedMatchesUrl(username,params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetSharedMatchesQueryKey = (username: string,
+    params?: GetSharedMatchesParams,) => {
+    const queryKey = [
+    `/api/v1/users/${username}/shared-matches`, ...(params ? [params] : [])
+    ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof getSharedMatches>>, ErrorType<GetSharedMatches400 | GetSharedMatches401 | GetSharedMatches403 | GetSharedMatches404 | GetSharedMatches429>>;
+    }
+
+
+export const getGetSharedMatchesQueryOptions = <TData = Awaited<ReturnType<typeof getSharedMatches>>, TError = ErrorType<GetSharedMatches400 | GetSharedMatches401 | GetSharedMatches403 | GetSharedMatches404 | GetSharedMatches429>>(username: string,
+    params?: GetSharedMatchesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSharedMatches>>, TError, TData>>, request?: SecondParameter<typeof restFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetSharedMatchesQueryKey(username,params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getSharedMatches>>> = ({ signal }) => getSharedMatches(username,params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: username !== null && username !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getSharedMatches>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getSharedMatches>>, TError> }
+}
+
+export type GetSharedMatchesQueryResult = NonNullable<Awaited<ReturnType<typeof getSharedMatches>>>
+export type GetSharedMatchesQueryError = ErrorType<GetSharedMatches400 | GetSharedMatches401 | GetSharedMatches403 | GetSharedMatches404 | GetSharedMatches429>
+
+
+/**
+ * Answers 200 with `status: unavailable` during a Gaming outage.
+ * @summary The Riot matches the caller and a profile's owner were both in
+ */
+export function useGetSharedMatches<TData = Awaited<ReturnType<typeof getSharedMatches>>, TError = ErrorType<GetSharedMatches400 | GetSharedMatches401 | GetSharedMatches403 | GetSharedMatches404 | GetSharedMatches429>>(
+ username: string,
+    params: undefined |  GetSharedMatchesParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSharedMatches>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getSharedMatches>>,
+          TError,
+          Awaited<ReturnType<typeof getSharedMatches>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getSharedMatches>>, TError> }
+/**
+ * Answers 200 with `status: unavailable` during a Gaming outage.
+ * @summary The Riot matches the caller and a profile's owner were both in
+ */
+export function useGetSharedMatches<TData = Awaited<ReturnType<typeof getSharedMatches>>, TError = ErrorType<GetSharedMatches400 | GetSharedMatches401 | GetSharedMatches403 | GetSharedMatches404 | GetSharedMatches429>>(
+ username: string,
+    params?: GetSharedMatchesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSharedMatches>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getSharedMatches>>,
+          TError,
+          Awaited<ReturnType<typeof getSharedMatches>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getSharedMatches>>, TError> }
+/**
+ * Answers 200 with `status: unavailable` during a Gaming outage.
+ * @summary The Riot matches the caller and a profile's owner were both in
+ */
+export function useGetSharedMatches<TData = Awaited<ReturnType<typeof getSharedMatches>>, TError = ErrorType<GetSharedMatches400 | GetSharedMatches401 | GetSharedMatches403 | GetSharedMatches404 | GetSharedMatches429>>(
+ username: string,
+    params?: GetSharedMatchesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSharedMatches>>, TError, TData>>, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getSharedMatches>>, TError> }
+/**
+ * Answers 200 with `status: unavailable` during a Gaming outage.
+ * @summary The Riot matches the caller and a profile's owner were both in
+ */
+export function useGetSharedMatches<TData = Awaited<ReturnType<typeof getSharedMatches>>, TError = ErrorType<GetSharedMatches400 | GetSharedMatches401 | GetSharedMatches403 | GetSharedMatches404 | GetSharedMatches429>>(
+ username: string,
+    params?: GetSharedMatchesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSharedMatches>>, TError, TData>>, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getSharedMatches>>, TError> } {
+
+  const queryOptions = getGetSharedMatchesQueryOptions(username,params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getSharedMatches>>, TError> };
 
   return withQueryKey(query, queryOptions.queryKey);
 }

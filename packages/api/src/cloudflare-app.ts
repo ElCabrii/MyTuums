@@ -9,6 +9,7 @@ export {
   type AppErrorCode,
 } from "./errors.js";
 export { createAppealTokenSigner } from "./appeal-token.js";
+export { createMatchCardTokenSigner } from "./match-card.js";
 export { createR2Storage } from "./r2-storage.js";
 export { createVideoUploads } from "./video-uploads.js";
 export { createStreamService, type StreamService } from "./stream.js";

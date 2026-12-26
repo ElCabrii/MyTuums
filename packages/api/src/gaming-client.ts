@@ -1,6 +1,7 @@
 import {
   COMMON_ERRORS,
   gamingInternalContract,
+  gamingInternalPhase1bContract,
   type GamingInternalService,
 } from "@my-tuums/gaming-contract";
 import { reportGamingCallFailed, type GamingCallFailure } from "@my-tuums/observability";
@@ -13,7 +14,8 @@ import type { z } from "zod";
  * answer would hold the row locks.
  */
 
-type Contract = typeof gamingInternalContract;
+const contract = { ...gamingInternalContract, ...gamingInternalPhase1bContract };
+type Contract = typeof contract;
 export type GamingMethod = keyof Contract;
 type GamingInput<M extends GamingMethod> = z.input<Contract[M]["input"]>;
 interface Unavailable {
@@ -26,6 +28,9 @@ type GamingResult<M extends GamingMethod> = z.output<Contract[M]["result"]> | Un
 const TIMEOUT_MS = {
   getUserGamingSummary: 800,
   getSteamLibrary: 1_500,
+  listRecentMatches: 1_500,
+  getSharedMatches: 1_500,
+  getMatchCard: 2_000,
   beginLink: 2_000,
   requestRefresh: 2_000,
   unlinkAccount: 2_000,
@@ -68,15 +73,16 @@ export function createGamingClient(
         timer = setTimeout(resolve, timeoutMs, null);
       });
       const answer = await Promise.race([
+        // Gaming may be older than the Phase 1B methods: without one there is no answer to parse.
         // SAFETY: `input` is this method's own input; indexing by a generic name loses the pairing.
-        gaming[method]({ requestId, deadline: deadline.toISOString() }, input as never),
+        gaming[method]?.({ requestId, deadline: deadline.toISOString() }, input as never),
         timeout,
       ]);
       if (answer === null) {
         failed("timeout");
         return null;
       }
-      const parsed = gamingInternalContract[method].result.safeParse(answer);
+      const parsed = contract[method].result.safeParse(answer);
       if (!parsed.success) {
         failed("invalid_output");
         return UNAVAILABLE;

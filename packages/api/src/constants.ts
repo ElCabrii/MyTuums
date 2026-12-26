@@ -281,6 +281,11 @@ export const EXPIRED_SESSION_RETENTION_MONTHS = 12;
 
 /** A posted match card, counted from the match: what stats.mytuums.com keeps Riot matches for. */
 export const MATCH_CARD_RETENTION_MONTHS = 13;
+/**
+ * The longest match-card token `createPost` reads. A card with every trait of a
+ * Teamfight Tactics board is under 3 KiB once encoded.
+ */
+export const MATCH_CARD_TOKEN_MAX_LENGTH = 16 * 1024;
 
 /** Maximum encoded length accepted for every opaque keyset cursor. */
 export const CURSOR_MAX_ENCODED_LENGTH = 512;
