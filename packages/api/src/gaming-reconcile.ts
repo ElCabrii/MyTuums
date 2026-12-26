@@ -16,73 +16,83 @@ import { runSql, textIn } from "./sql.js";
 
 /** The most one `reconcileLinks` call may list. */
 const LISTED_PER_STEP = 1000;
-const CHECKED_PER_STEP = 100;
+/** Under the 32 Service Binding calls Cloudflare allows one invocation. */
+const CHECKED_PER_STEP = 25;
 /** At most five calls at once, because Gaming's database allows few connections. */
 const CONCURRENCY = 5;
 // shortcut: a run stops after 50,000 listed and 5,000 checked links and logs `truncated`;
 // continue in a second instance, as pruning does, once that appears.
-const MAX_STEPS = 50;
-/** Fewer orphans than this are always unlinked: a small batch is not a lost database. */
-const REFUSAL_FLOOR = 20;
+const MAX_LISTING_STEPS = 50;
+const MAX_SETTINGS_STEPS = 200;
+/** Revisions are int32 and every later ban adds one, so Core never follows Gaming near the end. */
+const MAX_FOLLOWED_REVISION = 2_000_000_000;
 
 type WithDb = <T>(work: (db: PgDatabase) => Promise<T>) => Promise<T>;
 
 /** What one step saves. `cursor` is where the next one starts; null ends the pass. */
 export interface GamingReconcileStep {
-  outcome: "complete" | "unavailable" | "refused";
   cursor: string | null;
   /** Links looked at. */
   seen: number;
-  /** Links that drifted. */
-  drifted: number;
+  /** Link IDs only Gaming has. */
+  orphans: string[];
+  /** Links Gaming holds newer settings for. */
+  outdated: number;
   /** Links of Core that Gaming does not have. */
   missing: number;
 }
 
+const NOTHING: GamingReconcileStep = {
+  cursor: null,
+  seen: 0,
+  orphans: [],
+  outdated: 0,
+  missing: 0,
+};
+
+/** Thrown by a step so that the Workflow tries it again. */
+class GamingUnavailableError extends Error {
+  static readonly NAME = "GamingUnavailableError";
+  override name = GamingUnavailableError.NAME;
+}
+
+/** A Workflow gives a step's error back without its class, but its text names it. */
+const isUnavailable = ({ name, message }: Error) =>
+  name === GamingUnavailableError.NAME || message.includes(GamingUnavailableError.NAME);
+
 /**
- * Queues the unlink of links only Gaming has. A link that is being made is never
- * one of them: its attempt is stored before Gaming hears of it, and is replaced by
- * the link or by an intent in one transaction. Gaming answered before this
- * statement reads the three tables, and link IDs are never reused, so an ID in
- * none of them can no longer become a link.
+ * Those of `linkIds` only Gaming has. A link that is being made is never one of
+ * them: its attempt is stored before Gaming hears of it, and is replaced by the
+ * link or by an intent in one transaction. Gaming listed the IDs before this
+ * reads the three tables in one statement, and link IDs are never reused, so an
+ * ID in none of them can no longer become a link.
  */
-async function unlinkOrphans(
+const orphansOf = (linkIds: string[]) => sql`
+  select listed.link_id from unnest(${sql.param(linkIds)}::text[]) as listed (link_id)
+  where not exists (select 1 from user_gaming_account where link_id = listed.link_id)
+    and not exists (select 1 from gaming_link_attempt where link_id = listed.link_id)
+    and not exists (select 1 from gaming_sync_intent where link_id = listed.link_id)`;
+
+async function listOrphans(
   withDb: WithDb,
   gaming: GamingClient,
   after: string | undefined,
 ): Promise<GamingReconcileStep> {
   const listed = await gaming.call("reconcileLinks", { cursor: after, limit: LISTED_PER_STEP });
-  if (!listed.ok) {
-    return { outcome: "unavailable", cursor: null, seen: 0, drifted: 0, missing: 0 };
-  }
+  if (!listed.ok) throw new GamingUnavailableError();
   const { linkIds, nextCursor } = listed.data;
-  // Orphans in bulk look like a Core database that lost its links, not like drift.
-  const refusedFrom = Math.max(REFUSAL_FLOOR, Math.floor(linkIds.length / 2) + 1);
-  const [{ orphans }] = await withDb((db) =>
-    runSql<{ orphans: number }>(
-      db,
-      sql`with orphan as (
-          select listed.link_id from unnest(${sql.param(linkIds)}::text[]) as listed (link_id)
-          where not exists (select 1 from user_gaming_account where link_id = listed.link_id)
-            and not exists (select 1 from gaming_link_attempt where link_id = listed.link_id)
-            and not exists (select 1 from gaming_sync_intent where link_id = listed.link_id)
-        ), queued as (
-          insert into gaming_sync_intent (link_id, desired_state)
-          select link_id, 'unlinked' from orphan
-          where (select count(*) from orphan) < ${refusedFrom}
-          on conflict (link_id) do nothing
-        )
-        select count(*)::int as orphans from orphan`,
-    ),
-  );
+  const orphans = await withDb((db) => runSql<{ link_id: string }>(db, orphansOf(linkIds)));
   return {
-    outcome: orphans < refusedFrom ? "complete" : "refused",
+    ...NOTHING,
     cursor: nextCursor,
     seen: linkIds.length,
-    drifted: orphans,
-    missing: 0,
+    orphans: orphans.map((orphan) => orphan.link_id),
   };
 }
+
+/** So many orphans look like a Core database that lost its links, not like drift. */
+const looksWiped = (listed: number, orphans: number) =>
+  (orphans >= 20 && orphans * 2 > listed) || (orphans >= 5 && orphans === listed);
 
 type CoreLink = {
   linkId: string;
@@ -116,9 +126,7 @@ async function checkSettings(
   );
   const ahead: { linkId: string; appliedRevision: number }[] = [];
   const unknown: string[] = [];
-  let seen = 0;
-  let isAnswering = true;
-  for (let start = 0; isAnswering && start < links.length; start += CONCURRENCY) {
+  for (let start = 0; start < links.length; start += CONCURRENCY) {
     const group = links.slice(start, start + CONCURRENCY);
     const answers = await Promise.all(
       group.map(({ linkId, revision, publicProfile, paused }) =>
@@ -139,17 +147,20 @@ async function checkSettings(
       } else if (answer.error.code === "NOT_FOUND") {
         unknown.push(linkId);
       } else {
-        isAnswering = false;
-        continue;
+        // Before anything is written in Core, so the next try sees and counts the same links.
+        throw new GamingUnavailableError();
       }
-      seen += 1;
     }
   }
-  let drifted = 0;
+  let outdated = 0;
   let missing = 0;
   if (ahead.length > 0 || unknown.length > 0) {
     await withDb(async (db) => {
       for (const { linkId, appliedRevision } of ahead) {
+        if (appliedRevision > MAX_FOLLOWED_REVISION) {
+          outdated += 1;
+          continue;
+        }
         // A change made meanwhile may be what Gaming applied: Core is then no longer behind.
         const raised = await db
           .update(userGamingAccount)
@@ -161,7 +172,7 @@ async function checkSettings(
             ),
           )
           .returning({ linkId: userGamingAccount.linkId });
-        drifted += raised.length;
+        outdated += raised.length;
       }
       // Only counted. Core cannot make the link again without a new sign-in, and deleting it
       // would take someone's account off their profile. One unlinked meanwhile is not missing.
@@ -170,15 +181,18 @@ async function checkSettings(
   }
   const isLastPage = links.length < CHECKED_PER_STEP;
   return {
-    outcome: isAnswering ? "complete" : "unavailable",
+    ...NOTHING,
     cursor: isLastPage ? null : (links.at(-1)?.linkId ?? null),
-    seen,
-    drifted,
+    seen: links.length,
+    outdated,
     missing,
   };
 }
 
-/** `step` runs and saves one bounded piece of work, so a replayed Workflow does not repeat it. */
+/**
+ * `step` runs and saves one bounded piece of work, so a replayed Workflow does not
+ * repeat it. It may try again when the work throws.
+ */
 export async function reconcileGamingLinks({
   binding,
   withDb,
@@ -192,36 +206,58 @@ export async function reconcileGamingLinks({
   if (!binding) return { outcome: "unbound", ...counts };
   const gaming = createGamingClient(binding, { service: "jobs", requestId: crypto.randomUUID() });
 
-  async function pass(name: string, run: typeof unlinkOrphans) {
-    const total = { seen: 0, drifted: 0, missing: 0 };
+  /** Runs pages until the last one, the cap, or a step whose tries are all spent. */
+  async function pass(
+    name: string,
+    maxSteps: number,
+    run: typeof listOrphans,
+    add: (page: GamingReconcileStep) => void,
+  ): Promise<"complete" | "truncated" | "unavailable"> {
     let cursor: string | undefined;
-    for (let index = 0; index < MAX_STEPS; index += 1) {
+    for (let index = 0; index < maxSteps; index += 1) {
       const after = cursor;
-      const result = await step(`${name}-${index}`, () => run(withDb, gaming, after));
-      total.seen += result.seen;
-      total.drifted += result.drifted;
-      total.missing += result.missing;
-      if (result.outcome !== "complete" || result.cursor === null) {
-        return { ...total, outcome: result.outcome };
+      try {
+        const page = await step(`${name}-${index}`, () => run(withDb, gaming, after));
+        add(page);
+        if (page.cursor === null) return "complete";
+        cursor = page.cursor;
+      } catch (error) {
+        if (error instanceof Error && isUnavailable(error)) return "unavailable";
+        throw error;
       }
-      cursor = result.cursor;
     }
-    return { ...total, outcome: "truncated" as const };
+    return "truncated";
   }
 
-  const orphans = await pass("unlink-gaming-orphans", unlinkOrphans);
-  counts.listed = orphans.seen;
-  counts.orphans = orphans.drifted;
-  // Without an answer the rest would fail too, and a doubtful Core must not send its settings.
-  if (orphans.outcome === "unavailable" || orphans.outcome === "refused") {
-    return { outcome: orphans.outcome, ...counts };
+  const orphans: string[] = [];
+  const listing = await pass("list-gaming-links", MAX_LISTING_STEPS, listOrphans, (page) => {
+    counts.listed += page.seen;
+    orphans.push(...page.orphans);
+  });
+  counts.orphans = orphans.length;
+  // Nothing is unlinked before the whole listing passed the guard. Without an answer the
+  // rest would fail too, and a doubtful Core must not send its settings.
+  if (listing === "unavailable") return { outcome: listing, ...counts };
+  if (looksWiped(counts.listed, counts.orphans)) return { outcome: "refused", ...counts };
+  if (orphans.length > 0) {
+    await step("unlink-gaming-orphans", async () => {
+      await withDb((db) =>
+        db.execute(sql`insert into gaming_sync_intent (link_id, desired_state)
+          select link_id, 'unlinked' from (${orphansOf(orphans)}) as orphan
+          on conflict (link_id) do nothing`),
+      );
+      return NOTHING;
+    });
   }
-  const settings = await pass("check-gaming-settings", checkSettings);
-  counts.checked = settings.seen;
-  counts.outdated = settings.drifted;
-  counts.missing = settings.missing;
-  return {
-    outcome: settings.outcome === "complete" ? orphans.outcome : settings.outcome,
-    ...counts,
-  };
+  const settings = await pass(
+    "check-gaming-settings",
+    MAX_SETTINGS_STEPS,
+    checkSettings,
+    (page) => {
+      counts.checked += page.seen;
+      counts.outdated += page.outdated;
+      counts.missing += page.missing;
+    },
+  );
+  return { outcome: settings === "complete" ? listing : settings, ...counts };
 }

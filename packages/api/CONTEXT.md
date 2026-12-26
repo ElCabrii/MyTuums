@@ -142,13 +142,16 @@ error-code enum for it.
 - **The gaming drift check reads Gaming first, then Core, and never deletes a link of Core.**
   `reconcileGamingLinks` queues an unlink only for an ID with no link, attempt or intent in one
   statement that starts after Gaming listed it. A link being made always has one of the three, and
-  IDs are never reused, so no grace period is needed. If 20 or more such IDs are over half
-  of the page, it queues nothing (`refused`). `reconcileLinks` carries no settings: Core's are sent
-  again under their current revision, which changes nothing in Gaming unless it was behind. When Gaming answers a
-  newer revision, only the link's own revision is raised, and only while it is lower, so the
-  trigger queues whatever Core holds by then. `NOT_FOUND` is only counted (`missing`): the
-  owner has to unlink and sign in again. Not detectable: both sides at the same revision with
-  different settings, because Gaming does not report the ones it holds.
+  IDs are never reused, so no grace period is needed. It lists everything first and queues nothing
+  (`refused`) when Core looks like the side that lost data: 20 or more orphans that are over
+  half of the listing, or 5 or more that are all of it. `reconcileLinks` carries no settings: Core's
+  are sent again under their current revision, which changes nothing in Gaming unless it was behind. When
+  Gaming answers a newer revision, only the link's own revision is raised, and only while it is
+  lower, so the trigger queues whatever Core holds by then. `NOT_FOUND` is only counted (`missing`): the
+  owner has to unlink and sign in again. Any other failure throws `GamingUnavailableError` before the
+  step writes to Core, so the Workflow can retry it. Not detectable: both sides at the same revision with
+  different settings, because Gaming does not report the ones it holds; a restore therefore
+  raises every revision ([docs/operations.md](../../docs/operations.md#maintenance)).
 - **Account deletion is one module and one predicate.** `src/account-deletion.ts`
   holds the request (one transaction: dates, sessions, native codes, the
   confirmation notice), the reminder queue and the purge; `src/rest/account/`

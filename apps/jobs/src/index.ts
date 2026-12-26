@@ -83,7 +83,7 @@ type PgJobsEnv = Omit<Env, "GAME_TRANSLATION_ENABLED" | "CONTENT_ERASURE"> & {
   GAME_TRANSLATION_ENABLED: string;
   WEB_PUSH_PRIVATE_JWK?: string;
   DATABASE_URL: string;
-  /** Not in the Wrangler configs until MyTuums-Gaming is deployed: a missing target fails the deploy. */
+  /** Bound in preview and production; the default build configuration has none. */
   GAMING_API?: Parameters<typeof deliverGamingIntents>[1];
 };
 
@@ -408,8 +408,13 @@ export class MaintenanceWorkflow extends WorkflowEntrypoint<PgJobsEnv, JobParams
         binding: this.env.GAMING_API,
         withDb: (work) => withDb(this.env, work),
         step: (name, work) =>
-          step.do(name, { timeout: "5 minutes" }, () =>
-            safeStep(name, "Gaming link check is temporarily unavailable", work),
+          step.do(
+            name,
+            {
+              timeout: "5 minutes",
+              retries: { limit: 3, delay: "30 seconds", backoff: "exponential" },
+            },
+            () => safeStep(name, "Gaming link check is temporarily unavailable", work),
           ),
       });
       reportGamingLinksReconciled(counts);

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { asc, eq } from "drizzle-orm";
+import { asc, eq, sql } from "drizzle-orm";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { gamingLinkAttempt, gamingSyncIntent, user, userGamingAccount } from "@my-tuums/db/schema";
 import type { GamingInternalService } from "@my-tuums/gaming-contract";
@@ -21,16 +21,22 @@ afterAll(async () => {
 const newLinkId = () => base64Url(crypto.getRandomValues(new Uint8Array(12)));
 const newLinkIds = (length: number) => Array.from({ length }, newLinkId);
 
+async function seedLinks(owner: TestUser, linkIds: string[]) {
+  await db.insert(userGamingAccount).values(
+    linkIds.map((linkId) => ({
+      linkId,
+      userId: owner.id,
+      provider: "steam" as const,
+      displayName: "Gordon",
+      consentedAt: new Date(),
+      consentVersion: "test",
+    })),
+  );
+}
+
 async function seedLink(owner: TestUser) {
   const linkId = newLinkId();
-  await db.insert(userGamingAccount).values({
-    linkId,
-    userId: owner.id,
-    provider: "steam",
-    displayName: "Gordon",
-    consentedAt: new Date(),
-    consentVersion: "test",
-  });
+  await seedLinks(owner, [linkId]);
   return linkId;
 }
 
@@ -154,14 +160,7 @@ describe("reconcileGamingLinks", () => {
       ...service,
       reconcileLinks: async (call, input) => {
         const answer = await service.reconcileLinks(call, input);
-        await db.insert(userGamingAccount).values({
-          linkId: published,
-          userId: account.id,
-          provider: "steam",
-          displayName: "Gordon",
-          consentedAt: new Date(),
-          consentVersion: "test",
-        });
+        await seedLinks(account, [published]);
         return answer;
       },
     };
@@ -191,6 +190,20 @@ describe("reconcileGamingLinks", () => {
     await deliverGamingIntents(db, service);
     expect(links.get(gamingAhead)).toEqual({ linkRevision: 8, paused: true });
     expect(await reconcile(service)).toEqual({ ...clean, listed: 2, checked: 2 });
+  });
+
+  it("needs the revisions raised after a restore to see a lost ban under an equal revision", async () => {
+    const linkId = await seedLink(await createTestUser());
+    await db.update(user).set({ banned: true });
+    await db.delete(gamingSyncIntent);
+    const { service, links } = gamingWith([linkId]);
+    links.set(linkId, { linkRevision: 2, paused: false });
+    expect(await reconcile(service)).toEqual({ ...clean, listed: 1, checked: 1 });
+    expect(links.get(linkId)?.paused).toBe(false);
+    // The statement of docs/operations.md, "Maintenance".
+    await db.execute(sql`update user_gaming_account set revision = revision + 1000`);
+    await deliverGamingIntents(db, service);
+    expect(links.get(linkId)).toEqual({ linkRevision: 1002, paused: true });
   });
 
   it("does not take a change made and delivered meanwhile for drift", async () => {
@@ -223,17 +236,84 @@ describe("reconcileGamingLinks", () => {
     expect(await db.select().from(userGamingAccount)).toMatchObject([{ linkId, revision: 1 }]);
   });
 
-  it("refuses to unlink in bulk when Core looks like it lost its links", async () => {
-    const { service, calls } = gamingWith(newLinkIds(20));
+  it("judges the whole listing before it unlinks anything", async () => {
+    // Sorted: 20 kept and 10 orphans on the first page, then orphans only.
+    const ids = Array.from({ length: 60 }, (_, index) => `link${String(index).padStart(12, "0")}`);
+    await seedLinks(await createTestUser(), ids.slice(0, 20));
+    await db.delete(gamingSyncIntent);
+    const { service, calls } = gamingWith(ids, { pageSize: 30 });
     expect(await reconcile(service)).toEqual({
       ...clean,
       outcome: "refused",
-      listed: 20,
-      orphans: 20,
+      listed: 60,
+      orphans: 40,
       checked: 0,
     });
-    expect(calls).toHaveLength(1);
+    expect(calls.map(({ method }) => method)).toEqual(["reconcileLinks", "reconcileLinks"]);
     expect(await intents()).toEqual([]);
+  });
+
+  it.each([
+    { links: 4, outcome: "complete" },
+    { links: 5, outcome: "refused" },
+    { links: 19, outcome: "refused" },
+  ])("answers $outcome when Core knows none of $links links", async ({ links, outcome }) => {
+    const { service } = gamingWith(newLinkIds(links));
+    expect(await reconcile(service)).toEqual({
+      ...clean,
+      outcome,
+      listed: links,
+      orphans: links,
+      checked: 0,
+    });
+    expect(await intents()).toHaveLength(outcome === "refused" ? 0 : links);
+  });
+
+  it("checks settings on every page and stops listing at its cap", async () => {
+    const linkIds = newLinkIds(51);
+    await seedLinks(await createTestUser(), linkIds);
+    await db.delete(gamingSyncIntent);
+    // One link a page, so the 50 pages a run reads leave one out.
+    const { service, links, calls } = gamingWith(linkIds, { pageSize: 1 });
+    expect(await reconcile(service)).toEqual({
+      ...clean,
+      outcome: "truncated",
+      listed: 50,
+      checked: 51,
+    });
+    expect([...links.values()].every(({ linkRevision }) => linkRevision === 1)).toBe(true);
+    const checked = calls.filter(({ method }) => method === "updateLinkPreferences");
+    expect(new Set(checked.map(({ linkId }) => linkId)).size).toBe(51);
+    expect(checked).toHaveLength(51);
+  });
+
+  it("leaves a link unlinked during the settings check to its own intent", async () => {
+    const owner = await createTestUser();
+    const [deleted, ahead] = [await seedLink(owner), await seedLink(owner)];
+    await db.delete(gamingSyncIntent);
+    const { service } = gamingWith([deleted, ahead]);
+    const racing: GamingInternalService = {
+      ...service,
+      updateLinkPreferences: async (_call, { linkId }) => {
+        await db.delete(userGamingAccount).where(eq(userGamingAccount.linkId, linkId));
+        return linkId === ahead
+          ? { ok: true, data: { appliedRevision: 7 } }
+          : { ok: false, error: { code: "NOT_FOUND" } };
+      },
+    };
+    expect(await reconcile(racing)).toEqual({ ...clean, listed: 2, checked: 2 });
+    const queued = await intents();
+    expect(queued.map(({ desiredState }) => desiredState)).toEqual(["unlinked", "unlinked"]);
+  });
+
+  it("does not follow a revision so high that the next ban would overflow", async () => {
+    const linkId = await seedLink(await createTestUser());
+    await db.delete(gamingSyncIntent);
+    const { service, links } = gamingWith([linkId]);
+    links.set(linkId, { linkRevision: 2_147_483_647, paused: false });
+    expect(await reconcile(service)).toEqual({ ...clean, listed: 1, checked: 1, outdated: 1 });
+    expect(await db.select().from(userGamingAccount)).toMatchObject([{ revision: 1 }]);
+    await db.update(user).set({ banned: true });
   });
 
   it("ends quietly without a service, or when it stops answering", async () => {

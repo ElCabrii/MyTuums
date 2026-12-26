@@ -1041,7 +1041,10 @@ joined members drops out of Message requests; neither reveals the block.
 - **An unlink always reaches Gaming.** Deleting a link, or the account, queues the deletion of
   its synced data in the same transaction, and it is retried until Gaming confirms. A sign-in
   whose answer was lost is undone the same way. A daily check also unlinks what only Gaming still has,
-  and pauses a banned or closing account that Gaming still syncs.
+  unless so much is unknown that Core itself looks wrong, and pauses a banned or closing account that Gaming
+  still syncs under another revision. Under the same revision, which only a restored database
+  or a manual edit can cause, it cannot tell: raising the revisions is a step of
+  [every restore](operations.md#maintenance).
 - **Logs hold counts, method names and durations.** `gaming_call_failed`,
   `gaming_intents_delivered` and `gaming_links_reconciled` have closed fields (`packages/observability/src/gaming.ts`).
 

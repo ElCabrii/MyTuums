@@ -530,16 +530,29 @@ To follow one failure, search its `x-request-id` response header as `requestId`.
 `gaming_links_reconciled` is logged once a day, after 05:00 UTC, with counts only. Its `outcome`:
 
 - `complete`: `orphans` links only Gaming had are queued for deletion, and `outdated` links had
-  newer settings there and are queued again; both repair themselves. `missing` links
-  exist only in Core: nothing deletes them, and their owners have to unlink and link again.
-  Any count above zero means something went wrong earlier, such as a restore.
-- `unavailable` or `unbound`: Gaming did not answer or is not bound. The next day tries again.
-- `truncated`: more links than one run checks (50,000 listed, 5,000 of Core's). The rest are never checked
-  until the job is extended.
-- `refused`: Core does not know 20 or more links that are over half of a page, so nothing was unlinked
-  and no settings were sent. Check that Core's database is the right one and complete. After
-  a restore that really lost those links, the refusal returns every day until the limit in
-  `packages/api/src/gaming-reconcile.ts` is changed for one release.
+  newer settings there and are queued again. `missing` links exist only in Core: nothing deletes
+  them, and their owners have to unlink and link again. Any count above zero means
+  something went wrong earlier, such as a restore. A link whose settings were older in Gaming is
+  repaired by the check itself and appears in no count. An `outdated` that returns every day is a
+  revision above two billion, which Core does not follow.
+- `unavailable`: Gaming gave no answer in four tries of one step, over about four minutes. An outage
+  while listing unlinks nothing; one while checking settings keeps what was done so far. The
+  next day starts over. `unbound`: there is no `GAMING_API` binding.
+- `truncated`: more links than one run checks (50,000 listed, 5,000 of Core's). The rest are never
+  checked until the job is extended.
+- `refused`: Core knows too few of the links Gaming listed, counted over the whole listing: at least 20
+  are unknown and they are more than half, or at least 5 are listed and all are unknown. Nothing was
+  unlinked and no settings were sent. Check that Core's database is the right one and complete.
+  After a restore that really lost those links, the refusal returns every day until the limit
+  (`looksWiped` in `packages/api/src/gaming-reconcile.ts`) is changed for one release.
+
+**To verify on preview, not proven yet:** Cloudflare allows
+[32 Worker invocations per request](https://developers.cloudflare.com/workers/runtime-apis/bindings/service-bindings/#limits),
+and every `GAMING_API` call counts. A step makes at most 25, but Cloudflare does not document
+whether consecutive steps, or the retries of one, share the 32. With more than 32 links on preview,
+one run must log `complete` with `checked` equal to the number of links without a queued intent. If it logs `unavailable`
+beside `gaming_call_failed` with `outcome = threw`, and Gaming logs no failure, the limit is shared: the
+check then has to continue in further Workflow instances.
 
 ### Probes and other sources
 
@@ -694,6 +707,15 @@ bring back R2 objects, Stream videos, Workflow history or Durable Object state;
 coordinate those systems before allowing writes to a restored database. Run
 `analyze` on the restored database first: without fresh statistics Postgres plans
 blind, and For you went from 32 ms to 1,244 ms on 12,000 posts.
+
+A restored database also holds older revisions of the linked gaming accounts. MyTuums-Gaming ignores
+settings under a revision it has already applied, and the [daily check](#gaming-link-check) cannot
+see a ban it missed when both revisions are equal. Before writes resume, raise them all, which
+queues every account's current settings and pause (25 are sent a minute):
+
+```sql
+update user_gaming_account set revision = revision + 1000;
+```
 
 ### Stopping the permanent erasures
 
