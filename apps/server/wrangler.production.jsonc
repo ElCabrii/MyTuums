@@ -72,6 +72,12 @@
       "service": "mytuums-production-link-fetcher",
       "entrypoint": "LinkFetchService",
     },
+    {
+      "binding": "GAMING_API",
+      "service": "mytuums-gaming-production-api",
+      "entrypoint": "GamingInternalService",
+      "props": { "caller": "core-app", "environment": "production" },
+    },
   ],
   "workflows": [
     {

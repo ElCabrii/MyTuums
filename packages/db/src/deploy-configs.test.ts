@@ -85,6 +85,12 @@ interface WranglerConfig {
   hyperdrive?: unknown[];
   placement?: { region?: string };
   r2_buckets?: { binding: string; bucket_name: string; jurisdiction: string }[];
+  services?: {
+    binding: string;
+    service: string;
+    entrypoint?: string;
+    props?: { caller?: string; environment?: string };
+  }[];
   vars?: Record<string, string>;
   secrets?: { required?: string[] };
   upload_source_maps?: boolean;
@@ -139,6 +145,25 @@ void test("each hosted Postgres config keeps its deployment shape and binds no D
       config.secrets?.required ?? [],
       item.secrets,
       `${where} changed required secrets`,
+    );
+    const gamingBinding = config.services?.find((service) => service.binding === "GAMING_API");
+    assert.deepEqual(
+      gamingBinding && {
+        binding: gamingBinding.binding,
+        service: gamingBinding.service,
+        entrypoint: gamingBinding.entrypoint,
+        props: gamingBinding.props,
+      },
+      {
+        binding: "GAMING_API",
+        service: `mytuums-gaming-${item.target}-api`,
+        entrypoint: "GamingInternalService",
+        props: {
+          caller: item.app === "server" ? "core-app" : "core-jobs",
+          environment: item.target,
+        },
+      },
+      `${where} changed GAMING_API service binding`,
     );
   }
 });

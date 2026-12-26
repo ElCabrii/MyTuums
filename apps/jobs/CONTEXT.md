@@ -110,9 +110,9 @@ are in [docs/operations.md](../../docs/operations.md#resource-identities).
   `gaming_sync_intent` rows over `GAMING_API`, five at a time, ten seconds each. A
   two-minute lease keeps runs apart. A failure waits 1, 2, 4 … 60 minutes and never
   expires. Without the binding nothing is claimed. Each run logs `gaming_intents_delivered`,
-  counts only. The binding stays out of the Wrangler configurations until
-  `mytuums-gaming-{preview,production}-api` exists: a missing target fails the deploy.
-  It then goes into `services` in exactly this shape (only `core-jobs` may call `reconcileLinks`):
+  counts only. Both hosted Wrangler configurations (`wrangler.preview.jsonc` and
+  `wrangler.production.jsonc`) bind `GAMING_API` to `mytuums-gaming-{preview,production}-api`
+  in this exact shape (only `core-jobs` may call `reconcileLinks`):
 
   ```jsonc
   // wrangler.<env>.jsonc, with <env> = preview or production

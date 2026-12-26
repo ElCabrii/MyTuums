@@ -221,10 +221,11 @@ deadlock or serialization failure (`40P01`, `40001`) logs at `warn`. Its configu
 only the preview or production origin/account/Stream tuple and requires the auth
 and appeal secrets, the Stream token and all three OAuth credential pairs;
 `WEB_PUSH_PUBLIC_KEY` is optional (without it the UI reports push unavailable).
-`GAMING_API` (the MyTuums-Gaming Service Binding) is optional too: without it linking answers 503
-and profiles list linked accounts without their data. Add it to `services` in the hosted Wrangler
-configurations only once the target Worker is deployed, in exactly this shape (Gaming reads
-`props` to know the caller, `gamingInternalPropsSchema` in `packages/gaming-contract/src/rpc.ts`):
+`GAMING_API` (the MyTuums-Gaming Service Binding) is optional in local builds (without it linking
+answers 503 and profiles list linked accounts without their data) and bound in both hosted Wrangler
+configurations (`wrangler.preview.jsonc` and `wrangler.production.jsonc`) in this exact shape
+(Gaming reads `props` to know the caller, `gamingInternalPropsSchema` in
+`packages/gaming-contract/src/rpc.ts`):
 
 ```jsonc
 // wrangler.<env>.jsonc, with <env> = preview or production

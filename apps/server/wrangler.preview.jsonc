@@ -55,6 +55,12 @@
       "service": "mytuums-preview-link-fetcher",
       "entrypoint": "LinkFetchService",
     },
+    {
+      "binding": "GAMING_API",
+      "service": "mytuums-gaming-preview-api",
+      "entrypoint": "GamingInternalService",
+      "props": { "caller": "core-app", "environment": "preview" },
+    },
   ],
   "workflows": [
     {
