@@ -549,7 +549,7 @@ To follow one failure, search its `x-request-id` response header as `requestId`.
   (`looksWiped` in `packages/api/src/gaming-reconcile.ts`) is changed for one release.
   The same limits protect against a fault in Gaming, with `ended` measured against all of Core's
   links. When `ended` is what passed them, find out in Gaming whether these people really opted out. If
-  they did, change the limit for one release within seven days: Gaming then stops naming the links, and
+  they did, change the limit for one release within 90 days: Gaming then stops naming the links, and
   their match cards would stay until the 13 months are over.
 
 **To verify on preview, not proven yet:** Cloudflare allows

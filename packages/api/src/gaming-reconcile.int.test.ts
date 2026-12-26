@@ -299,7 +299,7 @@ describe("reconcileGamingLinks", () => {
     ]);
     const asked = new Set(calls.map(({ linkId }) => linkId));
     expect(linkIds.some((linkId) => asked.has(linkId))).toBe(false);
-    // Still listed for seven days: the next run finds nothing more to do.
+    // Still listed for 90 days: the next run finds nothing more to do.
     expect(await reconcile(service)).toEqual({ ...clean, listed: 104, checked: 104 });
   });
 

@@ -151,7 +151,7 @@ error-code enum for it.
   owner has to unlink and sign in again. A link in `endedLinkIds` ended in Gaming, by an opt-out: it is
   deleted, its `post_match_card` rows cascade, and the `unlinked` intent that the delete's trigger queues
   goes in the same transaction. That runs before the orphan guard and after an incomplete listing, because
-  Gaming names an ended link for seven days only, under a guard of its own with the same limits, measured
+  Gaming names an ended link for 90 days only (the frozen contract's comment still says seven), under a guard of its own with the same limits, measured
   against all of Core's links. Any other failure throws `GamingUnavailableError` before the
   step writes to Core, so the Workflow can retry it. Not detectable: both sides at the same revision with
   different settings, because Gaming does not report the ones it holds; a restore therefore

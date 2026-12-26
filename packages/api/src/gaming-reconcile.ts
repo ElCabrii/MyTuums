@@ -276,7 +276,7 @@ export async function reconcileGamingLinks({
   counts.ended = ended.length;
   if (ended.length > 0) {
     // Even after an incomplete listing and before the check on the orphans: Gaming names a link
-    // as ended for seven days only, and an opt-out must not wait for another problem's end.
+    // as ended for 90 days only, and an opt-out must not wait for another problem's end.
     const held = await step("count-core-gaming-links", async () => ({
       ...NOTHING,
       seen: await withDb((db) => db.$count(userGamingAccount)),
