@@ -1,19 +1,16 @@
 import { useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { useAtomValue } from "jotai";
-import { Gamepad2, Lock, Search, type LucideIcon } from "lucide-react";
-import { steamAccountsOf, userGamingAtomFamily, userSteamLibraryAtomFamily } from "@/atoms/gaming";
+import { Gamepad2, Search } from "lucide-react";
+import { userSteamLibraryAtomFamily } from "@/atoms/gaming";
 import type { GetUserSteamLibrary200 } from "@/api/generated/model";
 import { GameCover } from "@/components/game-cover";
 import { GamesSkeleton } from "@/components/games-skeleton";
-import { LoadErrorAlert } from "@/components/load-error-alert";
 import { PaginatedState } from "@/components/paginated-state";
 import { SegmentedControl, SegmentedControlItem } from "@/components/segmented-control";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
-import { formatCount, formatPlaytime } from "@/lib/format";
-import { localizeGamingError } from "@/lib/gaming-error";
-import { lostToError } from "@/lib/load-error";
+import { formatPlaytime } from "@/lib/format";
 import type { SteamLibraryQuery } from "@/lib/query-definitions";
 import { m } from "@/paraglide/messages.js";
 import { getLocale } from "@/paraglide/runtime.js";
@@ -27,80 +24,8 @@ const SORTS = [
 /** As on the games page: long enough to outlast a burst of typing. */
 const FILTER_DEBOUNCE_MS = 300;
 
-/** A profile's Steam tab: whose account it is, then the games it shares. */
-export function SteamLibrary({
-  username,
-  isOwnProfile,
-}: {
-  username: string;
-  isOwnProfile: boolean;
-}) {
-  const gaming = useAtomValue(userGamingAtomFamily(username));
-  const [chosenId, setChosenId] = useState<string | null>(null);
-
-  if (gaming.isPending) return <GamesSkeleton />;
-  if (!gaming.data || (gaming.isError && lostToError(gaming))) {
-    return (
-      <LoadErrorAlert
-        message={localizeGamingError(gaming.error, m.steam_load_error())}
-        query={gaming}
-      />
-    );
-  }
-
-  const accounts = steamAccountsOf(gaming.data);
-  const account =
-    accounts.find(({ linkId }) => linkId === chosenId) ??
-    accounts.find(({ showsLibrary }) => showsLibrary) ??
-    accounts[0];
-  if (!account) return <Notice icon={Gamepad2} text={m.steam_none()} />;
-
-  const { steam } = account;
-  return (
-    <div className="space-y-4">
-      {accounts.length > 1 && (
-        <SegmentedControl label={m.steam_account_label()}>
-          {accounts.map(({ linkId, displayName }) => (
-            <SegmentedControlItem
-              key={linkId}
-              active={linkId === account.linkId}
-              onClick={() => setChosenId(linkId)}
-            >
-              <span className="max-w-40 truncate">{displayName}</span>
-            </SegmentedControlItem>
-          ))}
-        </SegmentedControl>
-      )}
-      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-        <p className="min-w-0 truncate text-sm font-medium">{account.displayName}</p>
-        {steam && (
-          <p className="text-muted-foreground text-xs">
-            {steam.gameCount === 1
-              ? m.steam_summary_games_one({ count: 1 })
-              : m.steam_summary_games_other({
-                  count: formatCount(steam.gameCount, getLocale()),
-                })}
-            {" · "}
-            {m.steam_summary_playtime({
-              time: formatPlaytime(steam.totalPlaytimeMinutes, getLocale()),
-            })}
-          </p>
-        )}
-      </div>
-      {!account.showsLibrary ? (
-        <Notice icon={Lock} text={m.steam_not_shared()} />
-      ) : gaming.data.status === "unavailable" ? (
-        <Notice icon={Gamepad2} text={m.steam_unavailable()} />
-      ) : account.sync?.status === "provider_private" ? (
-        <Notice icon={Lock} text={isOwnProfile ? m.steam_private_own() : m.steam_private_other()} />
-      ) : (
-        <Games key={account.linkId} username={username} linkId={account.linkId} />
-      )}
-    </div>
-  );
-}
-
-function Games({ username, linkId }: { username: string; linkId: string }) {
+/** The games of one Steam account: sorted, searched and paged by the server. */
+export function SteamLibrary({ username, linkId }: { username: string; linkId: string }) {
   const [sort, setSort] = useState<SteamLibraryQuery["sort"]>("playtime");
   const [matchedOnly, setMatchedOnly] = useState(false);
   const [filter, setFilter] = useState("");
@@ -120,7 +45,8 @@ function Games({ username, linkId }: { username: string; linkId: string }) {
   return (
     <>
       <div className="flex flex-wrap items-center gap-3">
-        <SegmentedControl label={m.games_sort_label()}>
+        {/* Two rows on a narrow phone. The radius is a pill for one row and still fits two. */}
+        <SegmentedControl label={m.games_sort_label()} className="flex-wrap rounded-[1.25rem]">
           {SORTS.map(([value, label]) => (
             <SegmentedControlItem
               key={value}
@@ -161,7 +87,7 @@ function Games({ username, linkId }: { username: string; linkId: string }) {
         loadingFallback={<GamesSkeleton />}
         listClassName="space-y-4"
       >
-        <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4">
+        <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
           {games.map((item) => (
             <li key={item.appId} className="min-w-0">
               <GameTile item={item} />
@@ -179,7 +105,7 @@ type SyncStatus = GetUserSteamLibrary200["sync"]["status"];
 function emptyMessage(status: SyncStatus | undefined, isFiltered: boolean): string {
   if (status === "provider_private") return m.steam_private_other();
   if (status === "never" || status === "queued" || status === "running") return m.steam_syncing();
-  if (status === "failed") return m.steam_unavailable();
+  if (status === "failed") return m.steam_sync_failed();
   return isFiltered ? m.steam_filter_empty() : m.steam_empty();
 }
 
@@ -194,11 +120,13 @@ function GameTile({ item: { name, playtimeMinutes, game } }: { item: LibraryItem
         <GameCover
           cover={game?.coverMediaPath ?? null}
           name={name}
-          sizes="(min-width: 768px) 200px, 45vw"
+          sizes="(min-width: 640px) 180px, 45vw"
         />
       </div>
-      <p className="text-foreground mt-1.5 truncate text-sm font-medium" title={name}>
-        {name}
+      <p className="text-foreground mt-1.5 text-sm font-medium">
+        <bdi className="block w-fit max-w-full truncate" title={name}>
+          {name}
+        </bdi>
       </p>
       <p className="text-muted-foreground text-xs">
         {playtimeMinutes > 0
@@ -216,14 +144,5 @@ function GameTile({ item: { name, playtimeMinutes, game } }: { item: LibraryItem
     >
       {tile}
     </Link>
-  );
-}
-
-function Notice({ icon: Icon, text }: { icon: LucideIcon; text: string }) {
-  return (
-    <div className="border-border bg-card/40 rounded-xl border border-dashed p-10 text-center">
-      <Icon className="text-muted-foreground/60 mx-auto mb-3 h-8 w-8" aria-hidden="true" />
-      <p className="text-muted-foreground text-sm">{text}</p>
-    </div>
   );
 }

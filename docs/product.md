@@ -689,12 +689,17 @@ time: the synced data is then deleted. A library that stays private on Steam is 
 syncing, and the account purge unlinks. If Gaming is down, profiles still list the
 linked accounts, without their data.
 
-A profile that shows the viewer a Steam account has a Steam tab: the account's
-name, number of games and play time, then its library, sorted by play time, last
+Gaming accounts sit beside the profile, under the favorite games, and never among
+the tabs of its posts. On a narrow screen both come between the profile header and
+the posts. A profile with no account to show the viewer has no such section. Each Steam
+account has a card with its name, number of games and play time, or the reason its
+games cannot be shown. The card opens the library in a dialog, sorted by play time, last
 played or name, searched by name, or narrowed to the games MyTuums has a page
 for. Those link to their page and use its cover; any other game has a local
-placeholder, never a picture from Steam. Settings offers who sees the account and
-whether the library shows. The stats-site choice has no control yet and stays off.
+placeholder, never a picture from Steam. The address names the open library, so
+going back from a game returns to it. Links to the former Steam tab open the posts.
+Settings offers who sees the account and whether the library shows. The stats-site
+choice has no control yet and stays off.
 
 ## Games
 

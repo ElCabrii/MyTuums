@@ -63,20 +63,65 @@ test("a linked Steam library shows on the profile until the account is unlinked"
   // The owner sees the library whatever the settings say; Bob only because they were saved.
   for (const viewer of [page, bobPage]) {
     await viewer.goto(`/@${username}`);
-    await viewer.getByRole("button", { name: "Steam", exact: true }).click();
-    await expect(viewer.getByText("Half-Life", { exact: true })).toBeVisible();
+    const rail = viewer.getByRole("complementary").getByRole("region", { name: "Gaming accounts" });
+    const card = rail.getByRole("button", { name: /^Gordon Steam 2 games/ });
+    await card.click();
+    const library = viewer.getByRole("dialog", { name: "Gordon" });
+    await expect(library.getByText("Half-Life", { exact: true })).toBeVisible();
+
+    // `fakeGaming` answers the same games whatever is asked, so the request is the evidence.
+    const asked = viewer.waitForResponse((response) => {
+      const { pathname, searchParams } = new URL(response.url());
+      return (
+        pathname.endsWith("/steam-library") &&
+        searchParams.get("sort") === "name" &&
+        searchParams.get("q") === "half"
+      );
+    });
+    await library.getByRole("button", { name: "Name", exact: true }).click();
+    await library.getByRole("searchbox", { name: "Search by name" }).fill("half");
+    expect((await asked).status()).toBe(200);
+    await expect(library.getByText("Half-Life", { exact: true })).toBeVisible();
+
+    await viewer.keyboard.press("Escape");
+    await expect(library).toHaveCount(0);
+    await expect(card).toBeFocused();
+    await expect(viewer).toHaveURL(`/@${username}`);
   }
+
+  // Back from a game returns to the open library. The games `fakeGaming` knows are not in
+  // the seeded catalog, so the first one gets a page here.
+  await bobPage.route("**/steam-library*", async (route) => {
+    const response = await route.fetch();
+    // SAFETY: the API's own answer, whose shape the contract tests pin; only `game` changes.
+    const body = (await response.json()) as { items: { game: object | null }[] };
+    if (body.items[0]) body.items[0].game = { slug: "elden-ring", coverMediaPath: null };
+    await route.fulfill({ response, json: body });
+  });
+  await bobPage.reload();
+  await bobPage.getByRole("button", { name: /^Gordon Steam 2 games/ }).click();
+  const library = bobPage.getByRole("dialog", { name: "Gordon" });
+  await expect(library).toBeFocused();
+  await library.getByRole("link", { name: /Half-Life/ }).click();
+  await expect(bobPage.getByRole("heading", { name: "ELDEN RING", level: 1 })).toBeVisible();
+  await expect(library).toHaveCount(0);
+  await bobPage.goBack();
+  await expect(library.getByText("Half-Life", { exact: true })).toBeVisible();
 
   await page.goto("/settings/account");
   await page.getByRole("button", { name: "Unlink Gordon?" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Unlink", exact: true }).click();
   await expect(page.getByText("Account unlinked.")).toBeVisible();
 
-  // The tab is also missing while the profile loads. Its own address says when no
-  // account is left, and leaving that view then takes the tab away.
+  // The rail is also missing while it loads, so wait for its answer. The address is
+  // the former Steam tab's, which now opens the posts.
+  const gaming = page.waitForResponse((response) => response.url().endsWith("/gaming"));
   await page.goto(`/@${username}?filter=steam`);
-  await expect(page.getByText("No Steam account to show here.")).toBeVisible();
-  const profileContent = page.getByRole("group", { name: "Profile content" });
-  await profileContent.getByRole("button", { name: "Posts" }).click();
-  await expect(profileContent).toHaveCount(0);
+  expect(await (await gaming).json()).toEqual({ status: "ok", accounts: [] });
+  const filters = page.getByRole("group", { name: "Profile activity" });
+  await expect(filters.getByRole("button", { name: "All" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect(page.getByRole("region", { name: "Gaming accounts" })).toHaveCount(0);
 });
