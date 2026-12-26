@@ -670,9 +670,6 @@ notification when a badge is earned.
 
 ## Linked gaming accounts
 
-Nothing can be linked until the private MyTuums-Gaming service is deployed and
-bound; until then Settings says that gaming accounts are unavailable.
-
 A person links a Steam account in Settings → Account → Gaming accounts, at most
 three per provider. Each link asks for consent with an unticked box, separate
 from the terms and privacy policy accepted at sign-up, so nobody who does not link

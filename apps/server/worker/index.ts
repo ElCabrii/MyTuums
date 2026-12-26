@@ -31,7 +31,7 @@ export { MessageHub } from "./message-hub.js";
 
 type PgApplicationEnv = AppEnv & {
   DATABASE_URL: string;
-  /** Not in the Wrangler configs until MyTuums-Gaming is deployed: a missing target fails the deploy. */
+  /** Optional in local builds; bound to `mytuums-gaming-<env>-api` in hosted configs. */
   GAMING_API?: ApiServices["gaming"];
 };
 

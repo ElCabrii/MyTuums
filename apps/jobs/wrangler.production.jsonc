@@ -45,6 +45,14 @@
       "remote": false,
     },
   ],
+  "services": [
+    {
+      "binding": "GAMING_API",
+      "service": "mytuums-gaming-production-api",
+      "entrypoint": "GamingInternalService",
+      "props": { "caller": "core-jobs", "environment": "production" },
+    },
+  ],
   "vars": {
     "GAME_TRANSLATION_ENABLED": "true",
     "WEB_ORIGIN": "https://mytuums.com",

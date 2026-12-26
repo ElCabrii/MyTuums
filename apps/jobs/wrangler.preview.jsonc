@@ -39,6 +39,14 @@
       "remote": false,
     },
   ],
+  "services": [
+    {
+      "binding": "GAMING_API",
+      "service": "mytuums-gaming-preview-api",
+      "entrypoint": "GamingInternalService",
+      "props": { "caller": "core-jobs", "environment": "preview" },
+    },
+  ],
   "vars": {
     "GAME_TRANSLATION_ENABLED": "true",
     "WEB_ORIGIN": "https://preview.mytuums.com",
