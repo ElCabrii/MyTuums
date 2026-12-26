@@ -85,7 +85,10 @@ app's build from the same origin.
   `src/components/profile-gaming-rail.tsx` reads `userGamingAtomFamily` on its own and
   renders nothing while it loads, fails or is empty. A new provider adds its card to
   `PROVIDER_CARDS` there. `steam-account-card.tsx` opens the library, a lazy chunk, in a
-  dialog. A game's picture is `coverMediaPath` or the local placeholder, never a Steam URL.
+  dialog that `?library=<linkId>` on the profile route controls; a refetch that loses the
+  data must not close it. Below `lg` the rail sits above the posts, so cards that arrive late move
+  the posts down once: accepted, because reserving the space would leave a gap on every
+  profile without accounts. A game's picture is `coverMediaPath` or the local placeholder, never a Steam URL.
 
 - **Composers share one media picker.** `src/components/composer-media-dialog.tsx`
   opens from Add media; `src/components/composer-form.tsx` accepts either images

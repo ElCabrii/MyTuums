@@ -696,8 +696,10 @@ account has a card with its name, number of games and play time, or the reason i
 games cannot be shown. The card opens the library in a dialog, sorted by play time, last
 played or name, searched by name, or narrowed to the games MyTuums has a page
 for. Those link to their page and use its cover; any other game has a local
-placeholder, never a picture from Steam. Links to the former Steam tab open the posts. Settings offers who sees the account and
-whether the library shows. The stats-site choice has no control yet and stays off.
+placeholder, never a picture from Steam. The address names the open library, so
+going back from a game returns to it. Links to the former Steam tab open the posts.
+Settings offers who sees the account and whether the library shows. The stats-site
+choice has no control yet and stays off.
 
 ## Games
 

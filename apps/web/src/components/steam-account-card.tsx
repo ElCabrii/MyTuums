@@ -1,4 +1,4 @@
-import { lazy, Suspense } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { GamesSkeleton } from "@/components/games-skeleton";
 import { LazyErrorBoundary } from "@/components/lazy-error-boundary";
 import type { ProviderCardProps } from "@/components/profile-gaming-rail";
@@ -21,10 +21,37 @@ const SteamLibrary = lazy(() =>
 
 const CARD = "border-border bg-card block w-full space-y-1.5 rounded-2xl border p-3 text-start";
 
-/** One Steam account beside the profile. The card opens its library when there is one to browse. */
-export function SteamAccountCard({ username, isOwnProfile, account }: ProviderCardProps) {
-  const { linkId, displayName, steam } = account;
+/**
+ * One Steam account beside the profile. The card opens its library when there is one
+ * to browse. A refresh that finds Steam private or out of reach changes the card, not
+ * an open library: closing it would lose the reader's search and place.
+ */
+export function SteamAccountCard({
+  username,
+  isOwnProfile,
+  account,
+  isLibraryRequested,
+  onLibraryOpenChange,
+}: ProviderCardProps) {
+  const { linkId, displayName, steam, showsLibrary } = account;
   const note = libraryNote(account, isOwnProfile);
+  const summary = note === null && steam ? librarySummary(steam) : null;
+  // The last summary there was, for the title of a library that is still open.
+  const [lastSummary, setLastSummary] = useState(summary);
+  if (summary !== null && summary !== lastSummary) setLastSummary(summary);
+
+  const isOpen = isLibraryRequested && showsLibrary && lastSummary !== null;
+  // An address that asks for a library this card cannot show must not open it later on.
+  const isRefused = isLibraryRequested && !isOpen;
+  useEffect(() => {
+    if (isRefused) onLibraryOpenChange(false);
+  });
+
+  const cardRef = useRef<HTMLElement | null>(null);
+  const popupRef = useRef<HTMLDivElement>(null);
+  const setCard = (element: HTMLElement | null) => {
+    cardRef.current = element;
+  };
   const name = (
     <span className="flex items-center gap-2">
       <bdi className="min-w-0 truncate text-sm font-medium">{displayName}</bdi>
@@ -32,41 +59,41 @@ export function SteamAccountCard({ username, isOwnProfile, account }: ProviderCa
     </span>
   );
 
-  if (note !== null || !steam) {
-    return (
-      <div className={CARD}>
-        {name}
-        {note && <p className="text-muted-foreground text-xs">{note}</p>}
-      </div>
-    );
-  }
-
-  const games =
-    steam.gameCount === 1
-      ? m.steam_summary_games_one({ count: 1 })
-      : m.steam_summary_games_other({ count: formatCount(steam.gameCount, getLocale()) });
-  const time = formatPlaytime(steam.totalPlaytimeMinutes, getLocale());
-  const summary = `${games} · ${m.steam_summary_playtime({ time })}`;
-
   return (
-    <Dialog>
-      <DialogTrigger
-        className={`${CARD} hover:bg-muted focus-visible:ring-ring cursor-pointer transition-colors outline-none focus-visible:ring-2`}
-      >
-        {name}
-        <span className="flex flex-wrap justify-between gap-x-3 gap-y-1 text-xs">
-          <span className="text-muted-foreground">{summary}</span>
-          <span className="text-link font-medium">{m.steam_view_library()}</span>
-        </span>
-      </DialogTrigger>
+    <Dialog open={isOpen} onOpenChange={onLibraryOpenChange}>
+      {summary === null ? (
+        // Focusable by script only: where the focus lands when an open library closes.
+        <div ref={setCard} tabIndex={-1} className={`${CARD} outline-none`}>
+          {name}
+          {note && <p className="text-muted-foreground text-xs">{note}</p>}
+        </div>
+      ) : (
+        // The border answers the pointer: on `bg-muted`, dark `text-link` falls under 4.5:1.
+        <DialogTrigger
+          ref={setCard}
+          className={`${CARD} hover:border-muted-foreground focus-visible:ring-ring cursor-pointer transition-colors outline-none focus-visible:ring-2`}
+        >
+          {name}
+          <span className="flex flex-wrap justify-between gap-x-3 gap-y-1 text-xs">
+            <span className="text-muted-foreground">{summary}</span>
+            <span className="text-link font-medium">{m.steam_view_library()}</span>
+          </span>
+        </DialogTrigger>
+      )}
       {/* A set height: filtering the games must not resize the dialog under the reader. */}
-      <ResponsiveDialogContent className="h-[min(48rem,calc(100dvh-2rem))] sm:max-w-3xl">
+      <ResponsiveDialogContent
+        ref={popupRef}
+        // The panel itself: the first control differs with whether the games are loaded yet.
+        initialFocus={popupRef}
+        finalFocus={cardRef}
+        className="h-[min(48rem,calc(100dvh-2rem))] sm:max-w-3xl"
+      >
         <DialogHeader>
           <DialogTitle className="[overflow-wrap:anywhere]">
             <bdi>{displayName}</bdi>
           </DialogTitle>
           <DialogDescription>
-            {m.steam_heading()} · {summary}
+            {m.steam_heading()} · {lastSummary}
           </DialogDescription>
         </DialogHeader>
         <LazyErrorBoundary>
@@ -77,6 +104,19 @@ export function SteamAccountCard({ username, isOwnProfile, account }: ProviderCa
       </ResponsiveDialogContent>
     </Dialog>
   );
+}
+
+/** "142 games · 1,204.5 hr played" */
+function librarySummary({
+  gameCount,
+  totalPlaytimeMinutes,
+}: NonNullable<ProviderCardProps["account"]["steam"]>): string {
+  const games =
+    gameCount === 1
+      ? m.steam_summary_games_one({ count: 1 })
+      : m.steam_summary_games_other({ count: formatCount(gameCount, getLocale()) });
+  const time = formatPlaytime(totalPlaytimeMinutes, getLocale());
+  return `${games} · ${m.steam_summary_playtime({ time })}`;
 }
 
 /** Why there are no games to browse, or null. The rail itself explains an outage. */
@@ -90,5 +130,5 @@ function libraryNote(
   // A copy from an earlier sync stays open to browse while the next one runs or fails.
   if (!sync || steam?.gameCount) return null;
   if (sync.status === "ok") return m.steam_empty();
-  return sync.status === "failed" ? m.steam_unavailable() : m.steam_syncing();
+  return sync.status === "failed" ? m.steam_sync_failed() : m.steam_syncing();
 }

@@ -45,7 +45,8 @@ export function SteamLibrary({ username, linkId }: { username: string; linkId: s
   return (
     <>
       <div className="flex flex-wrap items-center gap-3">
-        <SegmentedControl label={m.games_sort_label()}>
+        {/* Two rows on a narrow phone. The radius is a pill for one row and still fits two. */}
+        <SegmentedControl label={m.games_sort_label()} className="flex-wrap rounded-[1.25rem]">
           {SORTS.map(([value, label]) => (
             <SegmentedControlItem
               key={value}
@@ -104,7 +105,7 @@ type SyncStatus = GetUserSteamLibrary200["sync"]["status"];
 function emptyMessage(status: SyncStatus | undefined, isFiltered: boolean): string {
   if (status === "provider_private") return m.steam_private_other();
   if (status === "never" || status === "queued" || status === "running") return m.steam_syncing();
-  if (status === "failed") return m.steam_unavailable();
+  if (status === "failed") return m.steam_sync_failed();
   return isFiltered ? m.steam_filter_empty() : m.steam_empty();
 }
 
@@ -122,8 +123,10 @@ function GameTile({ item: { name, playtimeMinutes, game } }: { item: LibraryItem
           sizes="(min-width: 640px) 180px, 45vw"
         />
       </div>
-      <p className="text-foreground mt-1.5 truncate text-sm font-medium" title={name}>
-        {name}
+      <p className="text-foreground mt-1.5 text-sm font-medium">
+        <bdi className="block w-fit max-w-full truncate" title={name}>
+          {name}
+        </bdi>
       </p>
       <p className="text-muted-foreground text-xs">
         {playtimeMinutes > 0

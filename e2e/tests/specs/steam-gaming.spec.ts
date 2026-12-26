@@ -86,7 +86,27 @@ test("a linked Steam library shows on the profile until the account is unlinked"
     await viewer.keyboard.press("Escape");
     await expect(library).toHaveCount(0);
     await expect(card).toBeFocused();
+    await expect(viewer).toHaveURL(`/@${username}`);
   }
+
+  // Back from a game returns to the open library. The games `fakeGaming` knows are not in
+  // the seeded catalog, so the first one gets a page here.
+  await bobPage.route("**/steam-library*", async (route) => {
+    const response = await route.fetch();
+    // SAFETY: the API's own answer, whose shape the contract tests pin; only `game` changes.
+    const body = (await response.json()) as { items: { game: object | null }[] };
+    if (body.items[0]) body.items[0].game = { slug: "elden-ring", coverMediaPath: null };
+    await route.fulfill({ response, json: body });
+  });
+  await bobPage.reload();
+  await bobPage.getByRole("button", { name: /^Gordon Steam 2 games/ }).click();
+  const library = bobPage.getByRole("dialog", { name: "Gordon" });
+  await expect(library).toBeFocused();
+  await library.getByRole("link", { name: /Half-Life/ }).click();
+  await expect(bobPage.getByRole("heading", { name: "ELDEN RING", level: 1 })).toBeVisible();
+  await expect(library).toHaveCount(0);
+  await bobPage.goBack();
+  await expect(library.getByText("Half-Life", { exact: true })).toBeVisible();
 
   await page.goto("/settings/account");
   await page.getByRole("button", { name: "Unlink Gordon?" }).click();

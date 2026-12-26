@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createStore } from "jotai";
 import type { GetUserGaming200 } from "@/api/generated/model";
@@ -25,6 +25,9 @@ const account = (overrides: Partial<Account> = {}): Account => ({
   ...overrides,
 });
 
+/** The address of the profile with the first account's library open. */
+const OPEN = "/@alex?library=link-1";
+
 const rest = vi.fn<(url: string) => Promise<object>>();
 beforeEach(() => {
   rest.mockReset();
@@ -33,11 +36,16 @@ beforeEach(() => {
 const requests = (part: string) =>
   rest.mock.calls.map(([url]) => url).filter((url) => url.includes(part));
 
+type Answer = GetUserGaming200 | "failed" | "pending";
+let gamingAnswer: Answer;
+
 /** The whole profile, so that each test also covers where the rail sits and what it must not break. */
 async function renderProfile(
-  gaming: GetUserGaming200 | "failed" | "pending",
+  gaming: Answer,
   profile: Partial<Parameters<typeof makeProfile>[0]> = {},
+  initialPath = "/@alex",
 ) {
+  gamingAnswer = gaming;
   rest.mockImplementation((url) => {
     if (url.includes("/steam-library")) {
       return Promise.resolve({
@@ -55,15 +63,18 @@ async function renderProfile(
         sync: synced,
       });
     }
+    if (url.endsWith("/users/bob/gaming")) return Promise.resolve({ status: "ok", accounts: [] });
     if (!url.endsWith("/gaming")) return Promise.resolve({ items: [], nextCursor: null });
-    if (gaming === "pending") return new Promise(() => {});
-    return gaming === "failed" ? Promise.reject(new Error("down")) : Promise.resolve(gaming);
+    if (gamingAnswer === "pending") return new Promise(() => {});
+    if (gamingAnswer === "failed") return Promise.reject(new Error("down"));
+    return Promise.resolve(gamingAnswer);
   });
   const queryClient = createTestQueryClient();
   queryFixtures(queryClient).profile.data(
     "alex",
     makeProfile({ id: "user-2", username: "alex", name: "Alex Mercer", ...profile }),
   );
+  queryFixtures(queryClient).profile.data("bob", makeProfile({ id: "user-3", username: "bob" }));
   const session = signedInSession({ id: "viewer-1" });
   setTestSession(session);
   const store = createStore();
@@ -72,9 +83,16 @@ async function renderProfile(
   return renderWithProviders(<ProfileLayout />, {
     queryClient,
     store,
-    initialPath: "/@alex",
+    initialPath,
     signedInAs: { id: "viewer-1" },
   });
+}
+type Rendered = Awaited<ReturnType<typeof renderProfile>>;
+
+/** What returning to the browser tab does: asks again, and gets this answer. */
+async function refetchGaming({ queryClient }: Rendered, answer: Answer) {
+  gamingAnswer = answer;
+  await act(() => queryClient.refetchQueries({ queryKey: ["/api/v1/users/alex/gaming"] }));
 }
 const findRail = () => screen.findByRole("region", { name: m.profile_gaming_title() });
 
@@ -125,7 +143,7 @@ describe("ProfileGamingRail", () => {
     [
       "a failed first sync",
       { status: "ok", accounts: [account({ steam: null, sync: { ...synced, status: "failed" } })] },
-      m.steam_unavailable,
+      m.steam_sync_failed,
     ],
   ] satisfies [string, GetUserGaming200, () => string][])(
     "names the account and explains %s, with no library to open",
@@ -173,4 +191,98 @@ describe("ProfileGamingRail", () => {
     expect(await screen.findByRole("heading", { name: "Alex Mercer" })).toBeInTheDocument();
     expect(requests("/gaming")).toEqual([]);
   });
+
+  it.each([
+    [
+      "out of reach",
+      { status: "unavailable", accounts: [account({ steam: null, sync: null })] },
+      m.profile_gaming_unavailable,
+    ],
+    [
+      "private",
+      { status: "ok", accounts: [account({ sync: { ...synced, status: "provider_private" } })] },
+      m.steam_private_other,
+    ],
+  ] satisfies [string, GetUserGaming200, () => string][])(
+    "keeps an open library, its search and the focus when a refresh finds Steam %s",
+    async (_name, answer, message) => {
+      const rendered = await renderProfile({ status: "ok", accounts: [account()] });
+      const user = userEvent.setup();
+      await user.click(within(await findRail()).getByRole("button", { name: /Gordon/ }));
+      const dialog = await screen.findByRole("dialog", { name: "Gordon" });
+      await waitFor(() => expect(dialog).toHaveFocus());
+      const search = await within(dialog).findByRole("searchbox");
+      await user.type(search, "half");
+
+      await refetchGaming(rendered, answer);
+      expect(await screen.findByText(message())).toBeInTheDocument();
+      expect(screen.getByRole("dialog", { name: "Gordon" })).toBe(dialog);
+      expect(dialog).toHaveTextContent(m.steam_summary_games_other({ count: "2" }));
+      expect(search).toHaveValue("half");
+      expect(search).toHaveFocus();
+
+      // The card is no longer a button, and still takes the focus back.
+      await user.keyboard("{Escape}");
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+      expect((await findRail()).contains(document.activeElement)).toBe(true);
+    },
+  );
+
+  it("closes an open library that its owner stops sharing", async () => {
+    const rendered = await renderProfile({ status: "ok", accounts: [account()] }, {}, OPEN);
+    await screen.findByRole("dialog", { name: "Gordon" });
+    await refetchGaming(rendered, {
+      status: "ok",
+      accounts: [account({ showsLibrary: false, steam: null, sync: null })],
+    });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
+  it("opens from its address, and closing leaves the rest of the address alone", async () => {
+    const { router } = await renderProfile(
+      { status: "ok", accounts: [account()] },
+      {},
+      `${OPEN}&filter=reply`,
+    );
+    await screen.findByRole("dialog", { name: "Gordon" });
+    await userEvent.setup().keyboard("{Escape}");
+    await waitFor(() => expect(router.state.location.search).toEqual({ filter: "reply" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(within(await findRail()).getByRole("button", { name: /Gordon/ })).toHaveFocus();
+  });
+
+  it("closes for another profile, frees its page, and opens again on Back", async () => {
+    const { router } = await renderProfile({ status: "ok", accounts: [account()] });
+    await userEvent.setup().click(within(await findRail()).getByRole("button", { name: /Gordon/ }));
+    await screen.findByRole("dialog", { name: "Gordon" });
+    expect(router.state.location.search).toEqual({ library: "link-1" });
+
+    await act(() => router.navigate({ to: "/@{$username}", params: { username: "bob" } }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(router.state.location.search).toEqual({});
+    await waitFor(() => expect(document.documentElement.style.overflow).not.toBe("hidden"));
+    expect(document.body.style.overflow).not.toBe("hidden");
+
+    act(() => router.history.back());
+    expect(await screen.findByRole("dialog", { name: "Gordon" })).toBeInTheDocument();
+  });
+
+  it.each([
+    ["an account the profile does not show", { status: "ok", accounts: [account()] }, "link-9"],
+    [
+      "an account without its data",
+      { status: "unavailable", accounts: [account({ steam: null, sync: null })] },
+      "link-1",
+    ],
+  ] satisfies [string, GetUserGaming200, string][])(
+    "opens nothing for the address of %s, not even after a refresh",
+    async (_name, gaming, linkId) => {
+      const rendered = await renderProfile(gaming, {}, `/@alex?library=${linkId}`);
+      await findRail();
+      expect(screen.queryByRole("dialog")).toBeNull();
+      await refetchGaming(rendered, { status: "ok", accounts: [account()] });
+      expect(await screen.findByRole("button", { name: /Gordon/ })).toBeInTheDocument();
+      expect(screen.queryByRole("dialog")).toBeNull();
+    },
+  );
 });
