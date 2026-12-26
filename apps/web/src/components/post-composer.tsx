@@ -56,12 +56,12 @@ export function PostComposer() {
         author={user}
         value={content}
         onValueChange={setContent}
-        onSubmit={(body, selectedAttachments, video) => {
+        onSubmit={(body, selectedAttachments, extra) => {
           createPost.mutate({
             content: body,
             attachments: selectedAttachments?.map(({ file }) => file) ?? [],
             isPrivate: effectivePrivate,
-            ...video,
+            ...extra,
           });
         }}
         isPending={isPending}

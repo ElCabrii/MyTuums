@@ -8,6 +8,14 @@ export const Route = createFileRoute("/@{$username}")({
   head: ({ params }) =>
     pageHead(`@${params.username}`, undefined, `/@${encodeURIComponent(params.username)}`),
   component: ProfileLayout,
-  /** The gaming account whose library is open, so that Back from a game returns to it. */
-  validateSearch: z.object({ library: z.catch(z.optional(z.string()), undefined) }),
+  /**
+   * The gaming account whose Steam library or Riot matches are open, so that Back returns
+   * to them, with the tab and the game of the matches.
+   */
+  validateSearch: z.object({
+    library: z.catch(z.optional(z.string()), undefined),
+    matches: z.catch(z.optional(z.string()), undefined),
+    matchesTab: z.catch(z.optional(z.literal("shared")), undefined),
+    matchesGame: z.catch(z.optional(z.enum(["lol", "tft"])), undefined),
+  }),
 });

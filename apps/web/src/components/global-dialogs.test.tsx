@@ -145,6 +145,12 @@ const sendingDialogs = [
   },
 ];
 
+/** Counts what a dialog sends; what it reads (the quote's gaming accounts) comes back empty. */
+const countSends = (send: () => Promise<object>) =>
+  installTestRestFetch((_url: string, { method }: RequestInit) =>
+    method === "GET" ? Promise.resolve({ items: [] }) : send(),
+  );
+
 // Closing used to drop the answer, so a refused edit, deletion, block or report
 // looked done, and a refused quote took its text with it (Wave 7A).
 it.each(sendingDialogs)(
@@ -154,7 +160,7 @@ it.each(sendingDialogs)(
     const send = vi.fn(
       () => new Promise<object>((_, reject) => (refuse = () => reject(new Error("Refused.")))),
     );
-    installTestRestFetch(send);
+    countSends(send);
     const user = userEvent.setup();
     const { store } = await renderWithProviders(<GlobalDialogs />, { signedInAs: true });
     act(() => open(store));
@@ -178,7 +184,7 @@ it.each(sendingDialogs)(
   "$dialog can be closed while its request waits for the network",
   async ({ open, submit }) => {
     const send = vi.fn(() => Promise.resolve({}));
-    installTestRestFetch(send);
+    countSends(send);
     const user = userEvent.setup();
     const { store } = await renderWithProviders(<GlobalDialogs />, { signedInAs: true });
     act(() => open(store));

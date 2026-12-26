@@ -71,6 +71,20 @@ export function formatDateTime(date: Date, locale?: string): string {
   }).format(date);
 }
 
+/** "6 Aug 2026" */
+export function formatDate(date: Date, locale?: string): string {
+  return new Intl.DateTimeFormat(locale, { dateStyle: "medium" }).format(date);
+}
+
+/** "32 min": how long a match lasted, in minutes even past an hour. */
+export function formatMinutes(seconds: number, locale?: string): string {
+  return new Intl.NumberFormat(locale, {
+    style: "unit",
+    unit: "minute",
+    maximumFractionDigits: 0,
+  }).format(seconds / 60);
+}
+
 /** "42 min", "1,204.5 hr" — play time, which Steam counts in minutes. */
 export function formatPlaytime(minutes: number, locale?: string): string {
   const inHours = minutes >= 60;

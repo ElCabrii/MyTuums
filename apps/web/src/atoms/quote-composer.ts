@@ -1,11 +1,12 @@
 import { quoteDialogAtom } from "@/atoms/dialog-targets";
 import { atom } from "jotai";
 import { atomWithMutation, queryClientAtom } from "jotai-tanstack-query";
-import { createPost, getListPendingVideosQueryKey } from "@/api/generated/api";
+import { getListPendingVideosQueryKey } from "@/api/generated/api";
 import type { CreatePostBody } from "@/api/generated/model";
 import { postListQueryKeyPrefix } from "@/lib/query-definitions";
 import { store } from "@/lib/store";
 import { isStillAuthor, viewerIdAtom } from "@/atoms/session";
+import { clearMatchDraft, publishPost } from "@/atoms/match-draft";
 import { clearVideoDraft } from "@/atoms/video-upload";
 import type { ComposerAttachment } from "./composer.js";
 
@@ -50,13 +51,14 @@ export const createQuoteAtom = atomWithMutation<
   const queryClient = get(queryClientAtom);
   return {
     mutationKey: createQuoteKey,
-    mutationFn: (body: CreatePostBody) => createPost(body),
+    mutationFn: (body: CreatePostBody) => publishPost("quote-composer", body),
     onMutate: () => ({ authorId: get(viewerIdAtom) }),
     onSuccess: async (_post, { quotedPostId }, { authorId }) => {
       if (isStillAuthor(get, authorId) && store.get(quoteDialogAtom)?.id === quotedPostId) {
         store.set(quoteDraftAtom, "");
         store.set(quoteAttachmentsAtom, []);
         clearVideoDraft("quote-composer");
+        clearMatchDraft("quote-composer");
         store.set(quoteDialogAtom, null);
       }
 

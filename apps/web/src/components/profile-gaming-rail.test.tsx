@@ -6,9 +6,11 @@ import type { GetUserGaming200 } from "@/api/generated/model";
 import { installTestRestFetch } from "@/api/rest-client";
 import { sessionAtom } from "@/atoms/session";
 import { ProfileLayout } from "@/components/profile-layout";
+import { RIOT_DISCLAIMER } from "@/components/riot-disclaimer";
 import { m } from "@/paraglide/messages.js";
 import { setTestSession, signedInSession } from "@/test/auth-fixture";
 import { createTestQueryClient, makeProfile } from "@/test/factories";
+import { lolMatch, tftMatch } from "@/test/match-fixtures";
 import { queryFixtures } from "@/test/query-fixtures";
 import { renderWithProviders } from "@/test/render";
 
@@ -33,6 +35,7 @@ const OPEN = "/@alex?library=link-1";
 const rest = vi.fn<(url: string) => Promise<object>>();
 beforeEach(() => {
   rest.mockReset();
+  riotAnswers = {};
   installTestRestFetch(rest);
 });
 const requests = (part: string) =>
@@ -40,6 +43,13 @@ const requests = (part: string) =>
 
 type Answer = GetUserGaming200 | "failed" | "pending";
 let gamingAnswer: Answer;
+/** What the Riot routes answer, by the end of their path; anything else gets an empty page. */
+interface RiotAnswers {
+  matches?: object;
+  "shared-matches"?: object;
+  "gaming-accounts"?: object;
+}
+let riotAnswers: RiotAnswers = {};
 
 /** The whole profile, so that each test also covers where the rail sits and what it must not break. */
 async function renderProfile(
@@ -66,7 +76,13 @@ async function renderProfile(
       });
     }
     if (url.endsWith("/users/bob/gaming")) return Promise.resolve({ status: "ok", accounts: [] });
-    if (!url.endsWith("/gaming")) return Promise.resolve({ items: [], nextCursor: null });
+    if (!url.endsWith("/gaming")) {
+      const { pathname } = new URL(url, "http://test.local");
+      const route = (["matches", "shared-matches", "gaming-accounts"] as const).find((end) =>
+        pathname.endsWith(`/${end}`),
+      );
+      return Promise.resolve((route && riotAnswers[route]) ?? { items: [], nextCursor: null });
+    }
     if (gamingAnswer === "pending") return new Promise(() => {});
     if (gamingAnswer === "failed") return Promise.reject(new Error("down"));
     return Promise.resolve(gamingAnswer);
@@ -170,10 +186,6 @@ describe("ProfileGamingRail", () => {
     ["still loading", "pending"],
     ["failing", "failed"],
     ["empty", { status: "ok", accounts: [] }],
-    [
-      "from a provider without a card",
-      { status: "ok", accounts: [account({ provider: "riot", steam: null })] },
-    ],
   ] satisfies [string, Parameters<typeof renderProfile>[0]][])(
     "stays away, and the profile stays up, while the accounts are %s",
     async (_name, gaming) => {
@@ -287,4 +299,170 @@ describe("ProfileGamingRail", () => {
       expect(screen.queryByRole("dialog")).toBeNull();
     },
   );
+});
+
+describe("RiotAccountCard", () => {
+  const game = (overrides: Partial<Account["games"][number]> = {}): Account["games"][number] => ({
+    game: "lol",
+    region: "euw",
+    publicPath: null,
+    sync: synced,
+    ...overrides,
+  });
+  const riot = (overrides: Partial<Account> = {}) =>
+    account({
+      provider: "riot",
+      displayName: "Faker#KR1",
+      showsLibrary: false,
+      showsMatches: true,
+      steam: null,
+      sync: null,
+      games: [game()],
+      ...overrides,
+    });
+  const outage: GetUserGaming200 = { status: "unavailable", accounts: [riot({ games: [] })] };
+  const page = (...cards: ReturnType<typeof lolMatch>[]) => ({
+    status: "ok",
+    items: cards.map((card) => ({ linkId: "link-1", card })),
+    nextCursor: null,
+  });
+  const viewMatches = () => screen.findByRole("button", { name: m.riot_view_matches() });
+
+  it("opens the matches from the card and gives the focus and the address back", async () => {
+    riotAnswers.matches = page(lolMatch(), tftMatch());
+    const { router } = await renderProfile({
+      status: "ok",
+      accounts: [
+        riot({ games: [game({ publicPath: "/lol/euw/Faker-KR1" }), game({ game: "tft" })] }),
+      ],
+    });
+    expect(
+      await screen.findByRole("link", { name: m.riot_stats_link({ game: "LoL EUW" }) }),
+    ).toHaveAttribute("href", "https://stats.mytuums.com/lol/euw/Faker-KR1");
+    expect(screen.getByText("TFT EUW").closest("a")).toBeNull();
+
+    const user = userEvent.setup();
+    await user.click(await viewMatches());
+    const dialog = await screen.findByRole("dialog", { name: "Faker#KR1" });
+    expect(await within(dialog).findByText("Wukong")).toBeInTheDocument();
+    expect(within(dialog).queryByText(/Ionia/)).toBeNull();
+    expect(within(dialog).getAllByText(RIOT_DISCLAIMER)).toHaveLength(1);
+    // The viewer linked no Riot account, so there is nobody to compare with.
+    expect(within(dialog).queryByRole("tab")).toBeNull();
+
+    await user.click(within(dialog).getByRole("button", { name: "TFT" }));
+    await waitFor(() =>
+      expect(router.state.location.search).toEqual({ matches: "link-1", matchesGame: "tft" }),
+    );
+    expect(requests("/matches").at(-1)).toBe("/api/v1/users/alex/matches?game=tft");
+
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(router.state.location.search).toEqual({}));
+    expect(await viewMatches()).toHaveFocus();
+  });
+
+  it.each([
+    ["hidden matches", riot({ showsMatches: false }), m.riot_not_shared],
+    ["a first sync", riot({ games: [] }), m.riot_syncing],
+    [
+      "a failed first sync",
+      riot({ games: [game({ sync: { ...synced, status: "failed" } })] }),
+      m.riot_sync_failed,
+    ],
+  ] satisfies [string, Account, () => string][])(
+    "explains %s, with nothing to open",
+    async (_name, shown, message) => {
+      await renderProfile({ status: "ok", accounts: [shown] }, {}, "/@alex?matches=link-1");
+      const rail = await findRail();
+      expect(within(rail).getByText(message())).toBeInTheDocument();
+      expect(within(rail).queryByRole("button")).toBeNull();
+      expect(screen.queryByRole("dialog")).toBeNull();
+    },
+  );
+
+  it("keeps the dialog, its pages and its cursor through an outage, and goes on from there", async () => {
+    riotAnswers.matches = { ...page(lolMatch()), nextCursor: "second" };
+    const rendered = await renderProfile({ status: "ok", accounts: [riot()] });
+    const user = userEvent.setup();
+    await user.click(await viewMatches());
+    const dialog = await screen.findByRole("dialog", { name: "Faker#KR1" });
+    const more = await within(dialog).findByRole("button", { name: m.common_load_more() });
+
+    riotAnswers.matches = { status: "unavailable", items: [], nextCursor: null };
+    await refetchGaming(rendered, outage);
+    expect(await screen.findByText(m.profile_gaming_unavailable())).toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: "Faker#KR1" })).toBe(dialog);
+    await user.click(more);
+    expect(await within(dialog).findByText(m.gaming_error_unavailable())).toBeInTheDocument();
+    expect(within(dialog).getByText("Wukong")).toBeInTheDocument();
+
+    riotAnswers.matches = page(
+      lolMatch({ matchId: "EUW1_9", unit: { id: "Ahri", name: "Ahri", iconKey: null } }),
+    );
+    await user.click(within(dialog).getByRole("button", { name: m.common_try_again() }));
+    expect(await within(dialog).findByText("Ahri")).toBeInTheDocument();
+    expect(within(dialog).getByText("Wukong")).toBeInTheDocument();
+    expect(requests("/matches").slice(-2)).toEqual([
+      "/api/v1/users/alex/matches?cursor=second",
+      "/api/v1/users/alex/matches?cursor=second",
+    ]);
+
+    // The trigger is gone with the data; the card still takes the focus back.
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect((await findRail()).contains(document.activeElement)).toBe(true);
+  });
+
+  const ownRiotLink = { items: [{ linkId: "mine", provider: "riot", displayName: "Me#EUW" }] };
+
+  it("compares with a viewer who linked Riot too", async () => {
+    riotAnswers["gaming-accounts"] = ownRiotLink;
+    riotAnswers["shared-matches"] = {
+      status: "ok",
+      items: [
+        {
+          matchId: "EUW1_1",
+          game: "lol",
+          startedAt: lolMatch().startedAt,
+          sameTeam: false,
+          viewerCard: lolMatch({ result: "loss" }),
+          targetCard: lolMatch(),
+        },
+      ],
+      nextCursor: null,
+      total: 1000,
+      totalIsCapped: true,
+    };
+    const { router } = await renderProfile({ status: "ok", accounts: [riot()] });
+    const user = userEvent.setup();
+    await user.click(await viewMatches());
+    await user.click(await screen.findByRole("tab", { name: m.riot_tab_shared() }));
+    const dialog = screen.getByRole("dialog", { name: "Faker#KR1" });
+    expect(
+      await within(dialog).findByText(m.riot_shared_total_other({ count: "1,000+" })),
+    ).toBeInTheDocument();
+    for (const text of [
+      m.messages_you(),
+      "@alex",
+      m.match_win(),
+      m.match_loss(),
+      m.riot_opponents(),
+    ])
+      expect(within(dialog).getByText(text)).toBeInTheDocument();
+    expect(router.state.location.search).toEqual({ matches: "link-1", matchesTab: "shared" });
+  });
+
+  it("compares nobody with themselves", async () => {
+    riotAnswers["gaming-accounts"] = ownRiotLink;
+    riotAnswers.matches = page(lolMatch());
+    await renderProfile(
+      { status: "ok", accounts: [riot()] },
+      { id: "viewer-1" },
+      "/@alex?matches=link-1&matchesTab=shared",
+    );
+    const dialog = await screen.findByRole("dialog", { name: "Faker#KR1" });
+    expect(await within(dialog).findByText("Wukong")).toBeInTheDocument();
+    expect(within(dialog).queryByRole("tab")).toBeNull();
+    expect(requests("/shared-matches")).toEqual([]);
+  });
 });

@@ -12,7 +12,9 @@ import {
   quoteDraftAtom,
 } from "@/atoms/quote-composer";
 import { quoteDialogAtom } from "@/atoms/dialog-targets";
+import { clearMatchDraft } from "@/atoms/match-draft";
 import { clearVideoDraft } from "@/atoms/video-upload";
+import { PostMatchCard } from "@/components/match-summary";
 import { usePublishState } from "@/hooks/use-publish-state";
 import { viewerAtom } from "@/atoms/session";
 import { handleOf } from "@/lib/user";
@@ -51,6 +53,7 @@ export function QuoteDialog() {
         setAttachments([]);
         // A quote still to be sent owns its video: cancelling the upload would delete it.
         clearVideoDraft("quote-composer", pending.length === 0);
+        clearMatchDraft("quote-composer");
         for (const failed of mutations.findAll({ mutationKey: createQuoteKey, status: "error" }))
           mutations.remove(failed);
         setQuoted(null);
@@ -124,6 +127,7 @@ function QuoteDialogBody({ quoted }: { quoted: Post }) {
               </p>
             )}
             <PostAttachmentGrid attachments={quoted.attachments} />
+            {quoted.matchCard && <PostMatchCard card={quoted.matchCard.card} className="mt-2" />}
           </div>
         )}
 
@@ -131,11 +135,11 @@ function QuoteDialogBody({ quoted }: { quoted: Post }) {
           author={user}
           value={content}
           onValueChange={setContent}
-          onSubmit={(body, selectedAttachments, video) => {
+          onSubmit={(body, selectedAttachments, extra) => {
             createQuote.mutate({
               content: body,
               quotedPostId: quoted.id,
-              ...video,
+              ...extra,
               attachments: selectedAttachments?.map(({ file }) => file) ?? [],
             });
           }}
