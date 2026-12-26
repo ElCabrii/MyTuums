@@ -7,6 +7,7 @@ import {
   reportBackendFailure,
   reportGamingCallFailed,
   reportGamingIntentsDelivered,
+  reportGamingLinksReconciled,
   safeErrorDetails,
   sanitizeRoutePath,
   type EventSink,
@@ -245,6 +246,15 @@ describe("the gaming events", () => {
     };
     reportGamingCallFailed("server", { ...failure, ...extra }, sink);
     reportGamingIntentsDelivered({ ...counts, ...extra }, sink);
+    const drift = {
+      outcome: "refused",
+      listed: 40,
+      orphans: 30,
+      checked: 0,
+      outdated: 0,
+      missing: 0,
+    } as const;
+    reportGamingLinksReconciled({ ...drift, ...extra }, sink);
     expect(lines).toEqual([
       {
         method: "warn",
@@ -253,6 +263,10 @@ describe("the gaming events", () => {
       {
         method: "warn",
         event: { event: "gaming_intents_delivered", level: "warn", service: "jobs", ...counts },
+      },
+      {
+        method: "error",
+        event: { event: "gaming_links_reconciled", level: "error", service: "jobs", ...drift },
       },
     ]);
   });
@@ -267,6 +281,7 @@ describe("the gaming events", () => {
       "getUserGamingSummary",
       "getSteamLibrary",
       "requestRefresh",
+      "reconcileLinks",
     ]) {
       reportGamingCallFailed("jobs", { method, outcome: "threw", durationMs: 1 }, sink);
       expect(lines.at(-1)?.event.method).toBe(method);

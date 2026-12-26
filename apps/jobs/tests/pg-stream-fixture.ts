@@ -96,14 +96,41 @@ export default class StreamFixture extends WorkerEntrypoint<Env> {
   }
 }
 
+type Call = { requestId: string; deadline: string };
+const UNAVAILABLE = { ok: false, error: { code: "UNAVAILABLE" } };
+
 /** MyTuums-Gaming behind a real RPC binding: it records each call it answers. */
 export class GamingFixture extends WorkerEntrypoint<Env> {
-  async unlinkAccount(call: { requestId: string; deadline: string }, input: { linkId: string }) {
+  async unlinkAccount(call: Call, input: { linkId: string }) {
     await withRequestDatabase(this.env.DATABASE_URL, (request) =>
       request.db.execute(
         sql`insert into test_unlink (link_id, deadline) values (${input.linkId}, ${call.deadline})`,
       ),
     );
     return { ok: true, data: { removed: true } };
+  }
+
+  /** A test can make the next `remaining` calls of one method fail, as for Stream. */
+  async #isDown(method: string) {
+    const outage = await withRequestDatabase(this.env.DATABASE_URL, (request) =>
+      request.db.execute(
+        sql`update test_stream_outage set remaining = remaining - 1
+            where uid = ${method} and remaining > 0 returning uid`,
+      ),
+    );
+    return outage.rows.length > 0;
+  }
+
+  /** Two links, one on each page. MyTuums holds neither. */
+  async reconcileLinks(_call: Call, { cursor }: { cursor?: string }) {
+    if (await this.#isDown("reconcileLinks")) return UNAVAILABLE;
+    const linkIds = [cursor ? "OrphanOnPage0002" : "OrphanOnPage0001"];
+    return { ok: true, data: { linkIds, nextCursor: cursor ? null : linkIds[0] } };
+  }
+
+  /** It already applied revision 7 of every link. */
+  async updateLinkPreferences(_call: Call, { linkRevision }: { linkRevision: number }) {
+    if (await this.#isDown("updateLinkPreferences")) return UNAVAILABLE;
+    return { ok: true, data: { appliedRevision: Math.max(7, linkRevision) } };
   }
 }

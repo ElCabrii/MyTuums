@@ -15,8 +15,10 @@ export {
 export {
   reportGamingCallFailed,
   reportGamingIntentsDelivered,
+  reportGamingLinksReconciled,
   type GamingCallFailure,
   type GamingDeliveryCounts,
+  type GamingReconcileCounts,
 } from "./gaming.js";
 export { createDatabaseQueryTracer } from "./database.js";
 export {

@@ -110,7 +110,9 @@ export class MaintenanceWorkflow extends BaseMaintenance {
     const immediate = {
       do: (name, ...rest) => {
         const callback = rest.pop();
-        return step.do(name, { ...rest[0], retries: { limit: 0, delay: 0 } }, callback);
+        // The gaming link check is the one whose retry is tested.
+        const limit = /^(list-gaming-links|check-gaming-settings)-/.test(name) ? 1 : 0;
+        return step.do(name, { ...rest[0], retries: { limit, delay: 0 } }, callback);
       },
     };
     return super.run(event, immediate);
@@ -830,28 +832,90 @@ describe.skipIf(!reachable)("Postgres Workflows in workerd", () => {
       expect(
         await worker.scheduled({ scheduledTime: new Date(time), cron: "* * * * *" }),
       ).toMatchObject({ outcome: "ok" });
-    // The day's first tick: the catalog sync and the inventory missed theirs.
-    await tick(hour(4));
+    // The day's first tick: every job but the gaming check missed its own.
+    await tick(hour(5));
     await completed(await workflows.VIDEO_WORKFLOW.get(`video-${id}`));
-    await completed(await workflows.MAINTENANCE_WORKFLOW.get(`recover-${hour(4)}`));
+    await completed(await workflows.MAINTENANCE_WORKFLOW.get(`recover-${hour(5)}`));
     await completed(await workflows.GAME_SYNC_WORKFLOW.get(`games-${hour(0)}`));
     await completed(await workflows.MAINTENANCE_WORKFLOW.get(`inventory-${hour(3)}`));
     await completed(await workflows.MAINTENANCE_WORKFLOW.get(`prune-${hour(4)}-0`));
-    await logged("jobs_cron_heartbeat", "mode: 'ok'", "dispatched: 5");
+    await completed(await workflows.MAINTENANCE_WORKFLOW.get(`gaming-links-${hour(5)}`));
+    await logged("jobs_cron_heartbeat", "mode: 'ok'", "dispatched: 6");
     await logged("workflow_completed", "workflow: 'video'");
     await logged("daily_job_completed", "job: 'prune'", "durationMs: ");
+    // Both pages came over the real binding, and only counts are logged.
+    await logged("gaming_links_reconciled", "outcome: 'complete'", "listed: 2", "orphans: 2");
+    expect(JSON.stringify(logs)).not.toContain("OrphanOnPage");
     expect(
       await rows<{ state: string }>("select state from video where id = $1", [id]),
     ).toMatchObject([{ state: "failed" }]);
     expect(await rows("select * from notification where video_id = $1", [id])).toHaveLength(1);
-    expect(await rows("select * from job_intent")).toHaveLength(5);
-    await tick(hour(4));
+    expect(await rows("select * from job_intent")).toHaveLength(6);
+    await tick(hour(5));
     expect(await rows("select * from job_intent")).toHaveLength(0);
     // Later hours leave the jobs that ran alone.
-    await tick(hour(5));
-    expect(await rows("select id from job_intent")).toEqual([{ id: `recover-${hour(5)}` }]);
-    await completed(await workflows.MAINTENANCE_WORKFLOW.get(`recover-${hour(5)}`));
+    await tick(hour(6));
+    expect(await rows("select id from job_intent")).toEqual([{ id: `recover-${hour(6)}` }]);
+    await completed(await workflows.MAINTENANCE_WORKFLOW.get(`recover-${hour(6)}`));
+    // A minute run, this one at the latest, has delivered the unlinks the check queued.
+    expect(
+      await rows(
+        "select distinct link_id from test_unlink where link_id like 'Orphan%' order by link_id",
+      ),
+    ).toEqual([{ link_id: "OrphanOnPage0001" }, { link_id: "OrphanOnPage0002" }]);
   }, 300_000);
+
+  it("checks gaming settings through a short Gaming outage, and ends quietly in a long one", async () => {
+    const userId = randomUUID();
+    const linkId = "BannedPlayer0001";
+    await pool().query(
+      `insert into "user" (id, email, name, email_verified, banned) values ($1, $2, $3, true, true)`,
+      [userId, `${userId}@example.test`, "Synthetic banned player"],
+    );
+    await pool().query(
+      `insert into user_gaming_account
+         (link_id, user_id, provider, display_name, consented_at, consent_version)
+       values ($1, $2, 'steam', 'Synthetic player', now(), 'test')`,
+      [linkId, userId],
+    );
+    await pool().query("delete from gaming_sync_intent");
+    const check = async (offset: number) => {
+      logs.length = 0;
+      const id = `gaming-links-${Date.now() + offset}`;
+      await completed(
+        await workflows.MAINTENANCE_WORKFLOW.create({ id, params: { entityId: id } }),
+      );
+    };
+    const intentOf = () =>
+      rows("select desired_state, revision from gaming_sync_intent where link_id = $1", [linkId]);
+    try {
+      // More failures than the two tries of a step: its error crosses the engine as text only.
+      await pool().query(
+        "insert into test_stream_outage (uid, remaining) values ('updateLinkPreferences', 2)",
+      );
+      await check(0);
+      await logged("gaming_links_reconciled", "outcome: 'unavailable'", "checked: 0");
+      await logged("daily_job_completed", "job: 'gaming-links'");
+      expect(await intentOf()).toEqual([]);
+
+      // One failure in each pass costs a retry and nothing else.
+      await pool().query("delete from test_stream_outage where uid = 'updateLinkPreferences'");
+      await pool().query(
+        `insert into test_stream_outage (uid, remaining)
+         values ('reconcileLinks', 1), ('updateLinkPreferences', 1)`,
+      );
+      await check(1);
+      await logged("workflow_step_failed", "list-gaming-links-0", "GamingUnavailableError");
+      await logged("gaming_links_reconciled", "outcome: 'complete'", "listed: 2", "outdated: 1");
+      expect(await intentOf()).toEqual([{ desired_state: "paused", revision: 8 }]);
+      expect(JSON.stringify(logs)).not.toMatch(/BannedPlayer|OrphanOnPage/);
+    } finally {
+      await pool().query(
+        "delete from test_stream_outage where uid in ('reconcileLinks', 'updateLinkPreferences')",
+      );
+      await pool().query(`delete from "user" where id = $1`, [userId]);
+    }
+  }, 60_000);
 
   it("cleans R2 debt and reconciles orphans while retaining the live game cover", async () => {
     const storage = createR2Storage(workflows.MEDIA);

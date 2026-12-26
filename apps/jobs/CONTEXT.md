@@ -28,7 +28,7 @@ are in [docs/operations.md](../../docs/operations.md#resource-identities).
   `observedRun` hands each run a `safeStep` that does this: the step's label plus the
   error's class and code, and one `workflow_step_failed` per failed attempt.
 - Every Cron tick logs `jobs_cron_heartbeat` (`mode` is `ok` or `maintenance_skipped`)
-  or `jobs_cron_failed`. The game sync, inventory and pruning runs end with
+  or `jobs_cron_failed`. The game sync, inventory, pruning and gaming link runs end with
   `daily_job_completed` or `daily_job_failed`; alert on their absence.
 - Video polls reload current database state. Only an author-confirmed submission can
   publish. Cancellation, ownership and the database-clock deadline win over late
@@ -46,7 +46,7 @@ are in [docs/operations.md](../../docs/operations.md#resource-identities).
   (a duty that failed, a purge that skipped accounts) is read from its return value,
   never from a variable its callback changed.
 - Cron commits a stable maintenance intent before dispatch. The daily jobs are due at
-  00:00 (game sync), 03:00 (media inventory) and 04:00 UTC (pruning). Each full hour
+  00:00 (game sync), 03:00 (media inventory), 04:00 (pruning) and 05:00 UTC (gaming links). Each full hour
   commits an intent for every one already due that day, under the id of its due time,
   unless that Workflow instance exists: a missed minute costs an hour and not a day,
   and a run that finished or that an operator terminated is not started again. The
@@ -124,6 +124,21 @@ are in [docs/operations.md](../../docs/operations.md#resource-identities).
   }
   ```
 
+- The daily `gaming-links-*` instance runs `reconcileGamingLinks`: up to 50 steps of 1,000 links
+  Gaming lists (`list-gaming-links-<n>`), one step that queues the unlinks once the whole listing
+  passed the bulk guard (`unlink-gaming-orphans`), then up to 200 steps of 25 of Core's links, whose
+  settings it sends again five at a time (`check-gaming-settings-<n>`). Step results hold counts,
+  the cursor and the orphans, which are link IDs; no log does. No database connection is open during
+  a Gaming call. A step Gaming does not answer is tried four times; after that, or without the
+  binding, the run ends complete and the next day starts over. A database error fails the run like
+  any other. Each run logs `gaming_links_reconciled`, counts only. The rules are in
+  [packages/api/CONTEXT.md](../../packages/api/CONTEXT.md).
+- **Keep the `GAMING_API` calls of one step at 25 or fewer.** Cloudflare throws after
+  [32 Worker invocations in one request](https://developers.cloudflare.com/workers/runtime-apis/bindings/service-bindings/#limits),
+  and `limits.subrequests` does not raise that. Whether consecutive steps and step retries share the 32 is
+  undocumented and not verified: check it on preview
+  ([how](../../docs/operations.md#gaming-link-check)). If they do, the gaming check needs
+  continuation instances, as pruning has, as soon as more than about 25 links exist.
 - The daily pruning instance also runs `pruneModerationRecords` in each batch:
   resolved reports and moderation actions older than 12 months after their
   decision, 250 of each per step, never an open case or a ban in force

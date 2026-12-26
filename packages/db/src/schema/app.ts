@@ -1145,7 +1145,8 @@ export interface GamingSyncPayload {
 }
 
 /**
- * The latest state Gaming must reach for one link, written only by triggers.
+ * The latest state Gaming must reach for one link, written by triggers and, for a
+ * link only Gaming has, by the daily drift check.
  * No foreign key: the unlink must outlive the account it came from.
  */
 export const gamingSyncIntent = pgTable(

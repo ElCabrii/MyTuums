@@ -37,6 +37,7 @@ import {
   cleanupNativeAuthorizationCodes,
   purgeDeletedAccounts,
   deliverGamingIntents,
+  reconcileGamingLinks,
   queueDeletionReminders,
   monitorDispatchedJobs,
   createR2Storage,
@@ -63,6 +64,7 @@ import {
   formatSafeStepFailure,
   reportBackendFailure,
   reportGamingIntentsDelivered,
+  reportGamingLinksReconciled,
 } from "@my-tuums/observability";
 import { translateGameSummary } from "./translate-summary.js";
 
@@ -81,7 +83,7 @@ type PgJobsEnv = Omit<Env, "GAME_TRANSLATION_ENABLED" | "CONTENT_ERASURE"> & {
   GAME_TRANSLATION_ENABLED: string;
   WEB_PUSH_PRIVATE_JWK?: string;
   DATABASE_URL: string;
-  /** Not in the Wrangler configs until MyTuums-Gaming is deployed: a missing target fails the deploy. */
+  /** Bound in preview and production; the default build configuration has none. */
   GAMING_API?: Parameters<typeof deliverGamingIntents>[1];
 };
 
@@ -147,7 +149,7 @@ function withDb<T>(env: PgJobsEnv, work: (db: PgDatabase) => Promise<T>): Promis
 }
 
 type WorkflowName = "video" | "game-sync" | "maintenance";
-type DailyJob = "game-sync" | "inventory" | "prune";
+type DailyJob = "game-sync" | "inventory" | "prune" | "gaming-links";
 
 /**
  * What Workflows and Cron may persist or show of a failure: a fixed label with
@@ -375,7 +377,9 @@ export class GameSyncWorkflow extends WorkflowEntrypoint<PgJobsEnv, JobParams> {
 export class MaintenanceWorkflow extends WorkflowEntrypoint<PgJobsEnv, JobParams> {
   run(event: WorkflowEvent<JobParams>, step: WorkflowStep) {
     const { entityId } = event.payload;
-    const job = (["inventory", "prune"] as const).find((name) => entityId.startsWith(`${name}-`));
+    const job = (["inventory", "prune", "gaming-links"] as const).find((name) =>
+      entityId.startsWith(`${name}-`),
+    );
     return observedRun(event, "maintenance", job, (safeStep) =>
       this.#maintain(entityId, step, safeStep),
     );
@@ -385,7 +389,8 @@ export class MaintenanceWorkflow extends WorkflowEntrypoint<PgJobsEnv, JobParams
     await requireEnvironment(this.env);
     const prune = /^prune-(\d{13})-(\d{1,9})$/.exec(entityId);
     const inventory = /^inventory-\d{13}$/.test(entityId);
-    if (!/^recover-\d{13}$/.test(entityId) && !prune && !inventory)
+    const gamingLinks = /^gaming-links-\d{13}$/.test(entityId);
+    if (!/^recover-\d{13}$/.test(entityId) && !prune && !inventory && !gamingLinks)
       throw new Error("Invalid maintenance identifier.");
     if (inventory) {
       await step.do("reconcile-media", { timeout: "15 minutes" }, () =>
@@ -398,6 +403,21 @@ export class MaintenanceWorkflow extends WorkflowEntrypoint<PgJobsEnv, JobParams
           ),
         ),
       );
+    } else if (gamingLinks) {
+      const counts = await reconcileGamingLinks({
+        binding: this.env.GAMING_API,
+        withDb: (work) => withDb(this.env, work),
+        step: (name, work) =>
+          step.do(
+            name,
+            {
+              timeout: "5 minutes",
+              retries: { limit: 3, delay: "30 seconds", backoff: "exponential" },
+            },
+            () => safeStep(name, "Gaming link check is temporarily unavailable", work),
+          ),
+      });
+      reportGamingLinksReconciled(counts);
     } else if (prune) {
       const erase = isContentErasureOn(this.env.CONTENT_ERASURE);
       for (let batch = 0; batch < 100; batch += 1) {
@@ -594,6 +614,7 @@ const DAILY_JOBS = [
   { hour: 0, kind: "game-sync", id: (due: number) => `games-${due}` },
   { hour: 3, kind: "maintenance", id: (due: number) => `inventory-${due}` },
   { hour: 4, kind: "maintenance", id: (due: number) => `prune-${due}-0` },
+  { hour: 5, kind: "maintenance", id: (due: number) => `gaming-links-${due}` },
 ] as const;
 
 export default {

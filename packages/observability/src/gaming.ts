@@ -25,6 +25,18 @@ export interface GamingDeliveryCounts {
   oldestPendingHours: number;
 }
 
+export interface GamingReconcileCounts {
+  /** `refused`: so many links of Gaming are unknown here that Core itself looks wrong. */
+  outcome: "complete" | "truncated" | "unavailable" | "unbound" | "refused";
+  /** Links Gaming listed, and those of them Core does not have. */
+  listed: number;
+  orphans: number;
+  /** Links of Core that Gaming answered for, those it held newer settings for, and those it lost. */
+  checked: number;
+  outdated: number;
+  missing: number;
+}
+
 /** One call that got no usable answer. A refusal such as ALREADY_LINKED is an answer. */
 export function reportGamingCallFailed(
   service: "server" | "jobs",
@@ -50,6 +62,28 @@ export function reportGamingIntentsDelivered(counts: GamingDeliveryCounts, sink?
       failed,
       stuckAttemptsCleaned,
       oldestPendingHours,
+    },
+    sink,
+  );
+}
+
+/** One daily drift check of the jobs Worker. */
+export function reportGamingLinksReconciled(
+  { outcome, listed, orphans, checked, outdated, missing }: GamingReconcileCounts,
+  sink?: EventSink,
+): void {
+  const isClean = outcome === "complete" && orphans + outdated + missing === 0;
+  emitStructuredEvent(
+    {
+      event: "gaming_links_reconciled",
+      level: outcome === "refused" ? "error" : isClean ? "info" : "warn",
+      service: "jobs",
+      outcome,
+      listed,
+      orphans,
+      checked,
+      outdated,
+      missing,
     },
     sink,
   );
