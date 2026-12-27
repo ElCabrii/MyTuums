@@ -49,6 +49,7 @@ test("a linked Riot account shows its matches and puts one in a post until it is
   });
 
   await page.goto("/settings/account");
+  await page.getByRole("button", { name: "Link Riot Games", exact: true }).click();
   const consent = page.getByRole("checkbox", { name: /^I agree that MyTuums reads my Riot ID/ });
   const link = page.getByRole("button", { name: "Link Riot Games account" });
   await expect(consent).not.toBeChecked();
@@ -68,16 +69,15 @@ test("a linked Riot account shows its matches and puts one in a post until it is
   ).toBeVisible();
   await expect(page).toHaveURL("/settings/account");
 
-  const visibility = page.getByRole("group", { name: "Who can see this account" });
+  await page.getByRole("button", { name: "Manage Faker#KR1" }).click();
+  const visibility = page.getByRole("combobox", { name: "Who can see this account" });
   const showMatches = page.getByRole("switch", { name: "Show matches" });
-  await expect(visibility.getByRole("button", { name: "Only me" })).toHaveAttribute(
-    "aria-pressed",
-    "true",
-  );
+  await expect(visibility).toContainText("Only me");
   await expect(showMatches).not.toBeChecked();
   await expect(page.getByRole("switch", { name: "Public stats page" })).not.toBeChecked();
 
-  await visibility.getByRole("button", { name: "Everyone" }).click();
+  await visibility.click();
+  await page.getByRole("option", { name: "Everyone" }).click();
   await showMatches.click();
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByText("Settings saved.")).toBeVisible();
@@ -120,7 +120,8 @@ test("a linked Riot account shows its matches and puts one in a post until it is
   await expect(post.getByText("#2", { exact: true })).toBeVisible();
 
   await page.goto("/settings/account");
-  await page.getByRole("button", { name: /^Unlink \S*Faker#KR1\S*\?$/ }).click();
+  await page.getByRole("button", { name: "Manage Faker#KR1" }).click();
+  await page.getByRole("button", { name: "Unlink Faker#KR1" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Unlink", exact: true }).click();
   await expect(page.getByText("Account unlinked.")).toBeVisible();
 
