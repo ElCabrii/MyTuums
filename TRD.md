@@ -80,7 +80,7 @@ See CONTEXT.md and docs/architecture.md for detailed boundaries.
   `getSharedMatches`. Core uses all of it; a Gaming without the last three counts as an outage.
   Since `1.2.0` it also holds Steam achievements, as two counts per game and never which ones: `syncAchievements` in
   `updateLinkPreferences`, the counts and the `achievements` sort. On Core's routes, `PATCH` takes `syncAchievements`
-  (Steam only, otherwise 400), and `achievementsUnlocked`, `achievements` and that sort follow it (proposed).
+  (Steam only, otherwise 400), and `achievementsUnlocked`, `achievements` and that sort follow it.
 - A match in a post: `POST /api/v1/me/gaming-accounts/{linkId}/match-cards` with `{ matchId }` fetches the card and
   answers `{ token, expiresAt, matchCard }`. The token is HMAC-SHA256 over the user, the link, the card and an expiry
   ten minutes later, signed with `APPEAL_TOKEN_SECRET` under the purpose `match-card`. `POST /api/v1/posts` takes it as
@@ -132,7 +132,7 @@ pending deletion, an unlink) in `gaming_sync_intent`, in the same transaction as
 the change. That table has no foreign key, so an unlink survives the account.
 `achievements_consented_at` and `achievements_consent_version` (nullable, migration
 `0020_steam_achievements`) are the separate consent to Steam achievements and the setting
-at once: on while set. A CHECK keeps both or neither, and only on a Steam link (proposed).
+at once: on while set. A CHECK keeps both or neither, and only on a Steam link.
 
 `post_match_card` (migration `0019_post_match_card`) holds the Riot match a post
 shows, at most one per post: `post_id` (key), `link_id`, `version`, `game` (`lol` or
@@ -210,9 +210,9 @@ Follow TESTING_STRATEGY.md. Verify UI changes in a browser.
 
 ## Decisions log
 
-2026-12-27 — Steam achievements have a consent of their own, off by default, and the consent is the setting (proposed, waits for the owner's sign-off) — counts are more than the library somebody agreed to, so they are asked for separately, with the text in view beside the switch before Save (GDPR Art. 6(1)(a) and 7), and the same switch withdraws it (Art. 7(3)). Two nullable columns on the link hold the date and the version of the text, so no account can be "on" without the proof. A repeated `true` keeps the first date — rejected: one consent for the library and the achievements, a boolean beside the consent (the two can disagree), a dialog with a checkbox (a second step for a switch that Save already confirms).
+2026-12-27 — Steam achievements have a consent of their own, off by default, and the consent is the setting (owner approved) — counts are more than the library somebody agreed to, so they are asked for separately, with the text in view beside the switch before Save (GDPR Art. 6(1)(a) and 7), and the same switch withdraws it (Art. 7(3)). Two nullable columns on the link hold the date and the version of the text, so no account can be "on" without the proof. A repeated `true` keeps the first date — rejected: one consent for the library and the achievements, a boolean beside the consent (the two can disagree), a dialog with a checkbox (a second step for a switch that Save already confirms).
 
-2026-12-27 — Core hides achievement counts as soon as "off" is saved, and Gaming deletes them when the queued intent arrives, within minutes (proposed, waits for the owner's sign-off) — `PATCH` does not call Gaming, because that call could overtake or be overtaken by a ban's revision; the intent queue already orders and retries. Until it is delivered Gaming still answers the counts, so Core drops them for everyone, the owner included, and asks for `sort=achievements` as `playtime`, because the order alone would show which games are the most complete. The queue and the daily check always send `syncAchievements`, `false` included: Gaming takes a missing one for "unchanged" — rejected: calling Gaming from `PATCH`, trusting Gaming's answer during those minutes.
+2026-12-27 — Core hides achievement counts as soon as "off" is saved, and Gaming deletes them when the queued intent arrives, within minutes (owner approved) — `PATCH` does not call Gaming, because that call could overtake or be overtaken by a ban's revision; the intent queue already orders and retries. Until it is delivered Gaming still answers the counts, so Core drops them for everyone, the owner included, and asks for `sort=achievements` as `playtime`, because the order alone would show which games are the most complete. The queue and the daily check always send `syncAchievements`, `false` included: Gaming takes a missing one for "unchanged" — rejected: calling Gaming from `PATCH`, trusting Gaming's answer during those minutes.
 
 2026-12-26 — A match card never carries a post by itself, and a post with a video cannot have one (owner approved) — the card goes with the unlink, the opt-out or the 13 months, which would leave an empty post; and a video's post is published later by a job, so its card would wait in `video_submission`, where none of those reach it — rejected: a card-only post that becomes "Deleted post", a second copy of the card with its own deletion rules.
 
