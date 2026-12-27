@@ -107,11 +107,13 @@ app's build from the same origin.
   profile without accounts. A game's picture is `coverMediaPath` or the local placeholder, never a Steam URL.
 
 - **The reader's own numbers on a game's page arrive late and move nothing.** `game-page.tsx` loads
-  `game-personal-accounts.tsx` with `signedInChunk`, for signed-in readers only, so `/games/*` stays free of it
-  signed out; keep `steam-library.tsx` out of it too (`src/lib/achievement-count.ts` is what they share).
+  `game-personal-accounts.tsx` with `signedInChunk`, so a first-time visitor who is signed out downloads none of it. A
+  device that has had a session (`mytuums_returning`) may fetch the chunk early, but nothing personal is ever requested
+  while signed out; keep `steam-library.tsx` out of it too (`src/lib/achievement-count.ts` is what they share).
   From 640 px the section fills the second grid row beside the cover, one line per account, and below that it
   comes last. It renders nothing while it loads, fails or is empty: no skeleton and no empty state.
-  Its key matches `isUserGamingKey`, so a saved setting or an unlink refetches it.
+  Its key matches `isUserGamingKey`, so a change to a link refetches it. A saved setting or an unlink
+  also resets it first (`dropOwnGameData`): numbers already loaded must not outlive a refetch that fails.
 
 - **Composers share one media picker.** `src/components/composer-media-dialog.tsx`
   opens from Add media; `src/components/composer-form.tsx` accepts either images

@@ -1,8 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import { createStore } from "jotai";
 import type { GetOwnGameData200 } from "@/api/generated/model";
-import { installTestRestFetch } from "@/api/rest-client";
+import { installTestRestFetch, RestApiError } from "@/api/rest-client";
+import { removeGamingAccountAtom, updateGamingAccountAtom } from "@/atoms/gaming";
 import { sessionAtom } from "@/atoms/session";
 import { GamePage } from "@/components/game-page";
 import { GamePersonalAccounts } from "@/components/game-personal-accounts";
@@ -14,6 +15,7 @@ import { queryFixtures } from "@/test/query-fixtures";
 import { renderWithProviders } from "@/test/render";
 
 type Item = GetOwnGameData200["items"][number];
+type Store = ReturnType<typeof createStore>;
 
 const item = (overrides: Partial<Item> = {}): Item => ({
   linkId: "link-1",
@@ -92,10 +94,10 @@ describe("GamePersonalAccounts", () => {
 
   it("names each account of a provider that has several", async () => {
     const rows = await renderItems(item(), item({ linkId: "link-2", displayName: "Alyx" }));
-    expect(rows).toEqual([
-      expect.stringContaining("SteamGordon"),
-      expect.stringContaining("SteamAlyx"),
-    ]);
+    expect(rows).toEqual([expect.stringMatching(/^Gordon/), expect.stringMatching(/^Alyx/)]);
+    // The provider is said once, in the heading.
+    const title = m.game_accounts_title_provider({ provider: "Steam" });
+    expect(screen.getByRole("region", { name: title })).toBeInTheDocument();
     expect(screen.getByText("Alyx").tagName).toBe("BDI");
   });
 
@@ -106,8 +108,42 @@ describe("GamePersonalAccounts", () => {
     ]);
   });
 
-  it("goes stale with a change to a link, so an unlink or achievements turned off refetch it", () => {
+  it("goes stale with every change to a link, a new one included", () => {
     expect(isUserGamingKey(queryKey)).toBe(true);
+  });
+
+  it.each<[string, (store: Store) => Promise<void>]>([
+    [
+      "achievements are turned off",
+      async (store) => {
+        await store
+          .get(updateGamingAccountAtom)
+          .mutateAsync({ linkId: "link-1", settings: { syncAchievements: false } });
+      },
+    ],
+    [
+      "the account is unlinked",
+      async (store) => {
+        await store.get(removeGamingAccountAtom).mutateAsync({ linkId: "link-1" });
+      },
+    ],
+  ])("drops the old numbers when %s, even if the new ones never come", async (_case, change) => {
+    const queryClient = createTestQueryClient();
+    queryClient.setQueryData(queryKey, { status: "ok", items: [item()] });
+    const { store } = await renderAccounts(queryClient);
+    expect(region()).toBeInTheDocument();
+    rest.mockImplementation((_url, { method }) =>
+      method === "GET"
+        ? Promise.reject(new RestApiError(503, { code: "SERVICE_UNAVAILABLE", message: "down" }))
+        : Promise.resolve({ removed: true }),
+    );
+
+    await act(() => change(store));
+    await waitFor(() => expect(queryClient.getQueryState(queryKey)?.fetchFailureCount).toBe(1));
+    expect(queryClient.getQueryData(queryKey)).toBeUndefined();
+    await waitFor(() => expect(region()).not.toBeInTheDocument());
+    // Reset and invalidation share one request.
+    expect(rest.mock.calls.filter(([, { method }]) => method === "GET")).toHaveLength(1);
   });
 });
 

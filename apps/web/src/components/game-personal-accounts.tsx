@@ -17,15 +17,22 @@ export function GamePersonalAccounts({ slug, className }: { slug: string; classN
   const query = useAtomValue(ownGameDataAtomFamily(slug));
   if (!query.data || (query.isError && lostToError(query))) return null;
   const { items } = query.data;
-  if (items.length === 0) return null;
+  const [first] = items;
+  if (!first) return null;
+  // Several accounts of one provider: the heading names it, which leaves each line to the names.
+  const sharedProvider =
+    items.length > 1 && items.every(({ provider }) => provider === first.provider);
+  const title = sharedProvider
+    ? m.game_accounts_title_provider({ provider: PROVIDER_NAMES[first.provider] })
+    : m.game_accounts_title();
 
   return (
     <section aria-labelledby="game-accounts" className={cn("text-sm", className)}>
       <div className="flex items-center gap-1">
         <h2 id="game-accounts" className="text-foreground font-bold">
-          {m.game_accounts_title()}
+          {title}
         </h2>
-        <InfoTip label={m.settings_gaming_hint_label({ label: m.game_accounts_title() })}>
+        <InfoTip label={m.settings_gaming_hint_label({ label: title })}>
           {m.game_accounts_hint()}
         </InfoTip>
       </div>
@@ -36,13 +43,16 @@ export function GamePersonalAccounts({ slug, className }: { slug: string; classN
             (other) => other.provider === provider && other.linkId !== linkId,
           );
           return (
-            // One line beside the cover, where a second one could push the page down. A long name is
-            // cut first, down to its first letters, then the end of the achievements.
-            <li key={linkId} className="flex flex-wrap gap-x-3 sm:flex-nowrap">
-              <span className="text-foreground flex max-w-fit min-w-0 gap-1.5 sm:shrink-0 sm:grow sm:basis-24">
-                <span className="shrink-0">{PROVIDER_NAMES[provider]}</span>
+            // One line beside the cover, where a second one could push the page down. Only a name
+            // is ever cut there, never a number; below 640 px it wraps instead.
+            <li
+              key={linkId}
+              className="flex flex-wrap items-baseline gap-x-3 text-xs sm:flex-nowrap"
+            >
+              <span className="text-foreground flex min-w-0 gap-1.5 text-sm">
+                {!sharedProvider && <span className="shrink-0">{PROVIDER_NAMES[provider]}</span>}
                 {isOneOfSeveral && (
-                  <bdi className="truncate" title={displayName}>
+                  <bdi className="[overflow-wrap:anywhere] sm:truncate" title={displayName}>
                     {displayName}
                   </bdi>
                 )}
@@ -52,7 +62,7 @@ export function GamePersonalAccounts({ slug, className }: { slug: string; classN
                   {m.steam_summary_playtime({ time: formatPlaytime(playtimeMinutes, getLocale()) })}
                 </span>
               )}
-              {achievements && <span className="truncate">{achievementCount(achievements)}</span>}
+              {achievements && <span className="shrink-0">{achievementCount(achievements)}</span>}
               {/* Never "never played": Steam also answers 0 when it hides the play time. */}
               {!isPlayed && !achievements && (
                 <span className="shrink-0">{m.game_accounts_in_library()}</span>

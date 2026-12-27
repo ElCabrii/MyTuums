@@ -691,8 +691,8 @@ accounts to followers only.
 
 Achievements are the number each game has and the number the owner unlocked, never which ones.
 Their switch says before Save what saving agrees to, because it is a consent of its own.
-Whoever may browse the library then sees the counts. They take a couple of minutes to arrive, and
-the message after Save says so. Turning them off hides them at once and
+Whoever may browse the library then sees the counts. They start to arrive after a
+couple of minutes, as the message after Save says, and a large library takes longer. Turning them off hides them at once and
 deletes them within minutes.
 
 The owner can ask for a sync, which Gaming allows every 15 minutes, and can unlink at any
@@ -714,7 +714,7 @@ going back from a game returns to it. Links to the former Steam tab open the pos
 
 On a game's page, someone whose linked Steam accounts have that game sees "Your accounts": one line
 per account with its play time and, when achievements are on, how many they unlocked. The account's
-name shows only when several have the game. Without either number the line says "In your library", never
+name shows only when several have the game, and the heading then says "Your Steam accounts". Without either number the line says "In your library", never
 "Never played", because Steam can hide the play time. Nobody else ever sees this, and the owner sees it
 whatever the account shows others. It is missing when no account has the game and while Gaming is down.
 

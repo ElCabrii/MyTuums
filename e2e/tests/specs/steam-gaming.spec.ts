@@ -62,7 +62,7 @@ test("a linked Steam library shows on the profile until the account is unlinked"
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByText("Settings saved.")).toBeVisible();
 
-  await expect(page.getByText(/achievement counts take a couple of minutes/)).toBeVisible();
+  await expect(page.getByText(/achievement counts will start to arrive from Steam/)).toBeVisible();
 
   // On a game's page the numbers are the owner's alone.
   await page.goto("/games/doom");

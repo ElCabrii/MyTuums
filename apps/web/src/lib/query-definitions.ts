@@ -70,6 +70,7 @@ import {
   previewAppeal,
   searchModerationUsers,
   getGetSharedMatchesQueryKey,
+  getGetOwnGameDataQueryKey,
   getGetOwnGameDataQueryOptions,
   getGetUserGamingQueryOptions,
   getGetUserMatchesQueryKey,
@@ -525,6 +526,13 @@ export function userGamingQueryOptions(username: string) {
 /** What the viewer's own linked accounts hold of one game. */
 export function ownGameDataQueryOptions(slug: string) {
   return { ...getGetOwnGameDataQueryOptions(slug), retry: retryUnlessClientError };
+}
+
+const ownGameDataKeyStart = getGetOwnGameDataQueryKey("")[0];
+
+/** What the viewer's own accounts hold, of whichever game. */
+export function isOwnGameDataKey(queryKey: readonly unknown[]): boolean {
+  return String(queryKey[0]).startsWith(ownGameDataKeyStart);
 }
 
 /** Which slice of which Steam library: `q` is the search box, `matchedOnly` keeps games MyTuums has a page for. */

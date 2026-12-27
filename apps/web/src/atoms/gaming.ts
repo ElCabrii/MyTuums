@@ -29,6 +29,7 @@ import type {
 import { protectedProductReadyAtom } from "@/atoms/query-readiness";
 import {
   gamingAccountsQueryOptions,
+  isOwnGameDataKey,
   isUserGamingKey,
   matchesQueryOptions,
   ownGameDataQueryOptions,
@@ -127,6 +128,16 @@ function refetchProfiles(queryClient: QueryClient): void {
   void queryClient.invalidateQueries({ predicate: ({ queryKey }) => isUserGamingKey(queryKey) });
 }
 
+/**
+ * After a changed setting or an unlink. The numbers on a game's page go at once: refetching alone
+ * keeps the old ones on screen, for good when it fails. Reset comes first, so the invalidation
+ * joins its request instead of sending another.
+ */
+function dropOwnGameData(queryClient: QueryClient): void {
+  void queryClient.resetQueries({ predicate: ({ queryKey }) => isOwnGameDataKey(queryKey) });
+  refetchProfiles(queryClient);
+}
+
 function setAccounts(
   queryClient: QueryClient,
   update: (accounts: GamingAccount[]) => GamingAccount[],
@@ -188,7 +199,7 @@ export const updateGamingAccountAtom = atomWithMutation<
       setAccounts(queryClient, (accounts) =>
         accounts.map((account) => (account.linkId === saved.linkId ? saved : account)),
       );
-      refetchProfiles(queryClient);
+      dropOwnGameData(queryClient);
     },
   };
 });
@@ -206,7 +217,7 @@ export const removeGamingAccountAtom = atomWithMutation<
       setAccounts(queryClient, (accounts) =>
         accounts.filter((account) => account.linkId !== linkId),
       );
-      refetchProfiles(queryClient);
+      dropOwnGameData(queryClient);
       // The matches this account had in posts went with it.
       void queryClient.invalidateQueries({ queryKey: postListQueryKeyPrefix });
       void queryClient.invalidateQueries({ queryKey: threadQueryKeyPrefix });
