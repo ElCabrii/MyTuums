@@ -127,10 +127,14 @@ function setAccounts(
   );
 }
 
-/** Starts a sign-in at the provider and leaves for it. Send only what the person ticked. */
+/**
+ * Starts a sign-in at the provider and leaves for it. Send only what the person ticked.
+ * Its dialog stays open meanwhile, so an offline try fails at once instead of waiting.
+ */
 export const startGamingLinkAtom = atomWithMutation<StartGamingLink201, StartGamingLinkBody, Error>(
   () => ({
     mutationFn: (body) => startGamingLink(body),
+    networkMode: "always",
     onSuccess: ({ authorizeUrl }) => window.location.assign(authorizeUrl),
   }),
 );

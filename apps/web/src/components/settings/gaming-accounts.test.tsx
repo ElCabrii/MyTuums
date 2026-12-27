@@ -1,4 +1,5 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import { onlineManager } from "@tanstack/react-query";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createStore } from "jotai";
@@ -113,6 +114,23 @@ describe("GamingAccounts", () => {
     expect(screen.getByRole("dialog")).not.toHaveAttribute("data-closed");
 
     refuse(new Error("offline"));
+    await screen.findByRole("alert");
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
+  it("fails at once offline, so the dialog can be closed", async () => {
+    onlineManager.setOnline(false);
+    onTestFinished(() => onlineManager.setOnline(true));
+    rest.mockRejectedValue(new TypeError("Failed to fetch"));
+    await renderSection([]);
+    const user = userEvent.setup();
+    await user.click(rowButton(m.settings_linked_link(), "Steam"));
+    await user.click(await screen.findByRole("checkbox"));
+    await user.click(
+      screen.getByRole("button", { name: m.settings_gaming_link({ provider: "Steam" }) }),
+    );
+
     await screen.findByRole("alert");
     await user.keyboard("{Escape}");
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
