@@ -337,6 +337,9 @@ function GamingAccountItem({
     settings.publicStatsProfile !== account.publicStatsProfile ||
     settings.syncAchievements !== account.syncAchievements ||
     settings.showOnGamePages !== account.showOnGamePages;
+  const asksGamePages = settings.showOnGamePages && !account.showOnGamePages;
+  const isOnNoGamePage =
+    settings.showOnGamePages && (settings.visibility === "only_me" || !settings.showLibrary);
   // The accounts share each mutation, so a result belongs to the one that asked.
   const saveIsMine = update.variables?.linkId === linkId;
   const refreshIsMine = refresh.variables?.linkId === linkId;
@@ -448,10 +451,18 @@ function GamingAccountItem({
               disabled={update.isPending || (!settings.showLibrary && !settings.showOnGamePages)}
               onChange={(showOnGamePages) => setDraft({ ...draft, showOnGamePages })}
               notice={
-                settings.showOnGamePages &&
-                !account.showOnGamePages && (
+                (asksGamePages || isOnNoGamePage) && (
                   <>
-                    {m.settings_gaming_game_pages_consent()} <PrivacyPolicyLink />
+                    {asksGamePages && (
+                      <>
+                        {m.settings_gaming_game_pages_consent()} <PrivacyPolicyLink />{" "}
+                      </>
+                    )}
+                    {isOnNoGamePage && (
+                      <span className="block font-medium not-first:mt-1.5">
+                        {m.settings_gaming_game_pages_nobody()}
+                      </span>
+                    )}
                   </>
                 )
               }

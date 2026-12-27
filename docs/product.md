@@ -696,7 +696,7 @@ couple of minutes, as the message after Save says, and a large library takes lon
 deletes them within minutes.
 
 The owner can ask for a sync, which Gaming allows every 15 minutes, and can unlink at any
-time: the synced data is then deleted, and an account linked again starts with its settings off. A library that stays private on Steam is deleted after
+time: the synced data is then deleted, and an account linked again starts with its settings off, "Show on game pages" included. A library that stays private on Steam is deleted after
 7 days, or 8 if Steam cannot be read; the link and the Steam name stay until the unlink. Unlinking a Riot account also removes
 its matches from the owner's posts. A ban or a pending account deletion pauses
 syncing, and the account purge unlinks. If Gaming is down, profiles still list the
@@ -725,8 +725,9 @@ accounts is one line, for the account they played most. Only people who turned o
 appear. That switch is off by default, says before Save what saving agrees to, and can be turned on only while the
 library is shown. They must also show that account and its library to the reader, who has to follow them: a pending
 request is not enough. Turning it off, a block, a ban or the end of the follow hides them at once. Only the reader sees
-this list. It is missing when nobody is in it and while Gaming is down, and it checks the 200 Steam accounts of
-the latest follows, so the count then ends in "+".
+this list. It is missing when nobody is in it and while Gaming is down. It checks at most 200 Steam accounts that
+may appear, those of the latest follows first. When there are more, the line that counts the others ends in "+",
+as in "and 188+ more"; without that line there is no "+".
 
 Each Riot account has a card with its Riot ID and its games, linked to their public page when
 there is one. The card opens the recent League of Legends and Teamfight Tactics matches of that

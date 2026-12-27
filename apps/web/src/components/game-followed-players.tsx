@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef } from "react";
 import { useAtomValue } from "jotai";
 import { cn } from "cn";
 import type { GetFollowedGamePlayers200 } from "@/api/generated/model";
@@ -20,15 +21,25 @@ export function GameFollowedPlayers({ slug, className }: { slug: string; classNa
   const own = useAtomValue(ownGameDataAtomFamily(slug));
   const query = useAtomValue(followedGamePlayersAtomFamily(slug));
   // On a phone the viewer's own accounts are right above and must not push this down later.
-  if (own.isPending || !query.data || (query.isError && lostToError(query))) return null;
-  const { items, total, totalIsCapped } = query.data;
-  if (items.length === 0) return null;
+  const page = own.isPending || (query.isError && lostToError(query)) ? undefined : query.data;
+  const heading = useRef<HTMLHeadingElement>(null);
+  const focusedId = useRef<string>(null);
+  // Unfollowing from a row's hover card removes the row, and the focus with it.
+  useLayoutEffect(() => {
+    const id = focusedId.current;
+    if (id === null || page?.items.some(({ user }) => user.id === id)) return;
+    focusedId.current = null;
+    if (document.activeElement !== document.body) return;
+    (heading.current ?? document.getElementById("game-title"))?.focus();
+  }, [page]);
+  if (!page || page.items.length === 0) return null;
+  const { items, total, totalIsCapped } = page;
   const title = m.game_following_title();
 
   return (
     <section aria-labelledby="game-following" className={cn("text-sm", className)}>
       <div className="flex items-center gap-1">
-        <h2 id="game-following" className="text-foreground font-bold">
+        <h2 ref={heading} id="game-following" tabIndex={-1} className="text-foreground font-bold">
           {title}
         </h2>
         <InfoTip label={m.settings_gaming_hint_label({ label: title })}>
@@ -37,7 +48,15 @@ export function GameFollowedPlayers({ slug, className }: { slug: string; classNa
       </div>
       <ul className="mt-2 grid grid-cols-1 gap-x-6 gap-y-3 sm:grid-cols-2">
         {items.map((player) => (
-          <Player key={player.user.id} {...player} />
+          <li
+            key={player.user.id}
+            className="flex min-w-0 items-center gap-2.5"
+            // React also passes on the focus events of the row's hover card, which is drawn elsewhere.
+            onFocus={() => (focusedId.current = player.user.id)}
+            onBlur={() => (focusedId.current = null)}
+          >
+            <Player {...player} />
+          </li>
         ))}
       </ul>
       {total > items.length && (
@@ -57,7 +76,7 @@ function Player({
   const handle = handleOf(user) ?? "";
   const isPlayed = playtimeMinutes > 0;
   return (
-    <li className="flex min-w-0 items-center gap-2.5">
+    <>
       <UserAvatar user={user} alt="" className="size-8 shrink-0" sizes="32px" />
       <div className="min-w-0 flex-1">
         <ProfileLink
@@ -81,7 +100,7 @@ function Player({
           {!isPlayed && !achievements && <span>{m.game_following_in_library()}</span>}
         </p>
       </div>
-    </li>
+    </>
   );
 }
 

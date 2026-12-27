@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { createStore } from "jotai";
 import type { GetFollowedGamePlayers200, GetOwnGameData200 } from "@/api/generated/model";
 import { installTestRestFetch, RestApiError } from "@/api/rest-client";
@@ -15,7 +16,7 @@ import {
 } from "@/lib/query-definitions";
 import { m } from "@/paraglide/messages.js";
 import { setTestSession, signedInSession } from "@/test/auth-fixture";
-import { createTestQueryClient, makeGamePageData } from "@/test/factories";
+import { createTestQueryClient, makeGamePageData, makeProfile } from "@/test/factories";
 import { queryFixtures } from "@/test/query-fixtures";
 import { renderWithProviders } from "@/test/render";
 
@@ -203,6 +204,41 @@ describe("the game's page", () => {
     const section = await screen.findByRole("region", { name: m.game_following_title() });
     expect(within(section).getByRole("listitem")).toHaveTextContent("@ada");
   });
+
+  it.each([
+    ["the section's heading", ["ada", "bo"], m.game_following_title()],
+    ["the game's name when the list is empty", ["ada"], "Hades"],
+  ])(
+    "moves the focus of a row unfollowed from its hover card to %s",
+    async (_case, ids, focusedHeading) => {
+      const user = userEvent.setup();
+      const queryClient = seeded();
+      queryFixtures(queryClient).profile.data(
+        "ada",
+        makeProfile({ id: "ada", username: "ada", viewerIsFollowing: true }),
+      );
+      let following = ids;
+      rest.mockImplementation((url, { method }) => {
+        if (method === "DELETE") {
+          following = ids.filter((id) => id !== "ada");
+          return Promise.resolve({ userId: "ada", followerCount: 0, viewerIsFollowing: false });
+        }
+        return Promise.resolve(
+          url.includes("/me/following/games/")
+            ? page(following.map((id) => player(id)))
+            : { status: "ok", items: [] },
+        );
+      });
+      await renderWithProviders(<GamePage slug="hades" />, { queryClient, signedInAs: true });
+
+      await user.hover(await screen.findByRole("link", { name: /@ada/ }));
+      const unfollow = await screen.findByRole("button", { name: m.follow_action() });
+      await user.click(unfollow);
+      await waitFor(() => expect(screen.queryByText("@ada")).toBeNull());
+      expect(unfollow).not.toBeInTheDocument();
+      expect(screen.getByRole("heading", { name: focusedHeading })).toHaveFocus();
+    },
+  );
 
   it("asks for nothing and shows nothing to a signed-out reader", async () => {
     await renderWithProviders(<GamePage slug="hades" />, { queryClient: seeded() });
