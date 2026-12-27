@@ -1067,7 +1067,7 @@ export const gameCatalogLease = pgTable(
 /**
  * A gaming account this user linked. MyTuums-Gaming owns the provider identity
  * and the synced data; Core keeps the consent and who may see what. Triggers
- * (0017) turn every change Gaming must know into a `gaming_sync_intent`.
+ * (0017, 0020) turn every change Gaming must know into a `gaming_sync_intent`.
  */
 export const userGamingAccount = pgTable(
   "user_gaming_account",
@@ -1091,6 +1091,9 @@ export const userGamingAccount = pgTable(
     revision: integer("revision").notNull().default(1),
     consentedAt: ts("consented_at").notNull(),
     consentVersion: text("consent_version").notNull(),
+    /** Steam only: achievements are on while this is set, so the setting and its consent cannot disagree. */
+    achievementsConsentedAt: ts("achievements_consented_at"),
+    achievementsConsentVersion: text("achievements_consent_version"),
     createdAt: ts("created_at").notNull().defaultNow(),
   },
   (t) => [
@@ -1100,6 +1103,10 @@ export const userGamingAccount = pgTable(
       sql`${t.visibility} in ('everyone', 'followers', 'only_me')`,
     ),
     check("user_gaming_account_revision", sql`${t.revision} >= 1`),
+    check(
+      "user_gaming_account_achievements",
+      sql`(${t.achievementsConsentedAt} is null) = (${t.achievementsConsentVersion} is null) and (${t.achievementsConsentedAt} is null or ${t.provider} = 'steam')`,
+    ),
     index("user_gaming_account_user_idx").on(t.userId, t.createdAt, t.linkId),
   ],
 );
@@ -1174,6 +1181,7 @@ export const gamingLinkAttempt = pgTable(
 export interface GamingSyncPayload {
   publicProfile?: boolean;
   syncLibrary?: boolean;
+  syncAchievements?: boolean;
 }
 
 /**

@@ -141,6 +141,13 @@
       "when": 1798308201794,
       "tag": "0019_post_match_card",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1798382249129,
+      "tag": "0020_steam_achievements",
+      "breakpoints": true
     }
   ]
 }

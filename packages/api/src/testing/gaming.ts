@@ -40,7 +40,8 @@ export function matchCardFixture(changes: Partial<MatchCardDto> = {}): MatchCard
 /**
  * MyTuums-Gaming in memory. Like the real one it parses each call with the
  * contract, so an input the service would refuse throws here. `answers`
- * replaces what single methods do.
+ * replaces what single methods do. It always answers achievement counts, like the
+ * real one before it has heard that they were turned off, so hiding them is Core's work.
  */
 export function fakeGaming(answers: Partial<GamingInternalService> = {}) {
   const calls: { method: string; linkId?: string }[] = [];
@@ -99,7 +100,7 @@ export function fakeGaming(answers: Partial<GamingInternalService> = {}) {
                       sync,
                     })),
                   }
-                : { steam: { gameCount: 2, totalPlaytimeMinutes: 90 } }),
+                : { steam: { gameCount: 2, totalPlaytimeMinutes: 90, achievementsUnlocked: 12 } }),
             };
           }),
         },
@@ -109,7 +110,13 @@ export function fakeGaming(answers: Partial<GamingInternalService> = {}) {
         ok: true,
         data: {
           items: [
-            { appId: 70, name: "Half-Life", igdbId: 231, playtimeMinutes: 60 },
+            {
+              appId: 70,
+              name: "Half-Life",
+              igdbId: 231,
+              playtimeMinutes: 60,
+              achievements: { unlocked: 12, total: 50 },
+            },
             { appId: 71, name: "Not in our catalog", igdbId: 999, playtimeMinutes: 20 },
             { appId: 72, name: "Unmatched", igdbId: null, playtimeMinutes: 10 },
           ].map((item) => ({ ...item, playtime2wMinutes: 0, lastPlayedAt: null })),

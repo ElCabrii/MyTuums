@@ -593,6 +593,61 @@ describe("managing a link", () => {
     ]);
   });
 
+  it("turns achievements on and off with the consent itself, and only for Steam", async () => {
+    const owner = await createTestUser();
+    const linkId = await seedLink(owner);
+    const riot = await seedLink(owner, { provider: "riot" });
+    // Nothing but the queue tells Gaming: a call from here could overtake a ban's revision.
+    const { service, calls } = fakeGaming();
+    const patch = (link: string, body: { syncAchievements: boolean; visibility?: string }) =>
+      restRequest(`${ACCOUNTS}/${link}`, jsonRequest("PATCH", body), owner, { gaming: service });
+    const saved = async (syncAchievements: boolean) =>
+      gamingAccountSchema.parse(await (await patch(linkId, { syncAchievements })).json());
+    const consentOf = async (link: string) => {
+      const [row] = await db
+        .select({
+          at: userGamingAccount.achievementsConsentedAt,
+          version: userGamingAccount.achievementsConsentVersion,
+        })
+        .from(userGamingAccount)
+        .where(eq(userGamingAccount.linkId, link));
+      return row;
+    };
+    const none = { at: null, version: null };
+    expect(await consentOf(linkId)).toEqual(none);
+
+    expect(await saved(true)).toMatchObject({ syncAchievements: true });
+    const consent = await consentOf(linkId);
+    expect(consent?.at).toBeInstanceOf(Date);
+    expect(consent?.version).toBe("2026-12-27.1");
+    expect(await intentOf(linkId)).toMatchObject({
+      revision: 2,
+      payload: { syncAchievements: true },
+    });
+    // A repeated save must not replace the proof of when they agreed.
+    await saved(true);
+    expect(await consentOf(linkId)).toEqual(consent);
+
+    expect(await saved(false)).toMatchObject({ syncAchievements: false });
+    expect(await consentOf(linkId)).toEqual(none);
+    expect(await intentOf(linkId)).toMatchObject({
+      revision: 3,
+      payload: { syncAchievements: false },
+    });
+
+    for (const syncAchievements of [true, false]) {
+      const refused = await patch(riot, { syncAchievements, visibility: "everyone" });
+      expect(await refusal(refused)).toMatchObject({ status: 400, code: "BAD_REQUEST" });
+    }
+    expect(await consentOf(riot)).toEqual(none);
+    expect(await intentOf(riot)).toMatchObject({ revision: 1 });
+    const list = await restRequest(ACCOUNTS, {}, owner);
+    expect(gamingAccountsPageSchema.parse(await list.json()).items).toContainEqual(
+      expect.objectContaining({ linkId: riot, visibility: "only_me", syncAchievements: false }),
+    );
+    expect(calls).toEqual([]);
+  });
+
   it("changes nothing once the account is being deleted", async () => {
     const owner = await createTestUser();
     const linkId = await seedLink(owner);
@@ -843,6 +898,43 @@ describe("a profile's gaming accounts", () => {
 });
 
 describe("a Steam library", () => {
+  it("hides achievements from everyone, their order included, as soon as they are off", async () => {
+    const [owner, viewer] = await Promise.all([createTestUser(), createTestUser()]);
+    const linkId = await seedLink(owner, { visibility: "everyone", showLibrary: true });
+    // `fakeGaming` still answers the counts: the withdrawal reaches the real one minutes later.
+    const { service } = fakeGaming();
+    const sorts: string[] = [];
+    const gaming: GamingInternalService = {
+      ...service,
+      getSteamLibrary: (call, query) => {
+        sorts.push(query.sort);
+        return service.getSteamLibrary(call, query);
+      },
+    };
+    const save = (syncAchievements: boolean) =>
+      restRequest(`${ACCOUNTS}/${linkId}`, jsonRequest("PATCH", { syncAchievements }), owner);
+    const shown = async (account: TestUser) => {
+      const card = userGamingSchema.parse(await (await readGaming(account, owner, gaming)).json());
+      const library = steamLibraryPageSchema.parse(
+        await (await readLibrary(account, owner, gaming, "?sort=achievements")).json(),
+      );
+      return {
+        unlocked: card.accounts[0].steam?.achievementsUnlocked,
+        games: library.items.map(({ achievements }) => achievements),
+        sort: sorts.at(-1),
+      };
+    };
+    const on = { unlocked: 12, games: [{ unlocked: 12, total: 50 }, null, null] };
+    const off = { unlocked: null, games: [null, null, null], sort: "playtime" };
+
+    for (const account of [owner, viewer]) expect(await shown(account)).toEqual(off);
+    expect((await save(true)).status).toBe(200);
+    for (const account of [owner, viewer])
+      expect(await shown(account)).toEqual({ ...on, sort: "achievements" });
+    expect((await save(false)).status).toBe(200);
+    for (const account of [owner, viewer]) expect(await shown(account)).toEqual(off);
+  });
+
   it("joins our game pages, and passes the filters on", async () => {
     const [owner, viewer] = await Promise.all([createTestUser(), createTestUser()]);
     const first = await seedLink(owner, {

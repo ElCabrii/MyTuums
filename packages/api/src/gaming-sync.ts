@@ -7,7 +7,7 @@ import { createGamingClient, type GamingClient } from "./gaming-client.js";
 import { runSql } from "./sql.js";
 
 /**
- * Tells MyTuums-Gaming what the triggers queued (0017): settings, pauses and
+ * Tells MyTuums-Gaming what the triggers queued (0017, 0020): settings, pauses and
  * unlinks. Core never gives an intent up, because an unlink is the deletion of
  * someone's data; `oldestPendingHours` is what shows a stuck one.
  */
@@ -75,6 +75,8 @@ async function send(
     linkRevision: revision,
     publicProfile: payload.publicProfile === true,
     syncLibrary: payload.syncLibrary === true,
+    // Always said: Gaming keeps the counts it has when this is missing.
+    syncAchievements: payload.syncAchievements === true,
     paused: desiredState === "paused",
   });
   if (updated.ok) return "delivered";

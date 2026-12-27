@@ -24,7 +24,7 @@ const account = (overrides: Partial<Account> = {}): Account => ({
   showsLibrary: true,
   showsMatches: false,
   games: [],
-  steam: { gameCount: 2, totalPlaytimeMinutes: 600 },
+  steam: { gameCount: 2, totalPlaytimeMinutes: 600, achievementsUnlocked: null },
   sync: synced,
   ...overrides,
 });
@@ -68,6 +68,7 @@ async function renderProfile(
             playtimeMinutes: 90,
             playtime2wMinutes: 0,
             lastPlayedAt: null,
+            achievements: null,
             game: null,
           },
         ],
@@ -247,6 +248,69 @@ describe("ProfileGamingRail", () => {
       expect((await findRail()).contains(document.activeElement)).toBe(true);
     },
   );
+
+  it.each([null, 0])(
+    "sorts an open library by play time again when its achievements go from 812 to %s",
+    async (achievementsUnlocked) => {
+      const counts = (unlocked: number | null) => ({
+        gameCount: 2,
+        totalPlaytimeMinutes: 600,
+        achievementsUnlocked: unlocked,
+      });
+      const rendered = await renderProfile(
+        { status: "ok", accounts: [account({ steam: counts(812) })] },
+        {},
+        OPEN,
+      );
+      const user = userEvent.setup();
+      const dialog = await screen.findByRole("dialog", { name: "Gordon" });
+      const unlocked = m.steam_summary_achievements_other({ count: "812" });
+      expect(dialog).toHaveTextContent(unlocked);
+      const sort = await within(dialog).findByRole("button", {
+        name: m.steam_sort_achievements(),
+      });
+      await user.click(sort);
+      await waitFor(() => expect(requests("/steam-library").at(-1)).toContain("sort=achievements"));
+
+      await refetchGaming(rendered, {
+        status: "ok",
+        accounts: [account({ steam: counts(achievementsUnlocked) })],
+      });
+      await waitFor(() => expect(sort).not.toBeInTheDocument());
+      expect(within(dialog).getByRole("button", { name: m.steam_sort_playtime() })).toHaveAttribute(
+        "aria-pressed",
+        "true",
+      );
+      expect(await within(dialog).findByText("Game of link-1")).toBeInTheDocument();
+      // Neither the card nor the dialog's heading says "0 achievements".
+      expect(document.body).not.toHaveTextContent(/achievement/i);
+    },
+  );
+
+  it("keeps an open library sorted by achievements, and its pages, through an outage", async () => {
+    const steam = { gameCount: 2, totalPlaytimeMinutes: 600, achievementsUnlocked: 812 };
+    const rendered = await renderProfile(
+      { status: "ok", accounts: [account({ steam })] },
+      {},
+      OPEN,
+    );
+    const dialog = await screen.findByRole("dialog", { name: "Gordon" });
+    const sort = await within(dialog).findByRole("button", { name: m.steam_sort_achievements() });
+    await userEvent.setup().click(sort);
+    await waitFor(() => expect(requests("/steam-library").at(-1)).toContain("sort=achievements"));
+    expect(await within(dialog).findByText("Game of link-1")).toBeInTheDocument();
+    const asked = requests("/steam-library").length;
+
+    await refetchGaming(rendered, {
+      status: "unavailable",
+      accounts: [account({ steam: null, sync: null })],
+    });
+    expect(await screen.findByText(m.profile_gaming_unavailable())).toBeInTheDocument();
+    expect(sort).toBeInTheDocument();
+    expect(sort).toHaveAttribute("aria-pressed", "true");
+    expect(within(dialog).getByText("Game of link-1")).toBeInTheDocument();
+    expect(requests("/steam-library")).toHaveLength(asked);
+  });
 
   it("closes an open library that its owner stops sharing", async () => {
     const rendered = await renderProfile({ status: "ok", accounts: [account()] }, {}, OPEN);

@@ -320,7 +320,7 @@ const NEW_TABLES = {
   },
   user_gaming_account: {
     columns:
-      "link_id, user_id, provider, display_name, visibility, show_ranks, show_library, show_matches, public_stats_profile, revision, consented_at, consent_version, created_at",
+      "link_id, user_id, provider, display_name, visibility, show_ranks, show_library, show_matches, public_stats_profile, revision, consented_at, consent_version, achievements_consented_at, achievements_consent_version, created_at",
     reason: "a linked gaming account: the owner's consent and who may see what",
   },
   post_match_card: {

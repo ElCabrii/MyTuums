@@ -69,7 +69,11 @@ describe("deliverGamingIntents", () => {
     const unlinked = await seedLink(leaving);
     await db
       .update(userGamingAccount)
-      .set({ publicStatsProfile: true })
+      .set({
+        publicStatsProfile: true,
+        achievementsConsentedAt: new Date(),
+        achievementsConsentVersion: "test",
+      })
       .where(eq(userGamingAccount.linkId, active));
     await db.update(user).set({ banned: true }).where(eq(user.id, banned.id));
     // The account purge: the link goes with the account.
@@ -91,8 +95,22 @@ describe("deliverGamingIntents", () => {
     });
     expect(settings).toEqual(
       expect.arrayContaining([
-        { linkId: active, linkRevision: 2, publicProfile: true, syncLibrary: true, paused: false },
-        { linkId: paused, linkRevision: 2, publicProfile: false, syncLibrary: true, paused: true },
+        {
+          linkId: active,
+          linkRevision: 2,
+          publicProfile: true,
+          syncLibrary: true,
+          syncAchievements: true,
+          paused: false,
+        },
+        {
+          linkId: paused,
+          linkRevision: 2,
+          publicProfile: false,
+          syncLibrary: true,
+          syncAchievements: false,
+          paused: true,
+        },
       ]),
     );
     expect(calls).toContainEqual({ method: "unlinkAccount", linkId: unlinked });

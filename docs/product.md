@@ -682,11 +682,17 @@ that gets the account; nothing is linked before that. An account somebody else l
 own account again returns the existing link.
 
 A new link is visible to its owner only and shares no library and no matches. For each link the owner chooses
-who sees it (everyone, followers, only me). A Steam link also has a choice for its library; a
+who sees it (everyone, followers, only me). A Steam link also has a choice for its library and
+one for achievements; a
 Riot link has one for its matches and one for a public page on stats.mytuums.com, which anyone
 can open. All of them start off. Others see the number of games, play time
 and sync state only when the library is shown. A private profile shows its
 accounts to followers only.
+
+Achievements are the number each game has and the number the owner unlocked, never which ones.
+Their switch says before Save what saving agrees to, because it is a consent of its own.
+Whoever may browse the library then sees the counts. Turning them off hides them at once and
+deletes them within minutes.
 
 The owner can ask for a sync, which Gaming allows every 15 minutes, and can unlink at any
 time: the synced data is then deleted. A library that stays private on Steam is deleted after
@@ -698,9 +704,9 @@ linked accounts, without their data.
 Gaming accounts sit beside the profile, under the favorite games, and never among
 the tabs of its posts. On a narrow screen both come between the profile header and
 the posts. A profile with no account to show the viewer has no such section. Each Steam
-account has a card with its name, number of games and play time, or the reason its
-games cannot be shown. The card opens the library in a dialog, sorted by play time, last
-played or name, searched by name, or narrowed to the games MyTuums has a page
+account has a card with its name, number of games, play time and any achievements unlocked, or
+the reason its games cannot be shown. The card opens the library in a dialog, sorted by play time, last
+played, name or, when any is unlocked, by how complete the achievements are, searched by name, or narrowed to the games MyTuums has a page
 for. Those link to their page and use its cover; any other game has a local
 placeholder, never a picture from Steam. The address names the open library, so
 going back from a game returns to it. Links to the former Steam tab open the posts.

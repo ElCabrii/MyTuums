@@ -201,6 +201,13 @@ error-code enum for it.
   `postMatchCardSelection()` with `postAttachments`, under the same owner columns, so both hide together. The
   token does not count as content, in `checkPostCreate` as in `editPost`, because the card can go before the post.
   Moderation views and notifications have no `matchCard`. `rest-match-cards.int.test.ts` covers every surface.
+- **Steam achievements are on only while `achievements_consented_at` is set.** `updateGamingAccount` writes
+  it with `ACHIEVEMENTS_CONSENT_VERSION` (change that when the text `settings_gaming_achievements_consent`
+  changes meaning) and never calls Gaming: the trigger queues it. `gaming-sync.ts` and
+  `gaming-reconcile.ts` always send `syncAchievements`, because Gaming reads a missing one as "unchanged".
+  Gaming answers the counts until it has heard, so `readUserGaming` and `readSteamLibrary` drop them, and
+  the latter asks for `sort=achievements` as `playtime`. `fakeGaming` always answers counts, so the
+  suites fail if Core stops hiding them.
 - **Riot matches are decided in Core first.** `src/gaming-matches.ts` reads the links through
   `visibleGamingAccounts` and `showMatches` before it calls Gaming, so a hidden or locked profile costs no call.
 - **A posted match card lasts 13 months from the match.** `pruneExpiredPostMatchCards`

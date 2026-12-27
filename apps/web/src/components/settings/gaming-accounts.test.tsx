@@ -25,6 +25,7 @@ const account = (overrides: Partial<GamingAccount> = {}): GamingAccount => ({
   showLibrary: false,
   showMatches: false,
   publicStatsProfile: false,
+  syncAchievements: false,
   createdAt: "2026-12-24T00:00:00.000Z",
   ...overrides,
 });
@@ -230,6 +231,47 @@ describe("GamingAccounts", () => {
     expect(screen.getByText(m.settings_gaming_visible_everyone())).toBeInTheDocument();
   });
 
+  it("says beside the achievements switch what saving agrees to, or deletes", async () => {
+    rest.mockResolvedValue(account({ syncAchievements: true }));
+    await renderSection([account()]);
+    const user = userEvent.setup();
+    const manage = rowButton(m.settings_linked_manage(), "Gordon");
+    await user.click(manage);
+    const achievements = screen.getByRole("switch", {
+      name: m.settings_gaming_achievements_label(),
+    });
+    expect(achievements).not.toBeChecked();
+    expect(achievements).not.toHaveAccessibleDescription();
+
+    await user.click(achievements);
+    expect(achievements).toHaveAccessibleDescription(
+      `${m.settings_gaming_achievements_consent()} ${m.legal_privacy_policy()}`,
+    );
+    expect(screen.getByRole("link", { name: m.legal_privacy_policy() })).toHaveAttribute(
+      "href",
+      "/privacy",
+    );
+    // Not agreed to yet, and the closed row says so.
+    expect(rest).not.toHaveBeenCalled();
+    await user.click(manage);
+    expect(screen.getByText(m.settings_gaming_unsaved())).toBeInTheDocument();
+    await user.click(manage);
+
+    await user.click(screen.getByRole("button", { name: m.common_save() }));
+    await waitFor(() => expect(achievements).not.toHaveAccessibleDescription());
+    expect(achievements).toBeChecked();
+    expect(requests()).toEqual([
+      {
+        url: "/api/v1/me/gaming-accounts/link-1",
+        method: "PATCH",
+        body: JSON.stringify({ syncAchievements: true }),
+      },
+    ]);
+
+    await user.click(achievements);
+    expect(achievements).toHaveAccessibleDescription(m.settings_gaming_achievements_erasure());
+  });
+
   it("counts down a refused refresh on the row that asked", async () => {
     rest.mockRejectedValue(
       new RestApiError(429, {
@@ -345,6 +387,9 @@ describe("GamingAccounts", () => {
       const user = userEvent.setup();
       await user.click(rowButton(m.settings_linked_manage(), "Faker#KR1"));
       expect(screen.queryByRole("switch", { name: m.settings_gaming_library_label() })).toBeNull();
+      expect(
+        screen.queryByRole("switch", { name: m.settings_gaming_achievements_label() }),
+      ).toBeNull();
 
       const matches = screen.getByRole("switch", { name: m.settings_gaming_matches_label() });
       const stats = screen.getByRole("switch", { name: m.settings_gaming_stats_label() });
