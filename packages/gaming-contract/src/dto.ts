@@ -118,3 +118,15 @@ export const steamLibraryItemDtoSchema = z.object({
   achievements: z.object({ unlocked: count, total: z.int().positive() }).nullable().optional(),
 });
 export type SteamLibraryItemDto = z.infer<typeof steamLibraryItemDtoSchema>;
+
+/** Since 1.3.0. What one linked account holds of one game. */
+export const accountGameDataDtoSchema = z.object({
+  linkId: opaqueIdSchema,
+  /** Null when the provider has none, as Riot. 0 can also mean that Steam hides it. */
+  playtimeMinutes: count.nullable(),
+  /** As in `steamLibraryItemDtoSchema`. */
+  achievements: z.object({ unlocked: count, total: z.int().positive() }).nullable(),
+  /** Riot only, highest first. Empty when unranked. */
+  ranks: z.array(rankDtoSchema),
+});
+export type AccountGameDataDto = z.infer<typeof accountGameDataDtoSchema>;

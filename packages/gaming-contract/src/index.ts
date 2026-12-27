@@ -2,7 +2,7 @@
  * The contract between MyTuums, gaming-api and stats-web. MyTuums vendors this
  * directory byte for byte; changes are additive, and `pnpm contract:hash` records them.
  */
-export const CONTRACT_VERSION = "1.2.0";
+export const CONTRACT_VERSION = "1.3.0";
 
 export * from "./dto.js";
 export * from "./gaming-internal.js";

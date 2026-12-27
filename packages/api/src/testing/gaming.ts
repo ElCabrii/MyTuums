@@ -77,6 +77,18 @@ export function fakeGaming(answers: Partial<GamingInternalService> = {}) {
     unlinkAccount: () => Promise.resolve({ ok: true, data: { removed: true } }),
     updateLinkPreferences: (_call, { linkRevision }) =>
       Promise.resolve({ ok: true, data: { appliedRevision: linkRevision } }),
+    getGameData: (_call, { linkIds }) =>
+      Promise.resolve({
+        ok: true,
+        data: {
+          items: linkIds.map((linkId) => ({
+            linkId,
+            playtimeMinutes: 8_550,
+            achievements: { unlocked: 12, total: 50 },
+            ranks: [],
+          })),
+        },
+      }),
     getUserGamingSummary: (_call, { linkIds }) =>
       Promise.resolve({
         ok: true,
@@ -185,6 +197,10 @@ export function fakeGaming(answers: Partial<GamingInternalService> = {}) {
     getUserGamingSummary: (call, input) => {
       accept("getUserGamingSummary", call, input);
       return chosen.getUserGamingSummary(call, input);
+    },
+    getGameData: (call, input) => {
+      accept("getGameData", call, input);
+      return chosen.getGameData(call, input);
     },
     getSteamLibrary: (call, input) => {
       accept("getSteamLibrary", call, input);

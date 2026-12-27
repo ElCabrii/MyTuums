@@ -18231,6 +18231,202 @@ export type ListOwnMatches429 = {
   error: ListOwnMatches429Error;
 };
 
+export type GetOwnGameData200Status = typeof GetOwnGameData200Status[keyof typeof GetOwnGameData200Status];
+
+
+export const GetOwnGameData200Status = {
+  ok: 'ok',
+  unavailable: 'unavailable',
+} as const;
+
+export type GetOwnGameData200ItemsItemProvider = typeof GetOwnGameData200ItemsItemProvider[keyof typeof GetOwnGameData200ItemsItemProvider];
+
+
+export const GetOwnGameData200ItemsItemProvider = {
+  steam: 'steam',
+  riot: 'riot',
+} as const;
+
+/**
+ * @nullable
+ */
+export type GetOwnGameData200ItemsItemAchievements = {
+  unlocked: number;
+  total: number;
+} | null;
+
+export type GetOwnGameData200ItemsItemRanksItemGame = typeof GetOwnGameData200ItemsItemRanksItemGame[keyof typeof GetOwnGameData200ItemsItemRanksItemGame];
+
+
+export const GetOwnGameData200ItemsItemRanksItemGame = {
+  lol: 'lol',
+  tft: 'tft',
+} as const;
+
+export type GetOwnGameData200ItemsItemRanksItem = {
+  game: GetOwnGameData200ItemsItemRanksItemGame;
+  region: string;
+  queue: string;
+  tier: string;
+  /** @nullable */
+  division: string | null;
+  leaguePoints: number;
+  wins: number;
+  losses: number;
+  capturedAt: string;
+};
+
+export type GetOwnGameData200ItemsItem = {
+  linkId: string;
+  provider: GetOwnGameData200ItemsItemProvider;
+  displayName: string;
+  /** @nullable */
+  playtimeMinutes: number | null;
+  /** @nullable */
+  achievements: GetOwnGameData200ItemsItemAchievements;
+  ranks: GetOwnGameData200ItemsItemRanksItem[];
+};
+
+export type GetOwnGameData200 = {
+  status: GetOwnGameData200Status;
+  items: GetOwnGameData200ItemsItem[];
+};
+
+export type GetOwnGameData400ErrorCode = typeof GetOwnGameData400ErrorCode[keyof typeof GetOwnGameData400ErrorCode];
+
+
+export const GetOwnGameData400ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type GetOwnGameData400Error = {
+  code: GetOwnGameData400ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type GetOwnGameData400 = {
+  error: GetOwnGameData400Error;
+};
+
+export type GetOwnGameData401ErrorCode = typeof GetOwnGameData401ErrorCode[keyof typeof GetOwnGameData401ErrorCode];
+
+
+export const GetOwnGameData401ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type GetOwnGameData401Error = {
+  code: GetOwnGameData401ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type GetOwnGameData401 = {
+  error: GetOwnGameData401Error;
+};
+
+export type GetOwnGameData403ErrorCode = typeof GetOwnGameData403ErrorCode[keyof typeof GetOwnGameData403ErrorCode];
+
+
+export const GetOwnGameData403ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type GetOwnGameData403Error = {
+  code: GetOwnGameData403ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type GetOwnGameData403 = {
+  error: GetOwnGameData403Error;
+};
+
+export type GetOwnGameData404ErrorCode = typeof GetOwnGameData404ErrorCode[keyof typeof GetOwnGameData404ErrorCode];
+
+
+export const GetOwnGameData404ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type GetOwnGameData404Error = {
+  code: GetOwnGameData404ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type GetOwnGameData404 = {
+  error: GetOwnGameData404Error;
+};
+
+export type GetOwnGameData429ErrorCode = typeof GetOwnGameData429ErrorCode[keyof typeof GetOwnGameData429ErrorCode];
+
+
+export const GetOwnGameData429ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type GetOwnGameData429Error = {
+  code: GetOwnGameData429ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type GetOwnGameData429 = {
+  error: GetOwnGameData429Error;
+};
+
 export type CreateMatchCardBody = {
   /**
      * @minLength 1

@@ -314,6 +314,12 @@ import type {
   GetModerationCase403,
   GetModerationCase404,
   GetModerationCase429,
+  GetOwnGameData200,
+  GetOwnGameData400,
+  GetOwnGameData401,
+  GetOwnGameData403,
+  GetOwnGameData404,
+  GetOwnGameData429,
   GetPostThread200,
   GetPostThread400,
   GetPostThread403,
@@ -9630,6 +9636,121 @@ export function useListOwnMatches<TData = Awaited<ReturnType<typeof listOwnMatch
   const queryOptions = getListOwnMatchesQueryOptions(params,options)
 
   const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listOwnMatches>>, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetOwnGameDataUrl = (slug: string,) => {
+
+
+
+
+  return `/api/v1/me/gaming-accounts/games/${slug}`
+}
+
+/**
+ * Answers 200 with `status: unavailable` during a Gaming outage.
+ * @summary What the signed-in user's linked accounts hold of one game
+ */
+export const getOwnGameData = async (slug: string, options?: Parameters<typeof restFetch>[1]): Promise<GetOwnGameData200> => {
+
+  return restFetch<GetOwnGameData200>(getGetOwnGameDataUrl(slug),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetOwnGameDataQueryKey = (slug: string,) => {
+    const queryKey = [
+    `/api/v1/me/gaming-accounts/games/${slug}`
+    ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof getOwnGameData>>, ErrorType<GetOwnGameData400 | GetOwnGameData401 | GetOwnGameData403 | GetOwnGameData404 | GetOwnGameData429>>;
+    }
+
+
+export const getGetOwnGameDataQueryOptions = <TData = Awaited<ReturnType<typeof getOwnGameData>>, TError = ErrorType<GetOwnGameData400 | GetOwnGameData401 | GetOwnGameData403 | GetOwnGameData404 | GetOwnGameData429>>(slug: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getOwnGameData>>, TError, TData>>, request?: SecondParameter<typeof restFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetOwnGameDataQueryKey(slug);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getOwnGameData>>> = ({ signal }) => getOwnGameData(slug, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: slug !== null && slug !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getOwnGameData>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getOwnGameData>>, TError> }
+}
+
+export type GetOwnGameDataQueryResult = NonNullable<Awaited<ReturnType<typeof getOwnGameData>>>
+export type GetOwnGameDataQueryError = ErrorType<GetOwnGameData400 | GetOwnGameData401 | GetOwnGameData403 | GetOwnGameData404 | GetOwnGameData429>
+
+
+/**
+ * Answers 200 with `status: unavailable` during a Gaming outage.
+ * @summary What the signed-in user's linked accounts hold of one game
+ */
+export function useGetOwnGameData<TData = Awaited<ReturnType<typeof getOwnGameData>>, TError = ErrorType<GetOwnGameData400 | GetOwnGameData401 | GetOwnGameData403 | GetOwnGameData404 | GetOwnGameData429>>(
+ slug: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getOwnGameData>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getOwnGameData>>,
+          TError,
+          Awaited<ReturnType<typeof getOwnGameData>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getOwnGameData>>, TError> }
+/**
+ * Answers 200 with `status: unavailable` during a Gaming outage.
+ * @summary What the signed-in user's linked accounts hold of one game
+ */
+export function useGetOwnGameData<TData = Awaited<ReturnType<typeof getOwnGameData>>, TError = ErrorType<GetOwnGameData400 | GetOwnGameData401 | GetOwnGameData403 | GetOwnGameData404 | GetOwnGameData429>>(
+ slug: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getOwnGameData>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getOwnGameData>>,
+          TError,
+          Awaited<ReturnType<typeof getOwnGameData>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getOwnGameData>>, TError> }
+/**
+ * Answers 200 with `status: unavailable` during a Gaming outage.
+ * @summary What the signed-in user's linked accounts hold of one game
+ */
+export function useGetOwnGameData<TData = Awaited<ReturnType<typeof getOwnGameData>>, TError = ErrorType<GetOwnGameData400 | GetOwnGameData401 | GetOwnGameData403 | GetOwnGameData404 | GetOwnGameData429>>(
+ slug: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getOwnGameData>>, TError, TData>>, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getOwnGameData>>, TError> }
+/**
+ * Answers 200 with `status: unavailable` during a Gaming outage.
+ * @summary What the signed-in user's linked accounts hold of one game
+ */
+export function useGetOwnGameData<TData = Awaited<ReturnType<typeof getOwnGameData>>, TError = ErrorType<GetOwnGameData400 | GetOwnGameData401 | GetOwnGameData403 | GetOwnGameData404 | GetOwnGameData429>>(
+ slug: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getOwnGameData>>, TError, TData>>, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getOwnGameData>>, TError> } {
+
+  const queryOptions = getGetOwnGameDataQueryOptions(slug,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getOwnGameData>>, TError> };
 
   return withQueryKey(query, queryOptions.queryKey);
 }

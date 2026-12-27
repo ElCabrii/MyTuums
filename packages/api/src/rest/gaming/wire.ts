@@ -1,4 +1,9 @@
-import type { GamingAccountRow, readSteamLibrary, readUserGaming } from "../../gaming-accounts.js";
+import type {
+  GamingAccountRow,
+  readOwnGameData,
+  readSteamLibrary,
+  readUserGaming,
+} from "../../gaming-accounts.js";
 import type { readSharedMatches, readUserMatches } from "../../gaming-matches.js";
 import { wireMatchCard } from "../match-card.js";
 
@@ -70,6 +75,33 @@ export function wireSteamLibrary({ items, nextCursor, sync }: SteamLibrary) {
     })),
     nextCursor,
     sync: wireSync(sync),
+  };
+}
+
+export function wireOwnGameData({ status, items }: Awaited<ReturnType<typeof readOwnGameData>>) {
+  return {
+    status,
+    items: items.map((item) => ({
+      linkId: item.linkId,
+      provider: item.provider,
+      displayName: item.displayName,
+      playtimeMinutes: item.playtimeMinutes,
+      achievements: item.achievements && {
+        unlocked: item.achievements.unlocked,
+        total: item.achievements.total,
+      },
+      ranks: item.ranks.map((rank) => ({
+        game: rank.game,
+        region: rank.region,
+        queue: rank.queue,
+        tier: rank.tier,
+        division: rank.division,
+        leaguePoints: rank.leaguePoints,
+        wins: rank.wins,
+        losses: rank.losses,
+        capturedAt: rank.capturedAt,
+      })),
+    })),
   };
 }
 

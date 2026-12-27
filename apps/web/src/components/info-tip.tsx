@@ -19,7 +19,7 @@ export function InfoTip({ label, children }: { label: string; children: string }
       >
         <Info className="text-muted-foreground" aria-hidden="true" />
       </PopoverTrigger>
-      <PopoverContent side="top" className="p-3">
+      <PopoverContent side="top" className="p-3" aria-label={label}>
         <PopoverDescription>{children}</PopoverDescription>
       </PopoverContent>
     </Popover>

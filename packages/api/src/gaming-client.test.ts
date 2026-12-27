@@ -41,6 +41,11 @@ describe("createGamingClient", () => {
       (gaming) => gaming.call("getUserGamingSummary", { linkIds: [linkId] }),
     ],
     [
+      "getGameData",
+      800,
+      (gaming) => gaming.call("getGameData", { linkIds: [linkId], igdbId: 231 }),
+    ],
+    [
       "getSteamLibrary",
       1_500,
       (gaming) => gaming.call("getSteamLibrary", { linkId, sort: "name", limit: 5 }),

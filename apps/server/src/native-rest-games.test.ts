@@ -4,6 +4,7 @@ import {
   favoriteResultSchema,
   gamePageSchema,
   gamesPageSchema,
+  ownGameDataSchema,
   restErrorSchema,
 } from "@my-tuums/api/rest/contract";
 import { MAINTENANCE_MESSAGE } from "@my-tuums/api/maintenance";
@@ -82,6 +83,13 @@ describe("GET /api/v1/games over the Worker", () => {
     expect(response.status).toBe(200);
     const page = gamePageSchema.parse(await response.json());
     expect(page).toMatchObject({ slug: "rest-zelda", name: "Rest Zelda", firstReleaseYear: 2020 });
+  });
+
+  it("never lets a cache keep what the caller's own accounts hold of a game", async () => {
+    const response = await authed("/api/v1/me/gaming-accounts/games/rest-zelda");
+    expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toBe("private, no-store");
+    expect(ownGameDataSchema.parse(await response.json())).toEqual({ status: "ok", items: [] });
   });
 
   it("answers unknown games and unknown /api/v1 paths in the one error format", async () => {

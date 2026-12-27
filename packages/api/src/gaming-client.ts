@@ -27,6 +27,7 @@ type GamingResult<M extends GamingMethod> = z.output<Contract[M]["result"]> | Un
 /** How long a request waits. The jobs Worker has nobody waiting and allows ten seconds. */
 const TIMEOUT_MS = {
   getUserGamingSummary: 800,
+  getGameData: 800,
   getSteamLibrary: 1_500,
   listRecentMatches: 1_500,
   getSharedMatches: 1_500,
@@ -73,7 +74,7 @@ export function createGamingClient(
         timer = setTimeout(resolve, timeoutMs, null);
       });
       const answer = await Promise.race([
-        // Gaming may be older than the Phase 1B methods: without one there is no answer to parse.
+        // Gaming may be older than an optional method: without one there is no answer to parse.
         // SAFETY: `input` is this method's own input; indexing by a generic name loses the pairing.
         gaming[method]?.({ requestId, deadline: deadline.toISOString() }, input as never),
         timeout,

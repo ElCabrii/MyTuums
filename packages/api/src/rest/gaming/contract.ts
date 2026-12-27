@@ -1,5 +1,9 @@
 import { createRoute, z } from "@hono/zod-openapi";
-import { CURSOR_MAX_ENCODED_LENGTH, SEARCH_QUERY_MAX_LENGTH } from "../../constants.js";
+import {
+  CURSOR_MAX_ENCODED_LENGTH,
+  GAME_SLUG_MAX_LENGTH,
+  SEARCH_QUERY_MAX_LENGTH,
+} from "../../constants.js";
 import { matchCardSchema, postMatchCardSchema, riotGameSchema } from "../match-card.js";
 import { errorResponse, isoDateTime, jsonResponse, pageOf, usernameParam } from "../schema.js";
 
@@ -127,6 +131,36 @@ export const steamLibraryItemSchema = z.object({
   game: z.object({ slug: z.string(), coverMediaPath: z.string().nullable() }).nullable(),
 });
 export const steamLibraryPageSchema = pageOf(steamLibraryItemSchema).extend({ sync: syncSchema });
+
+/** One of the caller's own accounts that has the game. */
+const ownGameDataItemSchema = z.object({
+  linkId: z.string(),
+  provider: providerSchema,
+  displayName: z.string(),
+  /** Null when the provider has none. 0 can also mean that Steam hides it. */
+  playtimeMinutes: z.number().int().nullable(),
+  /** Null while achievements are off or not counted yet, and for a game without any. */
+  achievements: z.object({ unlocked: z.number().int(), total: z.number().int() }).nullable(),
+  /** Riot only, highest first; empty for Steam and when unranked. */
+  ranks: z.array(
+    z.object({
+      game: riotGameSchema,
+      region: z.string(),
+      queue: z.string(),
+      tier: z.string(),
+      division: z.string().nullable(),
+      leaguePoints: z.number().int(),
+      wins: z.number().int(),
+      losses: z.number().int(),
+      capturedAt: isoDateTime,
+    }),
+  ),
+});
+export const ownGameDataSchema = z.object({
+  /** `unavailable`: Gaming did not answer, so there are no items. Ask again later. */
+  status: z.enum(["ok", "unavailable"]),
+  items: z.array(ownGameDataItemSchema),
+});
 
 const gamingCursor = z
   .string()
@@ -337,6 +371,27 @@ export const ownMatchesRoute = createRoute({
   },
 });
 
+/** `GET /api/v1/me/gaming-accounts/games/{slug}` — what a game's page shows its reader alone. */
+export const ownGameDataRoute = createRoute({
+  operationId: "getOwnGameData",
+  method: "get",
+  path: "/api/v1/me/gaming-accounts/games/{slug}",
+  summary: "What the signed-in user's linked accounts hold of one game",
+  description: "Answers 200 with `status: unavailable` during a Gaming outage.",
+  tags: ["gaming"],
+  request: {
+    params: z.object({ slug: z.string().trim().min(1).max(GAME_SLUG_MAX_LENGTH) }),
+  },
+  responses: {
+    200: jsonResponse(
+      ownGameDataSchema,
+      "One item for each linked Steam account that has the game, oldest link first",
+    ),
+    ...readErrors,
+    404: errorResponse("No such game"),
+  },
+});
+
 /** `POST /api/v1/me/gaming-accounts/{linkId}/match-cards` — a match to put in a post. */
 export const createMatchCardRoute = createRoute({
   operationId: "createMatchCard",
@@ -435,6 +490,7 @@ export const gamingRoutes = [
   userGamingRoute,
   userSteamLibraryRoute,
   ownMatchesRoute,
+  ownGameDataRoute,
   createMatchCardRoute,
   userMatchesRoute,
   sharedMatchesRoute,

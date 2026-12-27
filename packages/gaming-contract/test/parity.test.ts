@@ -6,8 +6,8 @@ import { CONTRACT_VERSION } from "../src/index.js";
 
 /** The reviewed contract. It changes only with a new copy from MyTuums-Gaming. */
 const REVIEWED = {
-  version: "1.2.0",
-  sha256: "5a67a4afd785574d3eece0d7fb58ab104f2292651e2bba9ddfd6e028d5e274db",
+  version: "1.3.0",
+  sha256: "ba16c5ddf4cdfcc78afa35db27ba8b18e556380c3227747292ac27ec20f76166",
 };
 
 const root = path.dirname(import.meta.dirname);

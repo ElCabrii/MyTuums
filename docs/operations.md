@@ -729,6 +729,12 @@ the revision as applied. An older Core drops the setting the same way, so after 
 a release before `0.13.0`, deploy `0.13.0` or later again and run the update above. Until then a
 withdrawal (`syncAchievements: false`) sent during the rollback has not reached Gaming, which keeps the counts.
 
+A game's page needs MyTuums-Gaming with contract `1.3.0` (`getGameData`), so deploy that first, and Core
+after it. If Core ships first, or Gaming rolls back below `1.3.0`, the reader only misses their own numbers
+on the page. But every game page opened by someone with a linked Steam account then logs `gaming_call_failed`
+with `method = getGameData`, which can set off the [Is Gaming answering?](#queries-and-alerts) alert. Nothing needs
+repairing afterwards: it stops once Gaming `1.3.0` is live.
+
 ### Stopping the permanent erasures
 
 Every day at 04:00 UTC the pruning Workflow permanently erases what people deleted,
