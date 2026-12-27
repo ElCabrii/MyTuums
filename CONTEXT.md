@@ -127,6 +127,7 @@ These artifacts are generator-owned. Run the generator and commit its output
 | `apps/web/src/routeTree.gen.ts`                      | the TanStack Router Vite plugin (git-ignored)                    |
 | `apps/web/src/paraglide`                             | `pnpm --filter @my-tuums/web paraglide` (git-ignored)            |
 | `apps/web/src/api/generated`                         | `pnpm --filter @my-tuums/web api:generate` (Orval, committed)    |
+| `apps/web/src/lib/riot-names.json`                   | `sync-ddragon` in MyTuums-Gaming, copied from its stats site     |
 | `apps/branding/src/paraglide`                        | `pnpm --filter @my-tuums/branding paraglide` (git-ignored)       |
 | `packages/db/src/schema/auth.ts`                     | `pnpm --filter @my-tuums/db db:generate:auth`                    |
 | `packages/db/drizzle-pg`                             | `pnpm db:generate` (committed, applied before Worker deployment) |
