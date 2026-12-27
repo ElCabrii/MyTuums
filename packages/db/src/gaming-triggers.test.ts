@@ -4,7 +4,7 @@ import { after, before, test } from "node:test";
 import { createPgTestDatabase, type PgTestDatabase } from "./testing/index.js";
 import { insertUser } from "./test-support.js";
 
-/** Migration 0017: what Gaming must learn is recorded with the change itself. */
+/** Migrations 0017 and 0020: what Gaming must learn is recorded with the change itself. */
 
 let database: PgTestDatabase;
 let pool: PgTestDatabase["pool"];
@@ -51,7 +51,7 @@ async function insertAttempt(
 interface Intent {
   desired_state: string;
   revision: number;
-  payload: { publicProfile?: boolean; syncLibrary?: boolean };
+  payload: { publicProfile?: boolean; syncLibrary?: boolean; syncAchievements?: boolean };
   attempts: number;
   next_attempt_at: Date;
   lease_until: Date | null;
@@ -83,7 +83,11 @@ void test("a new link sends its settings once, as revision 1", async () => {
   const linkId = await publish(await insertUser(pool));
   const intent = await intentOf(linkId);
   assert.deepEqual(await stateOf(linkId), { state: "active", revision: 1 });
-  assert.deepEqual(intent?.payload, { publicProfile: false, syncLibrary: true });
+  assert.deepEqual(intent?.payload, {
+    publicProfile: false,
+    syncLibrary: true,
+    syncAchievements: false,
+  });
 });
 
 void test("a synced preference always gets a newer revision; a Core-only one sends nothing", async () => {
@@ -102,7 +106,11 @@ void test("a synced preference always gets a newer revision; a Core-only one sen
   );
   const optedIn = await intentOf(linkId);
   assert.deepEqual(await stateOf(linkId), { state: "active", revision: 2 });
-  assert.deepEqual(optedIn?.payload, { publicProfile: true, syncLibrary: true });
+  assert.deepEqual(optedIn?.payload, {
+    publicProfile: true,
+    syncLibrary: true,
+    syncAchievements: false,
+  });
   assert.ok(isDueNow(optedIn));
 
   await pool.query(
@@ -116,6 +124,33 @@ void test("a synced preference always gets a newer revision; a Core-only one sen
     [linkId],
   );
   assert.deepEqual(await stateOf(linkId), { state: "active", revision: 4 });
+});
+
+void test("achievements are on only with a dated consent, on Steam, and Gaming hears of each change", async () => {
+  const linkId = await publish(await insertUser(pool));
+  const save = (set: string) =>
+    pool.query(`update user_gaming_account set ${set} where link_id = $1`, [linkId]);
+  const isSent = async (syncAchievements: boolean, revision: number) => {
+    const intent = await intentOf(linkId);
+    assert.deepEqual(
+      [intent?.payload.syncAchievements, intent?.revision],
+      [syncAchievements, revision],
+    );
+    assert.ok(isDueNow(intent));
+  };
+  await save("achievements_consented_at = now(), achievements_consent_version = 'v1'");
+  await isSent(true, 2);
+  await claim(linkId);
+  await save("achievements_consented_at = null, achievements_consent_version = null");
+  await isSent(false, 3);
+
+  for (const set of [
+    "achievements_consented_at = now()",
+    "achievements_consent_version = 'v1'",
+    "provider = 'riot', achievements_consented_at = now(), achievements_consent_version = 'v1'",
+  ]) {
+    await assert.rejects(save(set), /user_gaming_account_achievements/, set);
+  }
 });
 
 void test("deleting a link, directly or with its account, tells Gaming to unlink", async () => {

@@ -14,7 +14,7 @@ import { deactivated, privateUserHidden, visibleUser } from "./visibility.js";
 /**
  * Linked gaming accounts. Core keeps the consent and who may see what; the
  * private MyTuums-Gaming service keeps the provider identity and the synced
- * data. Database triggers (0017) queue everything Gaming must learn, so nothing
+ * data. Database triggers (0017, 0020) queue everything Gaming must learn, so nothing
  * here writes `gaming_sync_intent`, and no Gaming call runs in a transaction.
  */
 
@@ -26,6 +26,9 @@ const GAMING_CONSENT_VERSION = {
   steam: "2026-12-24.2",
   riot: "2026-12-26.1",
 } satisfies Record<Provider, string>;
+
+/** The text beside the Achievements switch, under the same rule. */
+const ACHIEVEMENTS_CONSENT_VERSION = "2026-12-27.1";
 
 /** Every field Steam's positive assertion carries; Gaming then checks each value. */
 const STEAM_PROOF_FIELDS = [
@@ -366,17 +369,41 @@ export type GamingAccountSettings = Partial<
     GamingAccountRow,
     "visibility" | "showRanks" | "showLibrary" | "showMatches" | "publicStatsProfile"
   >
->;
+> & { syncAchievements?: boolean | undefined };
+
+/** Turning achievements on is the consent. Asked again while they are on, the first one stands. */
+const achievementsConsent = (isOn: boolean) => ({
+  achievementsConsentedAt: isOn
+    ? sql`coalesce(${userGamingAccount.achievementsConsentedAt}, now())`
+    : null,
+  achievementsConsentVersion: isOn
+    ? sql`coalesce(${userGamingAccount.achievementsConsentVersion}, ${ACHIEVEMENTS_CONSENT_VERSION})`
+    : null,
+});
 
 /** `revision` is left alone: a trigger raises it when Gaming must hear about the change. */
 export async function updateGamingAccount(
   db: PgDatabase,
   args: { userId: string; linkId: string; settings: GamingAccountSettings },
 ): Promise<GamingAccountRow> {
+  const { syncAchievements, ...settings } = args.settings;
+  const ofLink = ownLink(args.userId, args.linkId);
+  if (syncAchievements !== undefined) {
+    const [link] = await db
+      .select({ provider: userGamingAccount.provider })
+      .from(userGamingAccount)
+      .where(ofLink);
+    if (link && link.provider !== "steam") {
+      throw new AppError("BAD_REQUEST", { message: "Only a Steam account has achievements." });
+    }
+  }
   const [account] = await db
     .update(userGamingAccount)
-    .set(args.settings)
-    .where(ownLink(args.userId, args.linkId))
+    .set({
+      ...settings,
+      ...(syncAchievements !== undefined && achievementsConsent(syncAchievements)),
+    })
+    .where(ofLink)
     .returning();
   if (!account) throw noSuchLink();
   return account;
@@ -491,6 +518,12 @@ async function saveDisplayNames(
   }
 }
 
+/**
+ * Whether anyone may see this account's achievement counts. Gaming deletes them only once the
+ * queued withdrawal reaches it, so until then Core is what hides them, from the owner too.
+ */
+const hasAchievements = (account: GamingAccountRow) => account.achievementsConsentedAt !== null;
+
 /** A profile's gaming cards. A Gaming outage still shows which accounts are linked. */
 export async function readUserGaming(
   db: PgDatabase,
@@ -520,7 +553,15 @@ export async function readUserGaming(
         displayName: data?.displayName ?? displayName,
         showsLibrary,
         showsMatches: isRiot && (isOwner || account.showMatches),
-        steam: (showsLibrary && data?.steam) || null,
+        steam:
+          showsLibrary && data?.steam
+            ? {
+                ...data.steam,
+                achievementsUnlocked: hasAchievements(account)
+                  ? (data.steam.achievementsUnlocked ?? null)
+                  : null,
+              }
+            : null,
         sync: (showsLibrary && data?.sync) || null,
         // Gaming may not have heard yet that the public profile was turned off.
         games: (isRiot && data?.games ? data.games : []).map((played) => ({
@@ -539,7 +580,7 @@ export async function readSteamLibrary(
     username: string;
     viewerId: string;
     linkId?: string;
-    sort: "playtime" | "recent" | "name";
+    sort: "playtime" | "recent" | "name" | "achievements";
     q?: string;
     matchedOnly?: boolean;
     minPlaytimeMinutes?: number;
@@ -547,7 +588,7 @@ export async function readSteamLibrary(
     limit: number;
   },
 ) {
-  const { username, viewerId, linkId, ...query } = args;
+  const { username, viewerId, linkId, sort, ...query } = args;
   const { isOwner, accounts } = await visibleGamingAccounts(db, { username, viewerId });
   const account = accounts.find(
     (link) =>
@@ -556,7 +597,13 @@ export async function readSteamLibrary(
       (linkId === undefined || link.linkId === linkId),
   );
   if (!account) throw new AppError("NOT_FOUND", { message: "No such library." });
-  const library = await gaming.call("getSteamLibrary", { linkId: account.linkId, ...query });
+  const showsAchievements = hasAchievements(account);
+  const library = await gaming.call("getSteamLibrary", {
+    linkId: account.linkId,
+    // The order alone would tell which games have the most unlocked.
+    sort: sort === "achievements" && !showsAchievements ? "playtime" : sort,
+    ...query,
+  });
   if (!library.ok) {
     switch (library.error.code) {
       case "BAD_CURSOR":
@@ -580,6 +627,7 @@ export async function readSteamLibrary(
   return {
     items: items.map((item) => ({
       ...item,
+      achievements: (showsAchievements && item.achievements) || null,
       game: (item.igdbId !== null && pages.get(item.igdbId)) || null,
     })),
     nextCursor,

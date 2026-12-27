@@ -100,6 +100,8 @@ export const gamingInternalContract = {
       linkRevision: revision,
       publicProfile: z.boolean(),
       syncLibrary: z.boolean(),
+      /** Since 1.2.0, Steam only. False deletes the stored counts; absent changes nothing. */
+      syncAchievements: z.boolean().optional(),
       paused: z.boolean(),
     }),
     z.object({ appliedRevision: revision }),
@@ -114,7 +116,7 @@ export const gamingInternalContract = {
   getSteamLibrary: rpcMethod(
     z.object({
       linkId: opaqueIdSchema,
-      sort: z.enum(["playtime", "recent", "name"]),
+      sort: z.enum(["playtime", "recent", "name", "achievements"]),
       q: z.string().min(1).max(100).optional(),
       matchedOnly: z.boolean().optional(),
       minPlaytimeMinutes: z.int().nonnegative().optional(),

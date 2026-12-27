@@ -15,8 +15,10 @@ import type { SteamLibraryQuery } from "@/lib/query-definitions";
 import { m } from "@/paraglide/messages.js";
 import { getLocale } from "@/paraglide/runtime.js";
 
+/** In an order that fits two rows on a narrow phone, in both languages. */
 const SORTS = [
   ["playtime", () => m.steam_sort_playtime()],
+  ["achievements", () => m.steam_sort_achievements()],
   ["recent", () => m.steam_sort_recent()],
   ["name", () => m.steam_sort_name()],
 ] satisfies [SteamLibraryQuery["sort"], () => string][];
@@ -25,8 +27,18 @@ const SORTS = [
 const FILTER_DEBOUNCE_MS = 300;
 
 /** The games of one Steam account: sorted, searched and paged by the server. */
-export function SteamLibrary({ username, linkId }: { username: string; linkId: string }) {
-  const [sort, setSort] = useState<SteamLibraryQuery["sort"]>("playtime");
+export function SteamLibrary({
+  username,
+  linkId,
+  hasAchievements,
+}: {
+  username: string;
+  linkId: string;
+  /** Whether any is unlocked. It can end while the library is open, when the owner turns them off. */
+  hasAchievements: boolean;
+}) {
+  const [chosenSort, setSort] = useState<SteamLibraryQuery["sort"]>("playtime");
+  const sort = chosenSort === "achievements" && !hasAchievements ? "playtime" : chosenSort;
   const [matchedOnly, setMatchedOnly] = useState(false);
   const [filter, setFilter] = useState("");
   const [q, setQ] = useState("");
@@ -47,15 +59,17 @@ export function SteamLibrary({ username, linkId }: { username: string; linkId: s
       <div className="flex flex-wrap items-center gap-3">
         {/* Two rows on a narrow phone. The radius is a pill for one row and still fits two. */}
         <SegmentedControl label={m.games_sort_label()} className="flex-wrap rounded-[1.25rem]">
-          {SORTS.map(([value, label]) => (
-            <SegmentedControlItem
-              key={value}
-              active={sort === value}
-              onClick={() => setSort(value)}
-            >
-              {label()}
-            </SegmentedControlItem>
-          ))}
+          {SORTS.filter(([value]) => value !== "achievements" || hasAchievements).map(
+            ([value, label]) => (
+              <SegmentedControlItem
+                key={value}
+                active={sort === value}
+                onClick={() => setSort(value)}
+              >
+                {label()}
+              </SegmentedControlItem>
+            ),
+          )}
         </SegmentedControl>
         <label className="flex cursor-pointer items-center gap-2 text-sm">
           <Switch
@@ -109,11 +123,20 @@ function emptyMessage(status: SyncStatus | undefined, isFiltered: boolean): stri
   return isFiltered ? m.steam_filter_empty() : m.steam_empty();
 }
 
+/** "12 of 50 achievements", never rounded: "1.2K of 1.2K" would hide what is missing. */
+function achievementCount({ unlocked, total }: NonNullable<LibraryItem["achievements"]>): string {
+  const counts = {
+    unlocked: unlocked.toLocaleString(getLocale()),
+    total: total.toLocaleString(getLocale()),
+  };
+  return total === 1 ? m.steam_achievements_one(counts) : m.steam_achievements_other(counts);
+}
+
 /**
  * One game. Its picture is MyTuums's own cover or a local icon, never Steam's:
  * the page's CSP refuses another origin, and Steam must not learn who is looking.
  */
-function GameTile({ item: { name, playtimeMinutes, game } }: { item: LibraryItem }) {
+function GameTile({ item: { name, playtimeMinutes, achievements, game } }: { item: LibraryItem }) {
   const tile = (
     <>
       <div className="bg-muted aspect-[2/3] overflow-hidden rounded-lg">
@@ -133,6 +156,9 @@ function GameTile({ item: { name, playtimeMinutes, game } }: { item: LibraryItem
           ? formatPlaytime(playtimeMinutes, getLocale())
           : m.steam_never_played()}
       </p>
+      {achievements && achievements.unlocked > 0 && (
+        <p className="text-muted-foreground text-xs">{achievementCount(achievements)}</p>
+      )}
     </>
   );
   if (!game) return tile;

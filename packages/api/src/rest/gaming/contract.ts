@@ -22,6 +22,8 @@ export const gamingAccountSchema = z.object({
   showLibrary: z.boolean(),
   showMatches: z.boolean(),
   publicStatsProfile: z.boolean(),
+  /** Steam only, so always false for Riot. */
+  syncAchievements: z.boolean(),
   createdAt: isoDateTime,
 });
 export const gamingAccountsPageSchema = pageOf(gamingAccountSchema);
@@ -55,6 +57,8 @@ export const updateGamingAccountBodySchema = z
     showLibrary: z.boolean().optional(),
     showMatches: z.boolean().optional(),
     publicStatsProfile: z.boolean().optional(),
+    /** Steam only. True records the consent the owner just gave, false withdraws it. */
+    syncAchievements: z.boolean().optional(),
   })
   .refine(
     (settings) => Object.values(settings).some((value) => value !== undefined),
@@ -94,7 +98,12 @@ export const userGamingAccountSchema = z.object({
   /** Whether this viewer may read the account's matches. Always false for Steam. */
   showsMatches: z.boolean(),
   steam: z
-    .object({ gameCount: z.number().int(), totalPlaytimeMinutes: z.number().int() })
+    .object({
+      gameCount: z.number().int(),
+      totalPlaytimeMinutes: z.number().int(),
+      /** Null while achievements are off or not counted yet. */
+      achievementsUnlocked: z.number().int().nullable(),
+    })
     .nullable(),
   sync: syncSchema.nullable(),
   /** Riot only; empty for Steam and during an outage. */
@@ -112,6 +121,8 @@ export const steamLibraryItemSchema = z.object({
   playtimeMinutes: z.number().int(),
   playtime2wMinutes: z.number().int(),
   lastPlayedAt: isoDateTime.nullable(),
+  /** Null while achievements are off or not counted yet, and for a game without any. */
+  achievements: z.object({ unlocked: z.number().int(), total: z.number().int() }).nullable(),
   /** The game's page on MyTuums, when the catalog has it. */
   game: z.object({ slug: z.string(), coverMediaPath: z.string().nullable() }).nullable(),
 });
@@ -126,7 +137,8 @@ const gamingCursor = z
 export const steamLibraryQuerySchema = z.object({
   /** Which Steam account, when the profile shows several. The oldest one by default. */
   linkId: z.string().min(1).max(64).optional(),
-  sort: z.enum(["playtime", "recent", "name"]).default("playtime"),
+  /** `achievements` puts the most complete first. It is `playtime` while they are off. */
+  sort: z.enum(["playtime", "recent", "name", "achievements"]).default("playtime"),
   q: z.string().trim().min(1).max(SEARCH_QUERY_MAX_LENGTH).optional(),
   matchedOnly: z
     .stringbool({ truthy: ["true"], falsy: ["false"] })
@@ -265,11 +277,14 @@ export const updateGamingAccountRoute = createRoute({
   method: "patch",
   path: "/api/v1/me/gaming-accounts/{linkId}",
   summary: "Change a linked gaming account's settings",
+  description:
+    "`syncAchievements: true` is the owner's consent to have their Steam achievement counts read and stored, so ask for it first. `false` hides the counts at once and has them deleted within minutes.",
   tags: ["gaming"],
   request: { params: linkIdParam, body: body(updateGamingAccountBodySchema) },
   responses: {
     200: jsonResponse(gamingAccountSchema, "The account with its new settings"),
     ...writeErrors,
+    400: errorResponse("Malformed input, or `syncAchievements` for an account that is not Steam's"),
     404: errorResponse("No such linked account"),
   },
 });

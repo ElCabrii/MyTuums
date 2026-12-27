@@ -525,7 +525,7 @@ export function userGamingQueryOptions(username: string) {
 export interface SteamLibraryQuery {
   username: string;
   linkId: string;
-  sort: "playtime" | "recent" | "name";
+  sort: "playtime" | "recent" | "name" | "achievements";
   matchedOnly: boolean;
   q: string;
 }

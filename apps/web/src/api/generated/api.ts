@@ -9074,6 +9074,7 @@ export const getUpdateGamingAccountUrl = (linkId: string,) => {
 }
 
 /**
+ * `syncAchievements: true` is the owner's consent to have their Steam achievement counts read and stored, so ask for it first. `false` hides the counts at once and has them deleted within minutes.
  * @summary Change a linked gaming account's settings
  */
 export const updateGamingAccount = async (linkId: string,
@@ -9126,7 +9127,10 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type UpdateGamingAccountMutationError = ErrorType<UpdateGamingAccount400 | UpdateGamingAccount401 | UpdateGamingAccount403 | UpdateGamingAccount404 | UpdateGamingAccount429 | UpdateGamingAccount503>
     export type UpdateGamingAccountMutationVariables = {linkId: string;data: UpdateGamingAccountBody}
 
-    /** @summary Change a linked gaming account's settings */
+    /**
+ * `syncAchievements: true` is the owner's consent to have their Steam achievement counts read and stored, so ask for it first. `false` hides the counts at once and has them deleted within minutes.
+ * @summary Change a linked gaming account's settings
+ */
 export const useUpdateGamingAccount = <TError = ErrorType<UpdateGamingAccount400 | UpdateGamingAccount401 | UpdateGamingAccount403 | UpdateGamingAccount404 | UpdateGamingAccount429 | UpdateGamingAccount503>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateGamingAccount>>, TError,UpdateGamingAccountMutationVariables, TContext>, request?: SecondParameter<typeof restFetch>}
  , queryClient?: QueryClient): UseMutationResult<

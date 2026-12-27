@@ -75,6 +75,7 @@ test("issue 352: Games sorts, privacy table and settings stay inside a 320px doc
             showLibrary: true,
             showMatches: false,
             publicStatsProfile: false,
+            syncAchievements: false,
             createdAt: "2026-12-24T00:00:00.000Z",
           },
         ],
@@ -111,7 +112,11 @@ test("issue 352: Games sorts, privacy table and settings stay inside a 320px doc
     await page
       .getByRole("button", { name: `${locale === "en" ? "Manage" : "Gérer"} ${displayName}` })
       .click();
-    await expect(page.getByRole("switch")).toBeVisible();
+    // With the consent text open, the longest thing in the panel.
+    await page
+      .getByRole("switch", { name: locale === "en" ? "Achievements" : "Succès", exact: true })
+      .click();
+    await expect(page.getByText(/^(By saving|En enregistrant), /)).toBeVisible();
     for (const tab of await page.getByRole("tab").all()) {
       await tab.click();
       await expect(tab).toHaveAttribute("aria-selected", "true");

@@ -16576,6 +16576,7 @@ export type ListGamingAccounts200ItemsItem = {
   showLibrary: boolean;
   showMatches: boolean;
   publicStatsProfile: boolean;
+  syncAchievements: boolean;
   createdAt: string;
 };
 
@@ -16886,6 +16887,7 @@ export type CompleteGamingLink200 = {
   showLibrary: boolean;
   showMatches: boolean;
   publicStatsProfile: boolean;
+  syncAchievements: boolean;
   createdAt: string;
 };
 
@@ -17066,6 +17068,7 @@ export type UpdateGamingAccountBody = {
   showLibrary?: boolean;
   showMatches?: boolean;
   publicStatsProfile?: boolean;
+  syncAchievements?: boolean;
 };
 
 export type UpdateGamingAccount200Provider = typeof UpdateGamingAccount200Provider[keyof typeof UpdateGamingAccount200Provider];
@@ -17094,6 +17097,7 @@ export type UpdateGamingAccount200 = {
   showLibrary: boolean;
   showMatches: boolean;
   publicStatsProfile: boolean;
+  syncAchievements: boolean;
   createdAt: string;
 };
 
@@ -17595,6 +17599,8 @@ export const GetUserGaming200AccountsItemProvider = {
 export type GetUserGaming200AccountsItemSteam = {
   gameCount: number;
   totalPlaytimeMinutes: number;
+  /** @nullable */
+  achievementsUnlocked: number | null;
 } | null;
 
 export type GetUserGaming200AccountsItemSyncStatus = typeof GetUserGaming200AccountsItemSyncStatus[keyof typeof GetUserGaming200AccountsItemSyncStatus];
@@ -17848,7 +17854,16 @@ export const GetUserSteamLibrarySort = {
   playtime: 'playtime',
   recent: 'recent',
   name: 'name',
+  achievements: 'achievements',
 } as const;
+
+/**
+ * @nullable
+ */
+export type GetUserSteamLibrary200ItemsItemAchievements = {
+  unlocked: number;
+  total: number;
+} | null;
 
 /**
  * @nullable
@@ -17866,6 +17881,8 @@ export type GetUserSteamLibrary200ItemsItem = {
   playtime2wMinutes: number;
   /** @nullable */
   lastPlayedAt: string | null;
+  /** @nullable */
+  achievements: GetUserSteamLibrary200ItemsItemAchievements;
   /** @nullable */
   game: GetUserSteamLibrary200ItemsItemGame;
 };

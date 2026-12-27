@@ -40,6 +40,8 @@ export function SteamAccountCard({
   const [lastSummary, setLastSummary] = useState(summary);
   if (summary !== null && summary !== lastSummary) setLastSummary(summary);
 
+  const hasAchievements = Boolean(steam?.achievementsUnlocked);
+
   const isOpen = isDialogRequested && showsLibrary && lastSummary !== null;
   // An address that asks for a library this card cannot show must not open it later on.
   const isRefused = isDialogRequested && !isOpen;
@@ -99,7 +101,7 @@ export function SteamAccountCard({
         </DialogHeader>
         <LazyErrorBoundary>
           <Suspense fallback={<GamesSkeleton />}>
-            <SteamLibrary username={username} linkId={linkId} />
+            <SteamLibrary username={username} linkId={linkId} hasAchievements={hasAchievements} />
           </Suspense>
         </LazyErrorBoundary>
       </ResponsiveDialogContent>
@@ -107,17 +109,26 @@ export function SteamAccountCard({
   );
 }
 
-/** "142 games, 1,204.5 hr played" */
+/** "142 games, 1,204.5 hr played, 812 achievements" */
 function librarySummary({
   gameCount,
   totalPlaytimeMinutes,
+  achievementsUnlocked,
 }: NonNullable<ProviderCardProps["account"]["steam"]>): string {
   const games =
     gameCount === 1
       ? m.steam_summary_games_one({ count: 1 })
       : m.steam_summary_games_other({ count: formatCount(gameCount, getLocale()) });
   const time = formatPlaytime(totalPlaytimeMinutes, getLocale());
-  return `${games}, ${m.steam_summary_playtime({ time })}`;
+  const summary = `${games}, ${m.steam_summary_playtime({ time })}`;
+  if (!achievementsUnlocked) return summary;
+  const achievements =
+    achievementsUnlocked === 1
+      ? m.steam_summary_achievements_one({ count: 1 })
+      : m.steam_summary_achievements_other({
+          count: formatCount(achievementsUnlocked, getLocale()),
+        });
+  return `${summary}, ${achievements}`;
 }
 
 /** Why there are no games to browse, or null. The rail itself explains an outage. */

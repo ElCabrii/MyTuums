@@ -24,7 +24,7 @@ const account = (overrides: Partial<Account> = {}): Account => ({
   showsLibrary: true,
   showsMatches: false,
   games: [],
-  steam: { gameCount: 2, totalPlaytimeMinutes: 600 },
+  steam: { gameCount: 2, totalPlaytimeMinutes: 600, achievementsUnlocked: null },
   sync: synced,
   ...overrides,
 });
@@ -68,6 +68,7 @@ async function renderProfile(
             playtimeMinutes: 90,
             playtime2wMinutes: 0,
             lastPlayedAt: null,
+            achievements: null,
             game: null,
           },
         ],
@@ -245,6 +246,44 @@ describe("ProfileGamingRail", () => {
       await user.keyboard("{Escape}");
       await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
       expect((await findRail()).contains(document.activeElement)).toBe(true);
+    },
+  );
+
+  it.each([null, 0])(
+    "sorts an open library by play time again when its achievements go from 812 to %s",
+    async (achievementsUnlocked) => {
+      const counts = (unlocked: number | null) => ({
+        gameCount: 2,
+        totalPlaytimeMinutes: 600,
+        achievementsUnlocked: unlocked,
+      });
+      const rendered = await renderProfile(
+        { status: "ok", accounts: [account({ steam: counts(812) })] },
+        {},
+        OPEN,
+      );
+      const user = userEvent.setup();
+      const dialog = await screen.findByRole("dialog", { name: "Gordon" });
+      const unlocked = m.steam_summary_achievements_other({ count: "812" });
+      expect(dialog).toHaveTextContent(unlocked);
+      const sort = await within(dialog).findByRole("button", {
+        name: m.steam_sort_achievements(),
+      });
+      await user.click(sort);
+      await waitFor(() => expect(requests("/steam-library").at(-1)).toContain("sort=achievements"));
+
+      await refetchGaming(rendered, {
+        status: "ok",
+        accounts: [account({ steam: counts(achievementsUnlocked) })],
+      });
+      await waitFor(() => expect(sort).not.toBeInTheDocument());
+      expect(within(dialog).getByRole("button", { name: m.steam_sort_playtime() })).toHaveAttribute(
+        "aria-pressed",
+        "true",
+      );
+      expect(await within(dialog).findByText("Game of link-1")).toBeInTheDocument();
+      // Neither the card nor the dialog's heading says "0 achievements".
+      expect(document.body).not.toHaveTextContent(/achievement/i);
     },
   );
 

@@ -134,6 +134,7 @@ type CoreLink = {
   linkId: string;
   revision: number;
   publicProfile: boolean;
+  syncAchievements: boolean;
   paused: boolean;
 };
 
@@ -147,12 +148,13 @@ async function checkSettings(
   gaming: GamingClient,
   after: string | undefined,
 ): Promise<GamingReconcileStep> {
-  // `paused` as the 0017 trigger computes it, and committed together with `revision`.
+  // `paused` as the trigger of 0020 computes it, and committed together with `revision`.
   const links = await withDb((db) =>
     runSql<CoreLink>(
       db,
       sql`select link.link_id as "linkId", link.revision,
           link.public_stats_profile as "publicProfile",
+          link.achievements_consented_at is not null as "syncAchievements",
           coalesce(owner.banned, false) or owner.deletion_requested_at is not null as paused
         from user_gaming_account link join "user" owner on owner.id = link.user_id
         where link.link_id > ${after ?? ""}
@@ -165,12 +167,13 @@ async function checkSettings(
   for (let start = 0; start < links.length; start += CONCURRENCY) {
     const group = links.slice(start, start + CONCURRENCY);
     const answers = await Promise.all(
-      group.map(({ linkId, revision, publicProfile, paused }) =>
+      group.map(({ linkId, revision, publicProfile, syncAchievements, paused }) =>
         gaming.call("updateLinkPreferences", {
           linkId,
           linkRevision: revision,
           publicProfile,
           syncLibrary: true,
+          syncAchievements,
           paused,
         }),
       ),

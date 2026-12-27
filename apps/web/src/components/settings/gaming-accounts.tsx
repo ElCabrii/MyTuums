@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useState, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import { useAtomValue } from "jotai";
 import { ChevronDown, Loader2, RefreshCw } from "lucide-react";
@@ -241,14 +241,7 @@ function LinkDialog({
               <label htmlFor={consentId} className="cursor-pointer">
                 {texts.consent()}
               </label>{" "}
-              <Link
-                to="/privacy"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="text-link font-medium hover:underline"
-              >
-                {m.legal_privacy_policy()}
-              </Link>
+              <PrivacyPolicyLink />
             </span>
           </div>
           {link.isError && (
@@ -275,6 +268,20 @@ function LinkDialog({
   );
 }
 
+/** In a new tab, so what was ticked or changed here is not lost. */
+function PrivacyPolicyLink() {
+  return (
+    <Link
+      to="/privacy"
+      target="_blank"
+      rel="noopener noreferrer"
+      className="text-link font-medium hover:underline"
+    >
+      {m.legal_privacy_policy()}
+    </Link>
+  );
+}
+
 /** Seconds left before the next refresh, counted down while there are any. */
 function useCooldown() {
   const [until, setUntil] = useState(0);
@@ -298,7 +305,7 @@ function useCooldown() {
 
 type Settings = Pick<
   GamingAccount,
-  "visibility" | "showLibrary" | "showMatches" | "publicStatsProfile"
+  "visibility" | "showLibrary" | "showMatches" | "publicStatsProfile" | "syncAchievements"
 >;
 
 function GamingAccountItem({
@@ -322,7 +329,8 @@ function GamingAccountItem({
     settings.visibility !== account.visibility ||
     settings.showLibrary !== account.showLibrary ||
     settings.showMatches !== account.showMatches ||
-    settings.publicStatsProfile !== account.publicStatsProfile;
+    settings.publicStatsProfile !== account.publicStatsProfile ||
+    settings.syncAchievements !== account.syncAchievements;
   // The accounts share each mutation, so a result belongs to the one that asked.
   const saveIsMine = update.variables?.linkId === linkId;
   const refreshIsMine = refresh.variables?.linkId === linkId;
@@ -401,13 +409,32 @@ function GamingAccountItem({
           </Select>
         </div>
         {provider === "steam" ? (
-          <SettingSwitch
-            label={m.settings_gaming_library_label()}
-            hint={m.settings_gaming_library_hint()}
-            checked={settings.showLibrary}
-            disabled={update.isPending}
-            onChange={(showLibrary) => setDraft({ ...draft, showLibrary })}
-          />
+          <>
+            <SettingSwitch
+              label={m.settings_gaming_library_label()}
+              hint={m.settings_gaming_library_hint()}
+              checked={settings.showLibrary}
+              disabled={update.isPending}
+              onChange={(showLibrary) => setDraft({ ...draft, showLibrary })}
+            />
+            <SettingSwitch
+              label={m.settings_gaming_achievements_label()}
+              hint={m.settings_gaming_achievements_hint()}
+              checked={settings.syncAchievements}
+              disabled={update.isPending}
+              onChange={(syncAchievements) => setDraft({ ...draft, syncAchievements })}
+              notice={
+                settings.syncAchievements !== account.syncAchievements &&
+                (settings.syncAchievements ? (
+                  <>
+                    {m.settings_gaming_achievements_consent()} <PrivacyPolicyLink />
+                  </>
+                ) : (
+                  m.settings_gaming_achievements_erasure()
+                ))
+              }
+            />
+          </>
         ) : (
           <>
             <SettingSwitch
@@ -504,28 +531,41 @@ function SettingSwitch({
   checked,
   disabled,
   onChange,
+  notice,
 }: {
   label: string;
   hint: string;
   checked: boolean;
   disabled: boolean;
   onChange: (checked: boolean) => void;
+  /** What saving the change means. In view and not in the hint, because it must be read first. */
+  notice?: ReactNode;
 }) {
   const id = useId();
+  const noticeId = `${id}-notice`;
   return (
-    <div className="flex items-center gap-1">
-      <label htmlFor={id} className="cursor-pointer text-sm">
-        {label}
-      </label>
-      <InfoTip label={m.settings_gaming_hint_label({ label })}>{hint}</InfoTip>
-      <Switch
-        id={id}
-        className="ml-auto"
-        checked={checked}
-        disabled={disabled}
-        aria-label={label}
-        onCheckedChange={onChange}
-      />
+    <div>
+      <div className="flex items-center gap-1">
+        <label htmlFor={id} className="cursor-pointer text-sm">
+          {label}
+        </label>
+        <InfoTip label={m.settings_gaming_hint_label({ label })}>{hint}</InfoTip>
+        <Switch
+          id={id}
+          className="ml-auto"
+          checked={checked}
+          disabled={disabled}
+          aria-label={label}
+          aria-describedby={notice ? noticeId : undefined}
+          onCheckedChange={onChange}
+        />
+      </div>
+      {/* There before its text is, so a screen reader announces it. */}
+      {notice !== undefined && (
+        <p id={noticeId} role="status" className="text-sm not-empty:mt-1.5">
+          {notice}
+        </p>
+      )}
     </div>
   );
 }

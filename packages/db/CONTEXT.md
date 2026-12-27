@@ -63,13 +63,16 @@ stay text.
   `post_account_tombstone` makes any other null author a refusal. The trigger
   runs before the unchanged `ON DELETE CASCADE` foreign keys and covers every
   deletion path, not only the purge.
-- **`gaming_sync_intent` is written only by triggers** (migration
-  `0017_gaming_triggers`) and, for a link only Gaming has, by the daily drift check
+- **`gaming_sync_intent` is written only by triggers** (migrations
+  `0017_gaming_triggers` and `0020_steam_achievements`) and, for a link only Gaming has, by the daily drift check
   (`packages/api/src/gaming-reconcile.ts`), one row per link with the latest state
   MyTuums-Gaming must reach. A worker may lease, reschedule and delete a row, and
   deletes it only while `revision` and `desired_state` are the ones it sent.
-  - A new `user_gaming_account` sends revision 1. Changing `public_stats_profile`
-    or `show_library` always raises `revision`; the other columns send nothing.
+  - A new `user_gaming_account` sends revision 1. Changing `public_stats_profile`,
+    `show_library` or `achievements_consented_at` always raises `revision`; the other columns
+    send nothing. `0020_steam_achievements` replaced both triggers of `0017`: copy from there.
+  - `achievements_consented_at` is the consent and the setting: a CHECK keeps it with its
+    version, on Steam links only. The payload always says `syncAchievements`.
   - `user.banned` and `user.deletion_requested_at` pause: any change to either
     raises `revision` on each of the account's links. `ban_expires` passing changes
     no row, so an expired suspension resumes at the next sign-in, when Better Auth
@@ -153,7 +156,8 @@ Drizzle-generated baseline, `0001_triggers.sql` the hand-written triggers,
 hand-written `0013_search_fold_plpgsql.sql`), and later files
 Drizzle-generated except where noted as hand-written. `0018_post_hashtags_gin.sql`
 is both: the generated index needs the hand-written function above it. So is
-`0019_post_match_card.sql`: the generated table, then its two triggers.
+`0019_post_match_card.sql`: the generated table, then its two triggers, and
+`0020_steam_achievements.sql`: the generated columns, then both triggers of `0017` again.
 
 `scripts/migrate.ts` runs them under a 10-second `lock_timeout`: every later query
 on a table waits behind a blocked schema change, so a migration stuck behind a long

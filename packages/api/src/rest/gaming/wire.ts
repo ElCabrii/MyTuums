@@ -13,6 +13,7 @@ export function wireGamingAccount(account: GamingAccountRow) {
     showLibrary: account.showLibrary,
     showMatches: account.showMatches,
     publicStatsProfile: account.publicStatsProfile,
+    syncAchievements: account.achievementsConsentedAt !== null,
     createdAt: account.createdAt.toISOString(),
   };
 }
@@ -40,6 +41,7 @@ export function wireUserGaming({ status, accounts }: UserGaming) {
       steam: steam && {
         gameCount: steam.gameCount,
         totalPlaytimeMinutes: steam.totalPlaytimeMinutes,
+        achievementsUnlocked: steam.achievementsUnlocked,
       },
       sync: sync && wireSync(sync),
       games: games.map((played) => ({
@@ -60,6 +62,10 @@ export function wireSteamLibrary({ items, nextCursor, sync }: SteamLibrary) {
       playtimeMinutes: item.playtimeMinutes,
       playtime2wMinutes: item.playtime2wMinutes,
       lastPlayedAt: item.lastPlayedAt,
+      achievements: item.achievements && {
+        unlocked: item.achievements.unlocked,
+        total: item.achievements.total,
+      },
       game: item.game && { slug: item.game.slug, coverMediaPath: item.game.coverMediaPath },
     })),
     nextCursor,

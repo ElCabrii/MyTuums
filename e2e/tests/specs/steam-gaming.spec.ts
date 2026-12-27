@@ -57,6 +57,8 @@ test("a linked Steam library shows on the profile until the account is unlinked"
   await page.getByRole("combobox", { name: "Who can see this account" }).click();
   await page.getByRole("option", { name: "Everyone" }).click();
   await page.getByRole("switch", { name: "Show Steam library" }).click();
+  await page.getByRole("switch", { name: "Achievements" }).click();
+  await expect(page.getByText(/^By saving, you agree that MyTuums reads from Steam/)).toBeVisible();
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByText("Settings saved.")).toBeVisible();
 
@@ -64,10 +66,16 @@ test("a linked Steam library shows on the profile until the account is unlinked"
   for (const viewer of [page, bobPage]) {
     await viewer.goto(`/@${username}`);
     const rail = viewer.getByRole("complementary").getByRole("region", { name: "Gaming accounts" });
-    const card = rail.getByRole("button", { name: /^Gordon Steam 2 games/ });
+    const card = rail.getByRole("button", { name: /^Gordon Steam 2 games, .*, 12 achievements/ });
     await card.click();
     const library = viewer.getByRole("dialog", { name: "Gordon" });
     await expect(library.getByText("Half-Life", { exact: true })).toBeVisible();
+    await expect(library.getByText("12 of 50 achievements")).toBeVisible();
+    const sorted = viewer.waitForResponse((response) =>
+      response.url().includes("sort=achievements"),
+    );
+    await library.getByRole("button", { name: "Achievements", exact: true }).click();
+    expect((await sorted).status()).toBe(200);
 
     // `fakeGaming` answers the same games whatever is asked, so the request is the evidence.
     const asked = viewer.waitForResponse((response) => {
@@ -107,6 +115,22 @@ test("a linked Steam library shows on the profile until the account is unlinked"
   await expect(library).toHaveCount(0);
   await bobPage.goBack();
   await expect(library.getByText("Half-Life", { exact: true })).toBeVisible();
+
+  // `fakeGaming` goes on answering the counts, as Gaming does until it hears: Core hides them at once.
+  await page.goto("/settings/account");
+  await page.getByRole("button", { name: "Manage Gordon" }).click();
+  await page.getByRole("switch", { name: "Achievements" }).click();
+  await expect(page.getByText(/^Saving deletes your achievement counts/)).toBeVisible();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByText("Settings saved.")).toBeVisible();
+  for (const viewer of [page, bobPage]) {
+    await viewer.goto(`/@${username}`);
+    await viewer.getByRole("button", { name: /^Gordon Steam 2 games/ }).click();
+    const shown = viewer.getByRole("dialog", { name: "Gordon" });
+    await expect(shown.getByText("Half-Life", { exact: true })).toBeVisible();
+    await expect(shown.getByRole("button", { name: "Name", exact: true })).toBeVisible();
+    await expect(viewer.getByText(/achievements/i)).toHaveCount(0);
+  }
 
   await page.goto("/settings/account");
   await page.getByRole("button", { name: "Manage Gordon" }).click();

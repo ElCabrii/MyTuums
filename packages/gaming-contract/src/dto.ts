@@ -90,7 +90,14 @@ export const gamingAccountDtoSchema = z.object({
   displayName: z.string(),
   /** The English stats.mytuums.com path, or null when the profile is not public. */
   publicPath: z.string().startsWith("/").nullable(),
-  steam: z.object({ gameCount: count, totalPlaytimeMinutes: count }).nullable(),
+  steam: z
+    .object({
+      gameCount: count,
+      totalPlaytimeMinutes: count,
+      /** Since 1.2.0. Absent or null until achievements are on and counted. */
+      achievementsUnlocked: count.nullable().optional(),
+    })
+    .nullable(),
   /** Empty in Phase 1A. */
   topRanks: z.array(rankDtoSchema).max(3),
   sync: syncDtoSchema,
@@ -107,5 +114,7 @@ export const steamLibraryItemDtoSchema = z.object({
   playtimeMinutes: count,
   playtime2wMinutes: count,
   lastPlayedAt: isoDateTimeSchema.nullable(),
+  /** Since 1.2.0. Two counts and nothing else. Null when off, not counted yet, or the game has none. */
+  achievements: z.object({ unlocked: count, total: z.int().positive() }).nullable().optional(),
 });
 export type SteamLibraryItemDto = z.infer<typeof steamLibraryItemDtoSchema>;

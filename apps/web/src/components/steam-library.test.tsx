@@ -19,6 +19,7 @@ const item = (overrides: Partial<Item>): Item => ({
   playtimeMinutes: 90,
   playtime2wMinutes: 0,
   lastPlayedAt: null,
+  achievements: null,
   game: null,
   ...overrides,
 });
@@ -35,7 +36,7 @@ function renderLibrary() {
   const store = createStore();
   // SAFETY: the complete session the fake store holds; the atoms read only whether the viewer may fire.
   store.set(sessionAtom, session as never);
-  return renderWithProviders(<SteamLibrary username="alex" linkId="link-1" />, {
+  return renderWithProviders(<SteamLibrary username="alex" linkId="link-1" hasAchievements />, {
     store,
     signedInAs: { id: "viewer-1" },
   });
@@ -78,6 +79,25 @@ describe("SteamLibrary", () => {
     ]);
     expect(sources.length).toBeGreaterThan(0);
     expect(sources.filter((source) => !source?.startsWith("/media/"))).toEqual([]);
+  });
+
+  it("counts achievements only for a game with some unlocked", async () => {
+    rest.mockResolvedValue({
+      items: [
+        item({ appId: 10, name: "Portal", achievements: { unlocked: 12, total: 50 } }),
+        item({ appId: 20, name: "None unlocked", achievements: { unlocked: 0, total: 50 } }),
+        item({ appId: 30, name: "Not counted" }),
+      ],
+      nextCursor: null,
+      sync: synced,
+    });
+    await renderLibrary();
+    expect(await screen.findAllByRole("listitem")).toHaveLength(3);
+    const counts = m.steam_achievements_other({ unlocked: "12", total: "50" });
+    expect(screen.getByText(counts).closest("li")).toHaveTextContent("Portal");
+    expect(
+      screen.queryByText(m.steam_achievements_other({ unlocked: "0", total: "50" })),
+    ).toBeNull();
   });
 
   it("asks for the chosen sort and filter, and pages with the cursor", async () => {
