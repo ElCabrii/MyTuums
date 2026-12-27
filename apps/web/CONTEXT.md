@@ -98,8 +98,9 @@ app's build from the same origin.
   `PROVIDER_CARDS` there. `steam-account-card.tsx` opens the library, a lazy chunk, in a
   dialog that `?library=<linkId>` on the profile route controls, and `riot-account-card.tsx`
   opens the matches the same way with `?matches=`, `matchesTab` and `matchesGame`; a refetch
-  that loses the data must not close either one. Achievements show as plain text, only when some are unlocked,
-  and their sort exists only then: one that loses them goes back to play time. The match lists answer 200 with
+  that loses the data must not close either one. Achievements show as plain text: the total on the card, and
+  their sort, only when some are unlocked; a tile, whenever Gaming sends its count, "0 of 50" for a played game
+  included. A library that loses them goes back to play time, but an outage (`steam: null`) keeps the chosen sort. The match lists answer 200 with
   `status: "unavailable"` during an outage: `query-definitions.ts` turns that into an error, so
   that the pages already read stay and the reader can try again. Below `lg` the rail sits above the posts, so cards that arrive late move
   the posts down once: accepted, because reserving the space would leave a gap on every

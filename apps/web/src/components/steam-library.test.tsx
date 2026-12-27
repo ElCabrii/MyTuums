@@ -81,11 +81,11 @@ describe("SteamLibrary", () => {
     expect(sources.filter((source) => !source?.startsWith("/media/"))).toEqual([]);
   });
 
-  it("counts achievements only for a game with some unlocked", async () => {
+  it("counts achievements for every game that has a count, none unlocked included", async () => {
     rest.mockResolvedValue({
       items: [
         item({ appId: 10, name: "Portal", achievements: { unlocked: 12, total: 50 } }),
-        item({ appId: 20, name: "None unlocked", achievements: { unlocked: 0, total: 50 } }),
+        item({ appId: 20, name: "Half-Life", achievements: { unlocked: 0, total: 50 } }),
         item({ appId: 30, name: "Not counted" }),
       ],
       nextCursor: null,
@@ -93,11 +93,14 @@ describe("SteamLibrary", () => {
     });
     await renderLibrary();
     expect(await screen.findAllByRole("listitem")).toHaveLength(3);
-    const counts = m.steam_achievements_other({ unlocked: "12", total: "50" });
-    expect(screen.getByText(counts).closest("li")).toHaveTextContent("Portal");
-    expect(
-      screen.queryByText(m.steam_achievements_other({ unlocked: "0", total: "50" })),
-    ).toBeNull();
+    for (const [unlocked, name] of [
+      ["12", "Portal"],
+      ["0", "Half-Life"],
+    ]) {
+      const counts = m.steam_achievements_other({ unlocked, total: "50" });
+      expect(screen.getByText(counts).closest("li")).toHaveTextContent(name);
+    }
+    expect(screen.getByText("Not counted").closest("li")).not.toHaveTextContent(/achievement/i);
   });
 
   it("asks for the chosen sort and filter, and pages with the cursor", async () => {

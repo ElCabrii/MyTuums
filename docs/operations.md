@@ -723,6 +723,12 @@ queues every account's current settings and pause (25 are sent a minute):
 update user_gaming_account set revision = revision + 1000;
 ```
 
+The same update repairs a rollback past Core `0.13.0`, the first release with Steam achievements. Deploy
+MyTuums-Gaming with contract `1.2.0` before it: an older Gaming ignores `syncAchievements` and still counts
+the revision as applied. An older Core drops the setting the same way, so after an `--allow-rollback` to
+a release before `0.13.0`, deploy `0.13.0` or later again and run the update above. Until then a
+withdrawal (`syncAchievements: false`) sent during the rollback has not reached Gaming, which keeps the counts.
+
 ### Stopping the permanent erasures
 
 Every day at 04:00 UTC the pruning Workflow permanently erases what people deleted,

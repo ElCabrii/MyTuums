@@ -40,7 +40,10 @@ export function SteamAccountCard({
   const [lastSummary, setLastSummary] = useState(summary);
   if (summary !== null && summary !== lastSummary) setLastSummary(summary);
 
-  const hasAchievements = Boolean(steam?.achievementsUnlocked);
+  // An outage has no counts to read (`steam` is null): an open library keeps its sort and its pages.
+  const [hasAchievements, setHasAchievements] = useState(Boolean(steam?.achievementsUnlocked));
+  if (steam && Boolean(steam.achievementsUnlocked) !== hasAchievements)
+    setHasAchievements(!hasAchievements);
 
   const isOpen = isDialogRequested && showsLibrary && lastSummary !== null;
   // An address that asks for a library this card cannot show must not open it later on.

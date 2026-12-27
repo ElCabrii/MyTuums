@@ -287,6 +287,31 @@ describe("ProfileGamingRail", () => {
     },
   );
 
+  it("keeps an open library sorted by achievements, and its pages, through an outage", async () => {
+    const steam = { gameCount: 2, totalPlaytimeMinutes: 600, achievementsUnlocked: 812 };
+    const rendered = await renderProfile(
+      { status: "ok", accounts: [account({ steam })] },
+      {},
+      OPEN,
+    );
+    const dialog = await screen.findByRole("dialog", { name: "Gordon" });
+    const sort = await within(dialog).findByRole("button", { name: m.steam_sort_achievements() });
+    await userEvent.setup().click(sort);
+    await waitFor(() => expect(requests("/steam-library").at(-1)).toContain("sort=achievements"));
+    expect(await within(dialog).findByText("Game of link-1")).toBeInTheDocument();
+    const asked = requests("/steam-library").length;
+
+    await refetchGaming(rendered, {
+      status: "unavailable",
+      accounts: [account({ steam: null, sync: null })],
+    });
+    expect(await screen.findByText(m.profile_gaming_unavailable())).toBeInTheDocument();
+    expect(sort).toBeInTheDocument();
+    expect(sort).toHaveAttribute("aria-pressed", "true");
+    expect(within(dialog).getByText("Game of link-1")).toBeInTheDocument();
+    expect(requests("/steam-library")).toHaveLength(asked);
+  });
+
   it("closes an open library that its owner stops sharing", async () => {
     const rendered = await renderProfile({ status: "ok", accounts: [account()] }, {}, OPEN);
     await screen.findByRole("dialog", { name: "Gordon" });

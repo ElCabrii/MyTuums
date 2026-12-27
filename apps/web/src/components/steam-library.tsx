@@ -156,7 +156,7 @@ function GameTile({ item: { name, playtimeMinutes, achievements, game } }: { ite
           ? formatPlaytime(playtimeMinutes, getLocale())
           : m.steam_never_played()}
       </p>
-      {achievements && achievements.unlocked > 0 && (
+      {achievements && (
         <p className="text-muted-foreground text-xs">{achievementCount(achievements)}</p>
       )}
     </>
