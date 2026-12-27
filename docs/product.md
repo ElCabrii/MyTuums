@@ -57,7 +57,7 @@ name, and bio. Image changes save immediately; name and bio use Save. Closing
 with unsaved text asks whether to discard it. The handle stays in account settings.
 
 Settings groups existing controls into Account (email address, handle, linked
-accounts, sign-out, account deletion), Security (password, two-factor authentication, passkeys),
+accounts for signing in and for games, sign-out, account deletion), Security (password, two-factor authentication, passkeys),
 Privacy (private account, follow requests, blocked users, analytics consent),
 and Preferences (default theme and language). Switching categories preserves
 form drafts until leaving settings. The device theme selector is in the account
@@ -673,8 +673,9 @@ notification when a badge is earned.
 
 ## Linked gaming accounts
 
-A person links Steam and Riot Games accounts in Settings → Account → Gaming accounts, at
-most three per provider. Each link asks for consent with an unticked box, separate
+A person links Steam and Riot Games accounts in Settings → Account → Linked accounts, at
+most three per provider. They have their own group there, apart from the accounts used to sign
+in. Each link asks for consent in a dialog with an unticked box, separate
 from the terms and privacy policy accepted at sign-up, so nobody who does not link
 is ever asked. They sign in at Steam or Riot, and on the way back confirm the `@handle`
 that gets the account; nothing is linked before that. An account somebody else linked is refused, never moved. Linking one's
@@ -716,7 +717,7 @@ quote, beside a text or images and never beside a video. The post and its quotes
 champion or the traits, the result and the main numbers. If the match can no longer be
 posted, it leaves the composer and the text stays.
 
-Settings, the matches dialog, the composer's match picker and the legal notice carry Riot's
+Settings, its Riot linking dialog, the matches dialog, the composer's match picker and the legal notice carry Riot's
 disclaimer.
 
 ## Games

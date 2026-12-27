@@ -162,6 +162,7 @@ export const updateGamingAccountAtom = atomWithMutation<
   return {
     mutationFn: ({ linkId, settings }) => updateGamingAccount(linkId, settings),
     onSuccess: (saved) => {
+      toast.success(m.settings_gaming_saved());
       setAccounts(queryClient, (accounts) =>
         accounts.map((account) => (account.linkId === saved.linkId ? saved : account)),
       );
@@ -199,7 +200,10 @@ export const refreshGamingAccountAtom = atomWithMutation<
   const queryClient = get(queryClientAtom);
   return {
     mutationFn: ({ linkId }) => refreshGamingAccount(linkId),
-    onSuccess: () => refetchProfiles(queryClient),
+    onSuccess: () => {
+      toast.success(m.settings_gaming_refresh_started());
+      refetchProfiles(queryClient);
+    },
   };
 });
 

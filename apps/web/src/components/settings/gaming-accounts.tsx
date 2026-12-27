@@ -1,0 +1,508 @@
+import { useEffect, useId, useState } from "react";
+import { Link } from "@tanstack/react-router";
+import { useAtomValue } from "jotai";
+import { ChevronDown, Loader2, RefreshCw } from "lucide-react";
+import { GAMING_LINKS_PER_PROVIDER } from "@my-tuums/api/constants";
+import {
+  myGamingAccountsAtom,
+  refreshGamingAccountAtom,
+  removeGamingAccountAtom,
+  startGamingLinkAtom,
+  updateGamingAccountAtom,
+  userGamingAtomFamily,
+  type GamingAccount,
+} from "@/atoms/gaming";
+import { viewerHandleAtom } from "@/atoms/session";
+import { InfoTip } from "@/components/info-tip";
+import { LoadErrorAlert } from "@/components/load-error-alert";
+import { RiotGames } from "@/components/riot-account-card";
+import { RiotDisclaimer } from "@/components/riot-disclaimer";
+import { ResponsiveDialogContent } from "@/components/responsive-dialog-content";
+import { AccountGroup, AccountRow, UnlinkDialog } from "@/components/settings/account-row";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Switch } from "@/components/ui/switch";
+import { localizeApiError } from "@/lib/api-error-message";
+import { localizeGamingError, refreshCooldownSeconds } from "@/lib/gaming-error";
+import { PROVIDER_NAMES, type GamingProvider } from "@/lib/gaming-providers";
+import { lostToError } from "@/lib/load-error";
+import { rowAction } from "@/lib/row-action";
+import { m } from "@/paraglide/messages.js";
+
+/** What each provider's data is and where it goes, so none of these sentences is shared. */
+const PROVIDER_TEXTS = {
+  steam: {
+    link: () => m.settings_gaming_link_body(),
+    consent: () => m.settings_gaming_consent(),
+    unlink: () => m.settings_gaming_unlink_body(),
+  },
+  riot: {
+    link: () => m.settings_gaming_link_body_riot(),
+    consent: () => m.settings_gaming_consent_riot(),
+    unlink: () => m.settings_gaming_unlink_body_riot(),
+  },
+} satisfies Record<GamingProvider, Record<"link" | "consent" | "unlink", () => string>>;
+
+const VISIBILITIES = {
+  only_me: {
+    choice: () => m.settings_gaming_visibility_only_me(),
+    summary: () => m.settings_gaming_visible_only_me(),
+  },
+  followers: {
+    choice: () => m.settings_gaming_visibility_followers(),
+    summary: () => m.settings_gaming_visible_followers(),
+  },
+  everyone: {
+    choice: () => m.settings_gaming_visibility_everyone(),
+    summary: () => m.settings_gaming_visible_everyone(),
+  },
+} satisfies Record<GamingAccount["visibility"], Record<"choice" | "summary", () => string>>;
+
+/** The gaming accounts shown on the profile; none of them can sign in. */
+export function GamingAccounts() {
+  const accounts = useAtomValue(myGamingAccountsAtom);
+  const isLost = !accounts.isPending && (!accounts.data || lostToError(accounts));
+
+  return (
+    <div className="space-y-4">
+      <AccountGroup title={m.settings_gaming_title()}>
+        {accounts.isError && (
+          <li>
+            <LoadErrorAlert
+              className="mt-2 border-transparent"
+              message={localizeApiError(accounts.error, m.settings_gaming_error())}
+              query={accounts}
+            />
+          </li>
+        )}
+        {!isLost &&
+          (["steam", "riot"] as const).map((provider) => (
+            <ProviderAccounts
+              key={provider}
+              provider={provider}
+              accounts={accounts.data?.items.filter((account) => account.provider === provider)}
+            />
+          ))}
+        {accounts.isPending && (
+          <li role="status" className="sr-only">
+            {m.settings_gaming_loading()}
+          </li>
+        )}
+      </AccountGroup>
+      <RiotDisclaimer className="text-muted-foreground text-xs" />
+    </div>
+  );
+}
+
+/** One provider and, under it, the accounts linked there. */
+function ProviderAccounts({
+  provider,
+  accounts,
+}: {
+  provider: GamingProvider;
+  /** Missing while they load. */
+  accounts: GamingAccount[] | undefined;
+}) {
+  const removal = useAtomValue(removeGamingAccountAtom);
+  // Here and not in the account's row, which an unlink takes off the page.
+  const [unlinking, setUnlinking] = useState<GamingAccount>();
+  const [isUnlinkOpen, setIsUnlinkOpen] = useState(false);
+  const nameId = `provider-${provider}`;
+
+  return (
+    <li>
+      <AccountRow
+        name={<span className="font-medium">{PROVIDER_NAMES[provider]}</span>}
+        nameId={nameId}
+      >
+        {!accounts ? (
+          <Skeleton className="h-8 w-16 rounded-full" />
+        ) : accounts.length < GAMING_LINKS_PER_PROVIDER ? (
+          <LinkDialog provider={provider} nameId={nameId} isFirst={accounts.length === 0} />
+        ) : (
+          <p className="text-muted-foreground text-xs">
+            {m.settings_gaming_limit({ count: GAMING_LINKS_PER_PROVIDER })}
+          </p>
+        )}
+      </AccountRow>
+      {accounts && accounts.length > 0 && (
+        <ul aria-labelledby={nameId} className="pb-3 pl-4">
+          {accounts.map((account) => (
+            <GamingAccountItem
+              key={account.linkId}
+              account={account}
+              onUnlink={() => {
+                removal.reset();
+                setUnlinking(account);
+                setIsUnlinkOpen(true);
+              }}
+            />
+          ))}
+        </ul>
+      )}
+      <UnlinkDialog
+        name={unlinking?.displayName ?? ""}
+        body={PROVIDER_TEXTS[provider].unlink()}
+        error={
+          removal.isError && (
+            <p role="alert" className="text-destructive text-sm">
+              {localizeGamingError(removal.error, provider, m.settings_gaming_unlink_error())}
+            </p>
+          )
+        }
+        isOpen={isUnlinkOpen && !!accounts?.some(({ linkId }) => linkId === unlinking?.linkId)}
+        isPending={removal.isPending}
+        onClose={() => setIsUnlinkOpen(false)}
+        onConfirm={() => {
+          if (unlinking) removal.mutate({ linkId: unlinking.linkId });
+        }}
+        focusIds={[`gaming-${unlinking?.linkId}-unlink`, `${nameId}-link`]}
+      />
+    </li>
+  );
+}
+
+/** Consent is asked for every link, and never carried over from an earlier one. */
+function LinkDialog({
+  provider,
+  nameId,
+  isFirst,
+}: {
+  provider: GamingProvider;
+  nameId: string;
+  isFirst: boolean;
+}) {
+  const link = useAtomValue(startGamingLinkAtom);
+  const [consent, setConsent] = useState(false);
+  const consentId = useId();
+  const name = PROVIDER_NAMES[provider];
+  const texts = PROVIDER_TEXTS[provider];
+
+  return (
+    <Dialog
+      onOpenChange={(open) => {
+        if (!open) return;
+        link.reset();
+        setConsent(false);
+      }}
+    >
+      <DialogTrigger
+        render={<Button {...rowAction(nameId, "link")} size="sm" variant="secondary" />}
+      >
+        {isFirst ? m.settings_linked_link() : m.settings_linked_link_another()}
+      </DialogTrigger>
+      <ResponsiveDialogContent className="sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>{m.settings_gaming_link_title({ provider: name })}</DialogTitle>
+          <DialogDescription>{texts.link()}</DialogDescription>
+        </DialogHeader>
+        <div className="space-y-4">
+          <div className="flex items-start gap-3 text-sm">
+            <input
+              id={consentId}
+              type="checkbox"
+              checked={consent}
+              onChange={(event) => setConsent(event.target.checked)}
+              className="border-border accent-primary mt-0.5 h-4 w-4 shrink-0 rounded"
+            />
+            <span>
+              <label htmlFor={consentId} className="cursor-pointer">
+                {texts.consent()}
+              </label>{" "}
+              <Link
+                to="/privacy"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-link font-medium hover:underline"
+              >
+                {m.legal_privacy_policy()}
+              </Link>
+            </span>
+          </div>
+          {link.isError && (
+            <p role="alert" className="text-destructive text-sm">
+              {localizeGamingError(
+                link.error,
+                provider,
+                m.settings_gaming_link_error({ provider: name }),
+              )}
+            </p>
+          )}
+          <Button
+            className="w-full"
+            disabled={!consent || link.isPending}
+            onClick={() => link.mutate({ provider, consent })}
+          >
+            {link.isPending && <Loader2 className="animate-spin motion-reduce:animate-none" />}
+            {m.settings_gaming_link({ provider: name })}
+          </Button>
+          {provider === "riot" && <RiotDisclaimer className="text-muted-foreground text-xs" />}
+        </div>
+      </ResponsiveDialogContent>
+    </Dialog>
+  );
+}
+
+/** Seconds left before the next refresh, counted down while there are any. */
+function useCooldown() {
+  const [until, setUntil] = useState(0);
+  const [now, setNow] = useState(0);
+
+  useEffect(() => {
+    if (until <= Date.now()) return;
+    const timer = setInterval(() => {
+      setNow(Date.now());
+      if (Date.now() >= until) clearInterval(timer);
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [until]);
+
+  const start = (end: number) => {
+    setNow(Date.now());
+    setUntil(end);
+  };
+  return [Math.max(0, Math.ceil((until - now) / 1000)), start] as const;
+}
+
+type Settings = Pick<
+  GamingAccount,
+  "visibility" | "showLibrary" | "showMatches" | "publicStatsProfile"
+>;
+
+function GamingAccountItem({
+  account,
+  onUnlink,
+}: {
+  account: GamingAccount;
+  onUnlink: () => void;
+}) {
+  const { linkId, provider, displayName } = account;
+  const update = useAtomValue(updateGamingAccountAtom);
+  const refresh = useAtomValue(refreshGamingAccountAtom);
+  const handle = useAtomValue(viewerHandleAtom);
+  const [isOpen, setIsOpen] = useState(false);
+  // Only what the person changed, so one request saves it all and nothing else.
+  const [draft, setDraft] = useState<Partial<Settings>>({});
+  const [secondsLeft, startCooldown] = useCooldown();
+
+  const settings: Settings = { ...account, ...draft };
+  const isChanged =
+    settings.visibility !== account.visibility ||
+    settings.showLibrary !== account.showLibrary ||
+    settings.showMatches !== account.showMatches ||
+    settings.publicStatsProfile !== account.publicStatsProfile;
+  // The accounts share each mutation, so a result belongs to the one that asked.
+  const saveIsMine = update.variables?.linkId === linkId;
+  const refreshIsMine = refresh.variables?.linkId === linkId;
+  const refreshError = refreshIsMine ? refresh.error : null;
+  const cooldownIsOver =
+    refreshError !== null && refreshCooldownSeconds(refreshError) !== null && secondsLeft === 0;
+
+  const nameId = `gaming-${linkId}`;
+  const panelId = `${nameId}-settings`;
+  const visibilityId = `${nameId}-visibility`;
+
+  return (
+    <li>
+      <AccountRow
+        name={<bdi>{displayName}</bdi>}
+        nameId={nameId}
+        detail={isOpen ? undefined : VISIBILITIES[account.visibility].summary()}
+      >
+        <Button
+          {...rowAction(nameId, "manage")}
+          size="sm"
+          variant="ghost"
+          aria-expanded={isOpen}
+          aria-controls={panelId}
+          // Its hit area is the row's, which a press must not shrink by moving the button.
+          className="after:absolute after:inset-0 active:not-aria-[haspopup]:translate-none"
+          onClick={() => setIsOpen(!isOpen)}
+        >
+          {m.settings_linked_manage()}
+          <ChevronDown
+            className="transition-transform group-aria-expanded/button:rotate-180 motion-reduce:transition-none"
+            aria-hidden="true"
+          />
+        </Button>
+      </AccountRow>
+      {/* Hidden and not removed: closing it keeps the changes that are not saved yet. */}
+      <div id={panelId} hidden={!isOpen} className="space-y-3 pt-1 pb-4">
+        <div className="flex items-center justify-between gap-3">
+          <label htmlFor={visibilityId} className="text-sm">
+            {m.settings_gaming_visibility_label()}
+          </label>
+          <Select
+            value={settings.visibility}
+            items={Object.entries(VISIBILITIES).map(([value, { choice }]) => ({
+              value,
+              label: choice(),
+            }))}
+            disabled={update.isPending}
+            onValueChange={(visibility) => {
+              if (visibility !== null) setDraft({ ...draft, visibility });
+            }}
+          >
+            <SelectTrigger id={visibilityId} size="sm">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {(["only_me", "followers", "everyone"] as const).map((value) => (
+                <SelectItem key={value} value={value}>
+                  {VISIBILITIES[value].choice()}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+        {provider === "steam" ? (
+          <SettingSwitch
+            label={m.settings_gaming_library_label()}
+            hint={m.settings_gaming_library_hint()}
+            checked={settings.showLibrary}
+            disabled={update.isPending}
+            onChange={(showLibrary) => setDraft({ ...draft, showLibrary })}
+          />
+        ) : (
+          <>
+            <SettingSwitch
+              label={m.settings_gaming_matches_label()}
+              hint={m.settings_gaming_matches_hint()}
+              checked={settings.showMatches}
+              disabled={update.isPending}
+              onChange={(showMatches) => setDraft({ ...draft, showMatches })}
+            />
+            <SettingSwitch
+              label={m.settings_gaming_stats_label()}
+              hint={m.settings_gaming_stats_hint()}
+              checked={settings.publicStatsProfile}
+              disabled={update.isPending}
+              onChange={(publicStatsProfile) => setDraft({ ...draft, publicStatsProfile })}
+            />
+            {account.publicStatsProfile && handle && (
+              <PublicStatsLinks handle={handle} linkId={linkId} />
+            )}
+          </>
+        )}
+        {saveIsMine && update.isError && (
+          <p role="alert" className="text-destructive text-sm">
+            {localizeGamingError(update.error, provider, m.settings_gaming_save_error())}
+          </p>
+        )}
+        {refreshError && !cooldownIsOver && (
+          <p role="alert" className="text-destructive text-sm">
+            {localizeGamingError(refreshError, provider, m.settings_gaming_refresh_error())}
+          </p>
+        )}
+        <div className="flex flex-wrap items-center gap-2 pt-1">
+          <Button
+            size="sm"
+            className="w-full sm:mr-auto sm:w-auto"
+            disabled={!isChanged || update.isPending}
+            onClick={() =>
+              update.mutate({ linkId, settings: draft }, { onSuccess: () => setDraft({}) })
+            }
+          >
+            {m.common_save()}
+          </Button>
+          <Button
+            {...rowAction(nameId, "refresh")}
+            size="sm"
+            variant="secondary"
+            className="flex-1 tabular-nums sm:flex-none"
+            disabled={refresh.isPending || secondsLeft > 0}
+            onClick={() =>
+              refresh.mutate(
+                { linkId },
+                {
+                  onSuccess: ({ nextRefreshAt }) => startCooldown(Date.parse(nextRefreshAt)),
+                  onError: (error) => {
+                    const seconds = refreshCooldownSeconds(error);
+                    if (seconds !== null) startCooldown(Date.now() + seconds * 1000);
+                  },
+                },
+              )
+            }
+          >
+            <RefreshCw
+              className={
+                refresh.isPending && refreshIsMine
+                  ? "animate-spin motion-reduce:animate-none"
+                  : undefined
+              }
+            />
+            {secondsLeft > 0
+              ? m.settings_gaming_refresh_wait({
+                  time: `${Math.floor(secondsLeft / 60)}:${String(secondsLeft % 60).padStart(2, "0")}`,
+                })
+              : m.settings_gaming_refresh()}
+          </Button>
+          <Button
+            {...rowAction(nameId, "unlink")}
+            size="sm"
+            variant="destructive"
+            className="flex-1 sm:flex-none"
+            onClick={onUnlink}
+          >
+            {m.settings_linked_unlink()}
+          </Button>
+        </div>
+      </div>
+    </li>
+  );
+}
+
+/** The pages behind "Public stats page". The profile's answer has them, the settings list does not. */
+function PublicStatsLinks({ handle, linkId }: { handle: string; linkId: string }) {
+  const gaming = useAtomValue(userGamingAtomFamily(handle));
+  const account = gaming.data?.accounts.find((shown) => shown.linkId === linkId);
+  return account ? (
+    <RiotGames games={account.games.filter(({ publicPath }) => publicPath !== null)} />
+  ) : null;
+}
+
+function SettingSwitch({
+  label,
+  hint,
+  checked,
+  disabled,
+  onChange,
+}: {
+  label: string;
+  hint: string;
+  checked: boolean;
+  disabled: boolean;
+  onChange: (checked: boolean) => void;
+}) {
+  const id = useId();
+  return (
+    <div className="flex items-center gap-1">
+      <label htmlFor={id} className="cursor-pointer text-sm">
+        {label}
+      </label>
+      <InfoTip label={m.settings_gaming_hint_label({ label })}>{hint}</InfoTip>
+      <Switch
+        id={id}
+        className="ml-auto"
+        checked={checked}
+        disabled={disabled}
+        aria-label={label}
+        onCheckedChange={onChange}
+      />
+    </div>
+  );
+}

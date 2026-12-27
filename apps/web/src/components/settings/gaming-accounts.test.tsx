@@ -6,7 +6,7 @@ import { GAMING_LINKS_PER_PROVIDER } from "@my-tuums/api/constants";
 import { installTestRestFetch, RestApiError } from "@/api/rest-client";
 import type { GamingAccount } from "@/atoms/gaming";
 import { sessionAtom } from "@/atoms/session";
-import { GamingAccountsSection } from "@/components/settings/gaming-accounts-section";
+import { GamingAccounts } from "@/components/settings/gaming-accounts";
 import { RIOT_DISCLAIMER } from "@/components/riot-disclaimer";
 import { gamingAccountsQueryOptions } from "@/lib/query-definitions";
 import { m } from "@/paraglide/messages.js";
@@ -46,17 +46,30 @@ function renderSection(items: GamingAccount[]) {
   const store = createStore();
   // SAFETY: the complete session the fake store holds; the atoms read only whether the viewer may fire.
   store.set(sessionAtom, session as never);
-  return renderWithProviders(<GamingAccountsSection />, { queryClient, store, signedInAs: true });
+  return renderWithProviders(<GamingAccounts />, { queryClient, store, signedInAs: true });
 }
 
-describe("GamingAccountsSection", () => {
+/** A row's button, named after its action and its row: "Link Steam", "Manage Gordon". */
+const rowButton = (action: string, name: string) =>
+  screen.getByRole("button", { name: `${action} ${name}` });
+
+describe("GamingAccounts", () => {
   it("leaves for Steam only after the person ticks the consent box", async () => {
     const assign = vi.fn<(url: string) => void>();
     vi.stubGlobal("location", { assign, origin: "https://mytuums.test" });
     rest.mockResolvedValue({ authorizeUrl: "https://steamcommunity.com/openid/login?x=1" });
     await renderSection([]);
     const user = userEvent.setup();
+    const open = rowButton(m.settings_linked_link(), "Steam");
+    await user.click(open);
 
+    // A tick from an earlier opening is not consent to this link.
+    await user.click(await screen.findByRole("checkbox"));
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await user.click(open);
+
+    await screen.findByRole("dialog");
     const link = screen.getByRole("button", {
       name: m.settings_gaming_link({ provider: "Steam" }),
     });
@@ -85,29 +98,33 @@ describe("GamingAccountsSection", () => {
       ),
     );
     expect(
-      screen.queryByRole("button", { name: m.settings_gaming_link({ provider: "Steam" }) }),
-    ).toBeNull();
-    expect(
-      screen.getByText(
-        m.settings_gaming_limit({ count: GAMING_LINKS_PER_PROVIDER, provider: "Steam" }),
-      ),
+      screen.getByText(m.settings_gaming_limit({ count: GAMING_LINKS_PER_PROVIDER })),
     ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: / Steam$/ })).toBeNull();
+    expect(rowButton(m.settings_linked_link(), "Riot Games")).toBeEnabled();
   });
 
   it("saves both settings in one request, with nothing the person left alone", async () => {
     rest.mockResolvedValue(account({ visibility: "followers", showLibrary: true }));
     await renderSection([account()]);
     const user = userEvent.setup();
-    expect(screen.queryByRole("button", { name: m.common_save() })).toBeNull();
+    expect(screen.queryByRole("switch")).toBeNull();
+    await user.click(rowButton(m.settings_linked_manage(), "Gordon"));
+    const save = screen.getByRole("button", { name: m.common_save() });
+    expect(save).toBeDisabled();
 
+    await user.click(screen.getByRole("combobox", { name: m.settings_gaming_visibility_label() }));
     await user.click(
-      screen.getByRole("button", { name: m.settings_gaming_visibility_followers() }),
+      await screen.findByRole("option", { name: m.settings_gaming_visibility_followers() }),
     );
     await user.click(screen.getByRole("switch", { name: m.settings_gaming_library_label() }));
     expect(rest).not.toHaveBeenCalled();
-    await user.click(screen.getByRole("button", { name: m.common_save() }));
+    // Closing the panel must not lose what is not saved yet.
+    await user.click(rowButton(m.settings_linked_manage(), "Gordon"));
+    await user.click(rowButton(m.settings_linked_manage(), "Gordon"));
+    await user.click(save);
 
-    expect(await screen.findByText(m.settings_gaming_saved())).toBeInTheDocument();
+    await waitFor(() => expect(save).toBeDisabled());
     expect(requests()).toEqual([
       {
         url: "/api/v1/me/gaming-accounts/link-1",
@@ -115,7 +132,8 @@ describe("GamingAccountsSection", () => {
         body: JSON.stringify({ visibility: "followers", showLibrary: true }),
       },
     ]);
-    expect(screen.queryByRole("button", { name: m.common_save() })).toBeNull();
+    await user.click(rowButton(m.settings_linked_manage(), "Gordon"));
+    expect(screen.getByText(m.settings_gaming_visible_followers())).toBeInTheDocument();
   });
 
   it("counts down a refused refresh on the row that asked", async () => {
@@ -127,15 +145,15 @@ describe("GamingAccountsSection", () => {
       }),
     );
     await renderSection([account(), account({ linkId: "link-2", displayName: "Alyx" })]);
-    const [first, second] = screen.getAllByRole("listitem");
-    await userEvent
-      .setup()
-      .click(within(first).getByRole("button", { name: m.settings_gaming_refresh() }));
+    const user = userEvent.setup();
+    await user.click(rowButton(m.settings_linked_manage(), "Gordon"));
+    await user.click(rowButton(m.settings_linked_manage(), "Alyx"));
+    await user.click(rowButton(m.settings_gaming_refresh(), "Gordon"));
 
-    expect(await within(first).findByRole("button", { name: /1:(30|29)/ })).toBeDisabled();
-    expect(within(first).getByRole("alert")).toHaveTextContent(m.gaming_error_refresh_cooldown());
-    expect(within(second).queryByRole("alert")).toBeNull();
-    expect(within(second).getByRole("button", { name: m.settings_gaming_refresh() })).toBeEnabled();
+    expect(await screen.findByRole("button", { name: /1:(30|29) Gordon$/ })).toBeDisabled();
+    // One alert for two accounts: the other one shows nothing.
+    expect(screen.getByRole("alert")).toHaveTextContent(m.gaming_error_refresh_cooldown());
+    expect(rowButton(m.settings_gaming_refresh(), "Alyx")).toBeEnabled();
   });
 
   it("unlinks only after a second confirmation", async () => {
@@ -143,14 +161,16 @@ describe("GamingAccountsSection", () => {
     await renderSection([account()]);
     const user = userEvent.setup();
 
-    await user.click(
-      screen.getByRole("button", { name: m.settings_gaming_unlink_title({ name: "Gordon" }) }),
-    );
+    await user.click(rowButton(m.settings_linked_manage(), "Gordon"));
+    await user.click(rowButton(m.settings_linked_unlink(), "Gordon"));
     expect(rest).not.toHaveBeenCalled();
     const dialog = await screen.findByRole("dialog");
-    await user.click(within(dialog).getByRole("button", { name: m.settings_gaming_unlink() }));
+    await user.click(within(dialog).getByRole("button", { name: m.settings_linked_unlink() }));
 
-    await waitFor(() => expect(screen.queryByText("Gordon")).toBeNull());
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(screen.queryByText("Gordon")).toBeNull();
+    // Its own button left with the row, so the focus goes to the provider's.
+    await waitFor(() => expect(rowButton(m.settings_linked_link(), "Steam")).toHaveFocus());
     expect(requests()).toEqual([
       { url: "/api/v1/me/gaming-accounts/link-1", method: "DELETE", body: null },
     ]);
@@ -171,10 +191,13 @@ describe("GamingAccountsSection", () => {
         }),
       );
       await renderSection([]);
+      expect(screen.getByText(RIOT_DISCLAIMER)).toBeInTheDocument();
       const user = userEvent.setup();
+      await user.click(rowButton(m.settings_linked_link(), "Riot Games"));
+      const dialog = await screen.findByRole("dialog");
+      expect(within(dialog).getByText(RIOT_DISCLAIMER)).toBeInTheDocument();
       const consent = screen.getByRole("checkbox", { name: m.settings_gaming_consent_riot() });
       expect(consent).not.toBeChecked();
-      await user.click(screen.getByRole("checkbox", { name: m.settings_gaming_consent() }));
       expect(linkButton()).toBeDisabled();
 
       await user.click(consent);
@@ -190,10 +213,9 @@ describe("GamingAccountsSection", () => {
           body: JSON.stringify({ provider: "riot", consent: true }),
         },
       ]);
-      expect(screen.getAllByText(RIOT_DISCLAIMER)).toHaveLength(1);
     });
 
-    it("shares matches and the public page only when asked, and links to that page", async () => {
+    it("shares matches and the public page only when asked, then links to that page", async () => {
       const synced = { status: "ok", lastSyncedAt: null, nextRefreshAt: null } as const;
       const saved = riot({ showMatches: true, publicStatsProfile: true });
       rest.mockImplementation((_url, { method }) =>
@@ -226,22 +248,21 @@ describe("GamingAccountsSection", () => {
         ),
       );
       await renderSection([riot()]);
-      const page = await screen.findByRole("link", {
-        name: m.riot_stats_link({ game: "LoL EUW", site: "preview-stats.mytuums.com" }),
-      });
-      expect(page).toHaveAttribute("href", "https://preview-stats.mytuums.com/lol/euw/Faker-KR1");
-      expect(screen.getByText("TFT EUW").closest("a")).toBeNull();
+      const user = userEvent.setup();
+      await user.click(rowButton(m.settings_linked_manage(), "Faker#KR1"));
       expect(screen.queryByRole("switch", { name: m.settings_gaming_library_label() })).toBeNull();
 
       const matches = screen.getByRole("switch", { name: m.settings_gaming_matches_label() });
       const stats = screen.getByRole("switch", { name: m.settings_gaming_stats_label() });
       expect(matches).not.toBeChecked();
       expect(stats).not.toBeChecked();
-      const user = userEvent.setup();
       await user.click(matches);
       await user.click(stats);
       await user.click(screen.getByRole("button", { name: m.common_save() }));
-      expect(await screen.findByText(m.settings_gaming_saved())).toBeInTheDocument();
+      const page = await screen.findByRole("link", {
+        name: m.riot_stats_link({ game: "LoL EUW", site: "preview-stats.mytuums.com" }),
+      });
+      expect(page).toHaveAttribute("href", "https://preview-stats.mytuums.com/lol/euw/Faker-KR1");
       expect(requests().filter(({ method }) => method === "PATCH")).toEqual([
         {
           url: "/api/v1/me/gaming-accounts/link-1",
@@ -254,11 +275,9 @@ describe("GamingAccountsSection", () => {
     it("warns that unlinking removes the matches from posts", async () => {
       rest.mockResolvedValue({ status: "ok", accounts: [] });
       await renderSection([riot()]);
-      await userEvent.setup().click(
-        screen.getByRole("button", {
-          name: m.settings_gaming_unlink_title({ name: "Faker#KR1" }),
-        }),
-      );
+      const user = userEvent.setup();
+      await user.click(rowButton(m.settings_linked_manage(), "Faker#KR1"));
+      await user.click(rowButton(m.settings_linked_unlink(), "Faker#KR1"));
       expect(await screen.findByRole("dialog")).toHaveTextContent(
         m.settings_gaming_unlink_body_riot(),
       );

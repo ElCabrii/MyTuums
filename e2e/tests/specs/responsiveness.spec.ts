@@ -60,7 +60,7 @@ test("issue 352: Games sorts, privacy table and settings stay inside a 320px doc
   page,
 }) => {
   await page.setViewportSize({ width: 320, height: 740 });
-  // The widest control in settings only shows once a Steam account is linked.
+  // The widest controls in settings are those of a linked Steam account.
   const displayName = "Gordon Freeman";
   await page.route("**/api/v1/me/gaming-accounts", (route) =>
     route.fulfill({
@@ -108,7 +108,10 @@ test("issue 352: Games sorts, privacy table and settings stay inside a 320px doc
     await expect(page.getByRole("table")).toBeVisible();
     await expectNoPageOverflow(page);
     await page.goto("/settings/account");
-    await expect(page.getByText(displayName, { exact: true })).toBeVisible();
+    await page
+      .getByRole("button", { name: `${locale === "en" ? "Manage" : "Gérer"} ${displayName}` })
+      .click();
+    await expect(page.getByRole("switch")).toBeVisible();
     for (const tab of await page.getByRole("tab").all()) {
       await tab.click();
       await expect(tab).toHaveAttribute("aria-selected", "true");

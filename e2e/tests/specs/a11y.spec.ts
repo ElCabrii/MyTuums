@@ -170,8 +170,12 @@ for (const colorScheme of ["light", "dark"] as const) {
 
     test("every settings tab", async ({ page }) => {
       await page.goto("/settings/account");
+      await page.getByRole("button", { name: "Link Riot Games", exact: true }).click();
+      await expect(page.getByRole("dialog", { name: "Link a Riot Games account" })).toBeVisible();
+      await expectNoSeriousViolations(page);
+      await page.keyboard.press("Escape");
       for (const [tab, loaded] of [
-        ["Account", "Link Steam account"],
+        ["Account", "Linked accounts"],
         ["Security", "This device"],
         ["Privacy", "You haven't blocked anyone."],
         ["Preferences", "Make MyTuums feel right for you"],

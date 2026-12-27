@@ -23,7 +23,6 @@ import { TwoFactorSection } from "@/components/settings/two-factor-section";
 import { PasskeySection } from "@/components/settings/passkey-section";
 import { SessionsSection } from "@/components/settings/sessions-section";
 import { LinkedAccountsSection } from "@/components/settings/linked-accounts-section";
-import { GamingAccountsSection } from "@/components/settings/gaming-accounts-section";
 import { BlockedUsersSection } from "@/components/settings/blocked-users-section";
 import { DeleteAccountSection } from "@/components/settings/delete-account-section";
 import { SignOutSection } from "@/components/settings/sign-out-section";
@@ -139,7 +138,6 @@ export function AccountSettingsPage() {
           </div>
           <HandleSection />
           <LinkedAccountsSection />
-          <GamingAccountsSection />
           <SignOutSection />
           <DeleteAccountSection />
         </TabsContent>
