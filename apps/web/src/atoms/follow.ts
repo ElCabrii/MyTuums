@@ -2,9 +2,10 @@ import { queryClientAtom } from "jotai-tanstack-query";
 import { deleteApiV1UsersUserIdFollow, putApiV1UsersUserIdFollow } from "@/api/generated/api";
 import { optimisticToggleFamily } from "@/atoms/optimistic-toggle";
 import { viewerIdAtom } from "@/atoms/session";
-import { postListQueryOptions } from "@/lib/query-definitions";
+import { followedGamePlayersKeyPrefix, postListQueryOptions } from "@/lib/query-definitions";
 import {
   beginFollowPatch,
+  dropFollowedGamePlayer,
   readCachedIsFollowing,
   reconcileFollow,
   restoreFollowCaches,
@@ -40,12 +41,14 @@ export const toggleFollowAtomFamily = optimisticToggleFamily("follow", (get, use
     },
     reconcile: (result) => {
       reconcileFollow(queryClient, result, countedOnViewer ? viewerId : undefined);
+      if (!result.viewerIsFollowing) dropFollowedGamePlayer(queryClient, result.userId);
       // A request changes no membership: the Following feed has no new posts to
       // fetch until the request is accepted (issue #328). Asking again after an
       // unfollow is different: that person's posts have already left the feed.
       const feedUnchanged = result.requested && !unfollowed;
       unfollowed = false;
       if (feedUnchanged) return;
+      void queryClient.invalidateQueries({ queryKey: followedGamePlayersKeyPrefix });
       // Following someone changes *which posts belong in the Following feed*,
       // and there is no way to synthesise their posts client-side, so unlike
       // every other cache here this one has to be refetched. Invalidation keeps

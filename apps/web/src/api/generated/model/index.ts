@@ -16577,6 +16577,7 @@ export type ListGamingAccounts200ItemsItem = {
   showMatches: boolean;
   publicStatsProfile: boolean;
   syncAchievements: boolean;
+  showOnGamePages: boolean;
   createdAt: string;
 };
 
@@ -16888,6 +16889,7 @@ export type CompleteGamingLink200 = {
   showMatches: boolean;
   publicStatsProfile: boolean;
   syncAchievements: boolean;
+  showOnGamePages: boolean;
   createdAt: string;
 };
 
@@ -17069,6 +17071,7 @@ export type UpdateGamingAccountBody = {
   showMatches?: boolean;
   publicStatsProfile?: boolean;
   syncAchievements?: boolean;
+  showOnGamePages?: boolean;
 };
 
 export type UpdateGamingAccount200Provider = typeof UpdateGamingAccount200Provider[keyof typeof UpdateGamingAccount200Provider];
@@ -17098,6 +17101,7 @@ export type UpdateGamingAccount200 = {
   showMatches: boolean;
   publicStatsProfile: boolean;
   syncAchievements: boolean;
+  showOnGamePages: boolean;
   createdAt: string;
 };
 
@@ -18425,6 +18429,182 @@ export type GetOwnGameData429Error = {
 
 export type GetOwnGameData429 = {
   error: GetOwnGameData429Error;
+};
+
+export type GetFollowedGamePlayers200Status = typeof GetFollowedGamePlayers200Status[keyof typeof GetFollowedGamePlayers200Status];
+
+
+export const GetFollowedGamePlayers200Status = {
+  ok: 'ok',
+  unavailable: 'unavailable',
+} as const;
+
+export type GetFollowedGamePlayers200ItemsItemUser = {
+  id: string;
+  name: string;
+  /** @nullable */
+  username: string | null;
+  /** @nullable */
+  displayUsername: string | null;
+  /** @nullable */
+  image: string | null;
+};
+
+/**
+ * @nullable
+ */
+export type GetFollowedGamePlayers200ItemsItemAchievements = {
+  unlocked: number;
+  total: number;
+} | null;
+
+export type GetFollowedGamePlayers200ItemsItem = {
+  user: GetFollowedGamePlayers200ItemsItemUser;
+  playtimeMinutes: number;
+  /** @nullable */
+  achievements: GetFollowedGamePlayers200ItemsItemAchievements;
+};
+
+export type GetFollowedGamePlayers200 = {
+  status: GetFollowedGamePlayers200Status;
+  items: GetFollowedGamePlayers200ItemsItem[];
+  total: number;
+  totalIsCapped: boolean;
+};
+
+export type GetFollowedGamePlayers400ErrorCode = typeof GetFollowedGamePlayers400ErrorCode[keyof typeof GetFollowedGamePlayers400ErrorCode];
+
+
+export const GetFollowedGamePlayers400ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type GetFollowedGamePlayers400Error = {
+  code: GetFollowedGamePlayers400ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type GetFollowedGamePlayers400 = {
+  error: GetFollowedGamePlayers400Error;
+};
+
+export type GetFollowedGamePlayers401ErrorCode = typeof GetFollowedGamePlayers401ErrorCode[keyof typeof GetFollowedGamePlayers401ErrorCode];
+
+
+export const GetFollowedGamePlayers401ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type GetFollowedGamePlayers401Error = {
+  code: GetFollowedGamePlayers401ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type GetFollowedGamePlayers401 = {
+  error: GetFollowedGamePlayers401Error;
+};
+
+export type GetFollowedGamePlayers403ErrorCode = typeof GetFollowedGamePlayers403ErrorCode[keyof typeof GetFollowedGamePlayers403ErrorCode];
+
+
+export const GetFollowedGamePlayers403ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type GetFollowedGamePlayers403Error = {
+  code: GetFollowedGamePlayers403ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type GetFollowedGamePlayers403 = {
+  error: GetFollowedGamePlayers403Error;
+};
+
+export type GetFollowedGamePlayers404ErrorCode = typeof GetFollowedGamePlayers404ErrorCode[keyof typeof GetFollowedGamePlayers404ErrorCode];
+
+
+export const GetFollowedGamePlayers404ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type GetFollowedGamePlayers404Error = {
+  code: GetFollowedGamePlayers404ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type GetFollowedGamePlayers404 = {
+  error: GetFollowedGamePlayers404Error;
+};
+
+export type GetFollowedGamePlayers429ErrorCode = typeof GetFollowedGamePlayers429ErrorCode[keyof typeof GetFollowedGamePlayers429ErrorCode];
+
+
+export const GetFollowedGamePlayers429ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type GetFollowedGamePlayers429Error = {
+  code: GetFollowedGamePlayers429ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type GetFollowedGamePlayers429 = {
+  error: GetFollowedGamePlayers429Error;
 };
 
 export type CreateMatchCardBody = {

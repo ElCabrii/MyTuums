@@ -907,3 +907,10 @@ export const GROUP_NAME_MAX_LENGTH = 80;
 
 /** Accounts one person may link per gaming provider. */
 export const GAMING_LINKS_PER_PROVIDER = 3;
+/**
+ * Steam links of followed people that one game's page asks Gaming about, the latest follows first.
+ * The contract's bound: past it, Gaming's query stops reading only by index.
+ */
+export const FOLLOWED_GAME_LINKS_MAX = 200;
+/** Followed people a game's page names; the others are only counted. */
+export const FOLLOWED_GAME_PLAYERS_SHOWN = 12;

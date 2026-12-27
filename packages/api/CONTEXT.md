@@ -205,12 +205,17 @@ error-code enum for it.
   it with `ACHIEVEMENTS_CONSENT_VERSION` (change that when the text `settings_gaming_achievements_consent`
   changes meaning) and never calls Gaming: the trigger queues it. `gaming-sync.ts` and
   `gaming-reconcile.ts` always send `syncAchievements`, because Gaming reads a missing one as "unchanged".
-  Gaming answers the counts until it has heard, so `readUserGaming`, `readSteamLibrary` and `readOwnGameData` drop them, and
+  Gaming answers the counts until it has heard, so `readUserGaming`, `readSteamLibrary`, `readOwnGameData` and `readFollowedGamePlayers` drop them, and
   `readSteamLibrary` asks for `sort=achievements` as `playtime`. `fakeGaming` always answers counts, so the
   suites fail if Core stops hiding them.
 - **A game's page and the reader's own data are two requests.** `GET /games/{slug}` never calls Gaming.
   `readOwnGameData` (`/me/gaming-accounts/games/{slug}`) starts from the caller's own links, so a link that
   only Gaming names never shows, and whom the account is shown to does not matter. It is Steam only until Riot's production access.
+- **The followed people on a game's page are settled in Core, in one query, before Gaming is asked.**
+  `readFollowedGamePlayers` (`/me/following/games/{slug}`) needs an accepted follow, `visibleUser`, a shared library and
+  `game_pages_consented_at`, which `updateGamingAccount` writes with `GAME_PAGES_CONSENT_VERSION` (change that when the text
+  `settings_gaming_game_pages_consent` changes meaning). A new condition belongs in that query. It sends at most
+  `FOLLOWED_GAME_LINKS_MAX` links, the contract's bound, and never the viewer's own: Gaming must not learn who asks.
 - **Riot matches are decided in Core first.** `src/gaming-matches.ts` reads the links through
   `visibleGamingAccounts` and `showMatches` before it calls Gaming, so a hidden or locked profile costs no call.
 - **A posted match card lasts 13 months from the match.** `pruneExpiredPostMatchCards`

@@ -4,6 +4,7 @@ import { AppError } from "../../errors.js";
 import {
   completeGamingLink,
   listGamingAccounts,
+  readFollowedGamePlayers,
   readOwnGameData,
   readSteamLibrary,
   readUserGaming,
@@ -26,6 +27,7 @@ import { memberGates, type RestEnv } from "../middleware.js";
 import {
   completeGamingLinkRoute,
   createMatchCardRoute,
+  followedGamePlayersRoute,
   listGamingAccountsRoute,
   ownGameDataRoute,
   ownMatchesRoute,
@@ -39,6 +41,7 @@ import {
   userSteamLibraryRoute,
 } from "./contract.js";
 import {
+  wireFollowedGamePlayers,
   wireGamingAccount,
   wireOwnGameData,
   wireRecentMatches,
@@ -165,6 +168,17 @@ export function registerGamingRoutes(app: OpenAPIHono<RestEnv>) {
     const { db, gaming, userId } = caller(c);
     const { slug } = c.req.valid("param");
     return c.json(wireOwnGameData(await readOwnGameData(db, gaming, { userId, slug })), 200);
+  });
+
+  app.openapi({ ...followedGamePlayersRoute, middleware: protectedRead }, async (c) => {
+    const { db, gaming, userId } = caller(c);
+    const { slug } = c.req.valid("param");
+    return c.json(
+      wireFollowedGamePlayers(
+        await readFollowedGamePlayers(db, gaming, { viewerId: userId, slug }),
+      ),
+      200,
+    );
   });
 
   // The `read` budget: like a profile's matches it asks Gaming one thing and stores nothing.

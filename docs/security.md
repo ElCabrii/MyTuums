@@ -1037,8 +1037,14 @@ joined members drops out of Message requests; neither reveals the block.
   is applied, all before Gaming is called. Game counts, sync state and library stay hidden from others
   unless the owner shares the library. Matches, those shared with the viewer included, stay hidden until
   the owner turns on `showMatches`, and the path to the public stats page until `publicStatsProfile`.
-- **What a game's page shows of someone's accounts is theirs alone.** `GET /api/v1/me/gaming-accounts/games/{slug}`
+- **The caller's own numbers on a game's page are theirs alone.** `GET /api/v1/me/gaming-accounts/games/{slug}`
   takes no username or link ID. Core sends only the caller's own links and drops any other link from the answer.
+- **Nobody appears on a game's page to others without agreeing to exactly that.** `GET /api/v1/me/following/games/{slug}`
+  names only people the caller follows (an accepted follow, not a request), under one query that also applies blocks
+  both ways, bans, closed accounts, the link's visibility, `showLibrary` and `game_pages_consented_at`, all before Gaming is
+  called. The date and version of that consent are the setting, so turning it off hides the person at the next request.
+  Achievement counts need their own consent too. The answer holds the MyTuums card, never a Steam name or a link ID. Gaming gets
+  link IDs and a game, not who asks: never add the caller's own links to that call, which would tell it.
 - **A library that turns private on Steam is not kept.** Gaming hides it at the first sync that
   reads it as private and deletes it after 7 days, or 8 when Steam cannot be read. The link stays,
   and so does the Steam display name, which Core also stores to show the account.

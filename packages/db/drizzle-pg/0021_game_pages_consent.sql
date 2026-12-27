@@ -1,0 +1,3 @@
+ALTER TABLE "user_gaming_account" ADD COLUMN "game_pages_consented_at" timestamp (3) with time zone;--> statement-breakpoint
+ALTER TABLE "user_gaming_account" ADD COLUMN "game_pages_consent_version" text;--> statement-breakpoint
+ALTER TABLE "user_gaming_account" ADD CONSTRAINT "user_gaming_account_game_pages" CHECK (("user_gaming_account"."game_pages_consented_at" is null) = ("user_gaming_account"."game_pages_consent_version" is null) and ("user_gaming_account"."game_pages_consented_at" is null or "user_gaming_account"."provider" = 'steam'));

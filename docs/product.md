@@ -682,8 +682,8 @@ that gets the account; nothing is linked before that. An account somebody else l
 own account again returns the existing link.
 
 A new link is visible to its owner only and shares no library and no matches. For each link the owner chooses
-who sees it (everyone, followers, only me). A Steam link also has a choice for its library and
-one for achievements; a
+who sees it (everyone, followers, only me). A Steam link also has a choice for its library,
+one for achievements and one for game pages; a
 Riot link has one for its matches and one for a public page on stats.mytuums.com, which anyone
 can open. All of them start off. Others see the number of games, play time
 and sync state only when the library is shown. A private profile shows its
@@ -715,8 +715,18 @@ going back from a game returns to it. Links to the former Steam tab open the pos
 On a game's page, someone whose linked Steam accounts have that game sees "Your accounts": one line
 per account with its play time and, when achievements are on, how many they unlocked. The account's
 name shows only when several have the game, and the heading then says "Your Steam accounts". Without either number the line says "In your library", never
-"Never played", because Steam can hide the play time. Nobody else ever sees this, and the owner sees it
+"Never played", because Steam can hide the play time. Nobody else ever sees this section, and the owner sees it
 whatever the account shows others. It is missing when no account has the game and while Gaming is down.
+
+Last on a game's page, "People you follow who own this game" names up to 12 of them, most played first, and
+counts the others. Each has their MyTuums name, handle and picture, the play time and, when their achievements are
+on, how many they unlocked, or "In their library" without either number. Their Steam name never shows. Someone with several Steam
+accounts is one line, for the account they played most. Only people who turned on "Show on game pages"
+appear. That switch is off by default, says before Save what saving agrees to, and can be turned on only while the
+library is shown. They must also show that account and its library to the reader, who has to follow them: a pending
+request is not enough. Turning it off, a block, a ban or the end of the follow hides them at once. Only the reader sees
+this list. It is missing when nobody is in it and while Gaming is down, and it checks the 200 Steam accounts of
+the latest follows, so the count then ends in "+".
 
 Each Riot account has a card with its Riot ID and its games, linked to their public page when
 there is one. The card opens the recent League of Legends and Teamfight Tactics matches of that
@@ -742,8 +752,8 @@ disclaimer.
   sorts: popularity, upcoming, A→Z, release year, most favorited) and
   `/games/{slug}` (one game's page: cover, name, summary, release year,
   genres, platforms, and a public favorites count). Both are open to
-  signed-out visitors. A signed-in reader's own Steam numbers can join the
-  page ("Linked gaming accounts").
+  signed-out visitors. A signed-in reader's own Steam numbers, and the people
+  they follow who own the game, can join the page ("Linked gaming accounts").
 - The upcoming sort lists unreleased games only (TBA or future release),
   most-wanted first by IGDB hypes — the pre-release "want" count. The daily
   job pulls the top hypes beside the Twitch snapshot, so the shelf stays

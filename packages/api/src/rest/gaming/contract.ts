@@ -6,6 +6,7 @@ import {
 } from "../../constants.js";
 import { matchCardSchema, postMatchCardSchema, riotGameSchema } from "../match-card.js";
 import { errorResponse, isoDateTime, jsonResponse, pageOf, usernameParam } from "../schema.js";
+import { userCardSchema } from "../user-card.js";
 
 /**
  * Linked gaming accounts. A person links an account by signing in at the
@@ -28,6 +29,8 @@ export const gamingAccountSchema = z.object({
   publicStatsProfile: z.boolean(),
   /** Steam only, so always false for Riot. */
   syncAchievements: z.boolean(),
+  /** Steam only. Followers see the account on game pages, while they may also open its library. */
+  showOnGamePages: z.boolean(),
   createdAt: isoDateTime,
 });
 export const gamingAccountsPageSchema = pageOf(gamingAccountSchema);
@@ -63,6 +66,8 @@ export const updateGamingAccountBodySchema = z
     publicStatsProfile: z.boolean().optional(),
     /** Steam only. True records the consent the owner just gave, false withdraws it. */
     syncAchievements: z.boolean().optional(),
+    /** Steam only, under the same rule. */
+    showOnGamePages: z.boolean().optional(),
   })
   .refine(
     (settings) => Object.values(settings).some((value) => value !== undefined),
@@ -160,6 +165,25 @@ export const ownGameDataSchema = z.object({
   /** `unavailable`: Gaming did not answer, so there are no items. Ask again later. */
   status: z.enum(["ok", "unavailable"]),
   items: z.array(ownGameDataItemSchema),
+});
+
+/** Somebody the caller follows who has the game. Never their Steam name or link ID. */
+const followedGamePlayerSchema = z.object({
+  user: userCardSchema,
+  /** Of the account they played most. 0 can also mean that Steam hides it. */
+  playtimeMinutes: z.number().int(),
+  /** The same account's. Null while achievements are off or not counted yet, and for a game without any. */
+  achievements: z.object({ unlocked: z.number().int(), total: z.number().int() }).nullable(),
+});
+export const followedGamePlayersSchema = z.object({
+  /** `unavailable`: Gaming did not answer, so there are no items. Ask again later. */
+  status: z.enum(["ok", "unavailable"]),
+  /** At most 12, most played first. */
+  items: z.array(followedGamePlayerSchema),
+  /** Everyone found, those not in `items` included. */
+  total: z.number().int(),
+  /** Only the caller's latest follows were checked, so there may be more than `total`. */
+  totalIsCapped: z.boolean(),
 });
 
 const gamingCursor = z
@@ -312,13 +336,15 @@ export const updateGamingAccountRoute = createRoute({
   path: "/api/v1/me/gaming-accounts/{linkId}",
   summary: "Change a linked gaming account's settings",
   description:
-    "`syncAchievements: true` is the owner's consent to have their Steam achievement counts read and stored, so ask for it first. `false` hides the counts at once and has them deleted within minutes.",
+    "`syncAchievements: true` is the owner's consent to have their Steam achievement counts read and stored, so ask for it first. `false` hides the counts at once and has them deleted within minutes. `showOnGamePages: true` is likewise the consent to be shown to followers on the pages of their games, which also needs `showLibrary`; `false` hides them at once.",
   tags: ["gaming"],
   request: { params: linkIdParam, body: body(updateGamingAccountBodySchema) },
   responses: {
     200: jsonResponse(gamingAccountSchema, "The account with its new settings"),
     ...writeErrors,
-    400: errorResponse("Malformed input, or `syncAchievements` for an account that is not Steam's"),
+    400: errorResponse(
+      "Malformed input, or `syncAchievements` or `showOnGamePages` for an account that is not Steam's",
+    ),
     404: errorResponse("No such linked account"),
   },
 });
@@ -387,6 +413,25 @@ export const ownGameDataRoute = createRoute({
       ownGameDataSchema,
       "One item for each linked Steam account that has the game, oldest link first",
     ),
+    ...readErrors,
+    404: errorResponse("No such game"),
+  },
+});
+
+/** `GET /api/v1/me/following/games/{slug}` — who the caller follows that has a game. */
+export const followedGamePlayersRoute = createRoute({
+  operationId: "getFollowedGamePlayers",
+  method: "get",
+  path: "/api/v1/me/following/games/{slug}",
+  summary: "The people the signed-in user follows who own one game",
+  description:
+    "Only people who agreed to appear on game pages and share that Steam library with the caller. Answers 200 with `status: unavailable` during a Gaming outage.",
+  tags: ["gaming"],
+  request: {
+    params: z.object({ slug: z.string().trim().min(1).max(GAME_SLUG_MAX_LENGTH) }),
+  },
+  responses: {
+    200: jsonResponse(followedGamePlayersSchema, "One item for each person, most played first"),
     ...readErrors,
     404: errorResponse("No such game"),
   },
@@ -491,6 +536,7 @@ export const gamingRoutes = [
   userSteamLibraryRoute,
   ownMatchesRoute,
   ownGameDataRoute,
+  followedGamePlayersRoute,
   createMatchCardRoute,
   userMatchesRoute,
   sharedMatchesRoute,

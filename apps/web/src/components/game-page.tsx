@@ -18,6 +18,7 @@ import { localizeApiError } from "@/lib/api-error-message";
 import { m } from "@/paraglide/messages.js";
 
 const personalAccounts = signedInChunk(() => import("@/components/game-personal-accounts"));
+const followedPlayers = signedInChunk(() => import("@/components/game-followed-players"));
 
 /**
  * One game's public page (`/games/$slug`, issue #314, Q22): strictly game
@@ -28,7 +29,8 @@ const personalAccounts = signedInChunk(() => import("@/components/game-personal-
  * The page is public for anonymous readers too (Q6): the favorite button is
  * the one affordance that needs a session, so it degrades to the sign-in
  * link the public permalink's action bar established. What the viewer's own
- * gaming accounts hold of the game joins the page late, and moves nothing.
+ * gaming accounts hold of the game, and the people they follow who have it,
+ * join the page late and move nothing.
  */
 export function GamePage({ slug }: { slug: string }) {
   const game = useAtomValue(gamePageAtomFamily(slug));
@@ -176,6 +178,11 @@ function GameDetail({ game, slug }: { game: GamePageData; slug: string }) {
             <PersonalAccounts slug={slug} />
           </LazyErrorBoundary>
         )}
+        {viewer && (
+          <LazyErrorBoundary fallback={null}>
+            <FollowedPlayers slug={slug} />
+          </LazyErrorBoundary>
+        )}
       </div>
     </div>
   );
@@ -188,6 +195,15 @@ function PersonalAccounts({ slug }: { slug: string }) {
       slug={slug}
       className="mt-6 min-w-0 sm:col-start-2 sm:row-start-2 sm:mt-4"
     />
+  ) : null;
+}
+
+/** Waits for the code of the section above it too, which on a phone would push it down. */
+function FollowedPlayers({ slug }: { slug: string }) {
+  const above = useSignedInChunk(personalAccounts);
+  const chunk = useSignedInChunk(followedPlayers);
+  return above && chunk ? (
+    <chunk.GameFollowedPlayers slug={slug} className="mt-6 min-w-0 sm:col-span-2" />
   ) : null;
 }
 

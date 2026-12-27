@@ -76,6 +76,7 @@ test("issue 352: Games sorts, privacy table and settings stay inside a 320px doc
             showMatches: false,
             publicStatsProfile: false,
             syncAchievements: false,
+            showOnGamePages: false,
             createdAt: "2026-12-24T00:00:00.000Z",
           },
         ],

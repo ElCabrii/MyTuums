@@ -4,6 +4,7 @@ import {
   favoriteResultSchema,
   gamePageSchema,
   gamesPageSchema,
+  followedGamePlayersSchema,
   ownGameDataSchema,
   restErrorSchema,
 } from "@my-tuums/api/rest/contract";
@@ -90,6 +91,13 @@ describe("GET /api/v1/games over the Worker", () => {
     expect(response.status).toBe(200);
     expect(response.headers.get("cache-control")).toBe("private, no-store");
     expect(ownGameDataSchema.parse(await response.json())).toEqual({ status: "ok", items: [] });
+  });
+
+  it("never lets a cache keep who the caller follows that has a game", async () => {
+    const response = await authed("/api/v1/me/following/games/rest-zelda");
+    expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toBe("private, no-store");
+    expect(followedGamePlayersSchema.parse(await response.json())).toMatchObject({ items: [] });
   });
 
   it("answers unknown games and unknown /api/v1 paths in the one error format", async () => {

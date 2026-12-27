@@ -28,6 +28,7 @@ import type {
 } from "@/api/generated/model";
 import { protectedProductReadyAtom } from "@/atoms/query-readiness";
 import {
+  followedGamePlayersQueryOptions,
   gamingAccountsQueryOptions,
   isOwnGameDataKey,
   isUserGamingKey,
@@ -45,7 +46,8 @@ import { m } from "@/paraglide/messages.js";
 
 /**
  * Linked gaming accounts: the owner's list and its writes (Settings), what a
- * profile shows a viewer, and what a game's page shows its reader alone. Every
+ * profile shows a viewer, and what a game's page shows its reader of their own
+ * accounts and of the people they follow. Every
  * read depends on who is asking, so all families are swept at sign-out
  * (`clearGamingFamilies`).
  */
@@ -74,6 +76,14 @@ export const userGamingAtomFamily = atomFamily((username: string) =>
 export const ownGameDataAtomFamily = atomFamily((slug: string) =>
   atomWithQuery((get) => ({
     ...ownGameDataQueryOptions(slug),
+    enabled: get(protectedProductReadyAtom),
+  })),
+);
+
+/** The people the viewer follows who have one game, for that game's page. */
+export const followedGamePlayersAtomFamily = atomFamily((slug: string) =>
+  atomWithQuery((get) => ({
+    ...followedGamePlayersQueryOptions(slug),
     enabled: get(protectedProductReadyAtom),
   })),
 );
@@ -253,6 +263,8 @@ export const createMatchCardAtom = atomWithMutation<
 export function clearGamingFamilies(): void {
   for (const key of userGamingAtomFamily.getParams()) userGamingAtomFamily.remove(key);
   for (const slug of ownGameDataAtomFamily.getParams()) ownGameDataAtomFamily.remove(slug);
+  for (const slug of followedGamePlayersAtomFamily.getParams())
+    followedGamePlayersAtomFamily.remove(slug);
   for (const key of steamLibraryFamily.getParams()) steamLibraryFamily.remove(key);
   for (const key of matchesFamily.getParams()) matchesFamily.remove(key);
   for (const key of sharedMatchesFamily.getParams()) sharedMatchesFamily.remove(key);

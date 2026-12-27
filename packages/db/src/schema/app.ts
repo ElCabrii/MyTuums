@@ -1094,6 +1094,12 @@ export const userGamingAccount = pgTable(
     /** Steam only: achievements are on while this is set, so the setting and its consent cannot disagree. */
     achievementsConsentedAt: ts("achievements_consented_at"),
     achievementsConsentVersion: text("achievements_consent_version"),
+    /**
+     * Steam only: followers may see this account on game pages while this is set, under the same
+     * rule. Core alone decides that, so no trigger sends it to Gaming.
+     */
+    gamePagesConsentedAt: ts("game_pages_consented_at"),
+    gamePagesConsentVersion: text("game_pages_consent_version"),
     createdAt: ts("created_at").notNull().defaultNow(),
   },
   (t) => [
@@ -1106,6 +1112,10 @@ export const userGamingAccount = pgTable(
     check(
       "user_gaming_account_achievements",
       sql`(${t.achievementsConsentedAt} is null) = (${t.achievementsConsentVersion} is null) and (${t.achievementsConsentedAt} is null or ${t.provider} = 'steam')`,
+    ),
+    check(
+      "user_gaming_account_game_pages",
+      sql`(${t.gamePagesConsentedAt} is null) = (${t.gamePagesConsentVersion} is null) and (${t.gamePagesConsentedAt} is null or ${t.provider} = 'steam')`,
     ),
     index("user_gaming_account_user_idx").on(t.userId, t.createdAt, t.linkId),
   ],

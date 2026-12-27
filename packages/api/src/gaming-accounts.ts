@@ -1,14 +1,18 @@
-import { and, asc, count, eq, ne, not, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, inArray, isNotNull, ne, not, sql } from "drizzle-orm";
 import { normalizeUsername } from "@my-tuums/auth/rules";
 import type { PgDatabase } from "@my-tuums/db";
-import { game, gamingLinkAttempt, user, userGamingAccount } from "@my-tuums/db/schema";
-import { GAMING_LINKS_PER_PROVIDER } from "./constants.js";
+import { follow, game, gamingLinkAttempt, user, userGamingAccount } from "@my-tuums/db/schema";
+import {
+  FOLLOWED_GAME_LINKS_MAX,
+  FOLLOWED_GAME_PLAYERS_SHOWN,
+  GAMING_LINKS_PER_PROVIDER,
+} from "./constants.js";
 import { AppError } from "./errors.js";
 import type { GamingClient } from "./gaming-client.js";
 import { base64Url, codeChallengeOf, sha256 } from "./native-auth.js";
 import { stripNul } from "./sql.js";
 import { lockUserState, withTransactionRetry } from "./transactions.js";
-import { viewerIsFollowing } from "./users.js";
+import { userCardColumns, viewerIsFollowing } from "./users.js";
 import { deactivated, privateUserHidden, visibleUser } from "./visibility.js";
 
 /**
@@ -27,8 +31,9 @@ const GAMING_CONSENT_VERSION = {
   riot: "2026-12-26.1",
 } satisfies Record<Provider, string>;
 
-/** The text beside the Achievements switch, under the same rule. */
-const ACHIEVEMENTS_CONSENT_VERSION = "2026-12-27.2";
+/** The texts beside the Achievements and "Show on game pages" switches, under the same rule. */
+const ACHIEVEMENTS_CONSENT_VERSION = "2026-12-27.3";
+const GAME_PAGES_CONSENT_VERSION = "2026-12-27.1";
 
 /** Every field Steam's positive assertion carries; Gaming then checks each value. */
 const STEAM_PROOF_FIELDS = [
@@ -369,7 +374,7 @@ export type GamingAccountSettings = Partial<
     GamingAccountRow,
     "visibility" | "showRanks" | "showLibrary" | "showMatches" | "publicStatsProfile"
   >
-> & { syncAchievements?: boolean | undefined };
+> & { syncAchievements?: boolean | undefined; showOnGamePages?: boolean | undefined };
 
 /** Turning achievements on is the consent. Asked again while they are on, the first one stands. */
 const achievementsConsent = (isOn: boolean) => ({
@@ -381,20 +386,30 @@ const achievementsConsent = (isOn: boolean) => ({
     : null,
 });
 
+/** The same for being shown to followers on game pages. */
+const gamePagesConsent = (isOn: boolean) => ({
+  gamePagesConsentedAt: isOn
+    ? sql`coalesce(${userGamingAccount.gamePagesConsentedAt}, now())`
+    : null,
+  gamePagesConsentVersion: isOn
+    ? sql`coalesce(${userGamingAccount.gamePagesConsentVersion}, ${GAME_PAGES_CONSENT_VERSION})`
+    : null,
+});
+
 /** `revision` is left alone: a trigger raises it when Gaming must hear about the change. */
 export async function updateGamingAccount(
   db: PgDatabase,
   args: { userId: string; linkId: string; settings: GamingAccountSettings },
 ): Promise<GamingAccountRow> {
-  const { syncAchievements, ...settings } = args.settings;
+  const { syncAchievements, showOnGamePages, ...settings } = args.settings;
   const ofLink = ownLink(args.userId, args.linkId);
-  if (syncAchievements !== undefined) {
+  if (syncAchievements !== undefined || showOnGamePages !== undefined) {
     const [link] = await db
       .select({ provider: userGamingAccount.provider })
       .from(userGamingAccount)
       .where(ofLink);
     if (link && link.provider !== "steam") {
-      throw new AppError("BAD_REQUEST", { message: "Only a Steam account has achievements." });
+      throw new AppError("BAD_REQUEST", { message: "Only a Steam account has this setting." });
     }
   }
   const [account] = await db
@@ -402,6 +417,7 @@ export async function updateGamingAccount(
     .set({
       ...settings,
       ...(syncAchievements !== undefined && achievementsConsent(syncAchievements)),
+      ...(showOnGamePages !== undefined && gamePagesConsent(showOnGamePages)),
     })
     .where(ofLink)
     .returning();
@@ -522,7 +538,8 @@ async function saveDisplayNames(
  * Whether anyone may see this account's achievement counts. Gaming deletes them only once the
  * queued withdrawal reaches it, so until then Core is what hides them, from the owner too.
  */
-const hasAchievements = (account: GamingAccountRow) => account.achievementsConsentedAt !== null;
+const hasAchievements = (account: Pick<GamingAccountRow, "achievementsConsentedAt">) =>
+  account.achievementsConsentedAt !== null;
 
 /** A profile's gaming cards. A Gaming outage still shows which accounts are linked. */
 export async function readUserGaming(
@@ -573,6 +590,12 @@ export async function readUserGaming(
   };
 }
 
+async function igdbIdOf(db: PgDatabase, slug: string): Promise<number> {
+  const [page] = await db.select({ igdbId: game.igdbId }).from(game).where(eq(game.slug, slug));
+  if (!page) throw new AppError("NOT_FOUND", { message: "No such game." });
+  return page.igdbId;
+}
+
 /**
  * What the caller's own accounts hold of one game, whatever they show to others: nobody else
  * can ask. An outage is an empty answer that says so, because the game's page does not need it.
@@ -582,8 +605,7 @@ export async function readOwnGameData(
   gaming: GamingClient,
   { userId, slug }: { userId: string; slug: string },
 ) {
-  const [page] = await db.select({ igdbId: game.igdbId }).from(game).where(eq(game.slug, slug));
-  if (!page) throw new AppError("NOT_FOUND", { message: "No such game." });
+  const igdbId = await igdbIdOf(db, slug);
   // Steam only until Riot approves our production access; the contract and the answer are ready for it.
   const accounts = (await listGamingAccounts(db, userId)).filter(
     ({ provider }) => provider === "steam",
@@ -591,7 +613,7 @@ export async function readOwnGameData(
   if (accounts.length === 0) return { status: "ok" as const, items: [] };
   const answer = await gaming.call("getGameData", {
     linkIds: accounts.map(({ linkId }) => linkId),
-    igdbId: page.igdbId,
+    igdbId,
   });
   if (!answer.ok) return { status: "unavailable" as const, items: [] };
   const held = new Map(answer.data.items.map((item) => [item.linkId, item]));
@@ -610,6 +632,84 @@ export async function readOwnGameData(
         ranks: data.ranks,
       };
     }),
+  };
+}
+
+/** The accepted follows whose Steam account the viewer may see on game pages, latest follow first. */
+function followedSteamLinks(db: PgDatabase, viewerId: string) {
+  return db
+    .select({
+      linkId: userGamingAccount.linkId,
+      achievementsConsentedAt: userGamingAccount.achievementsConsentedAt,
+      user: userCardColumns(),
+    })
+    .from(follow)
+    .innerJoin(user, eq(user.id, follow.followingId))
+    .innerJoin(userGamingAccount, eq(userGamingAccount.userId, user.id))
+    .where(
+      and(
+        // An accepted follow, so a private account needs no check of its own.
+        eq(follow.followerId, viewerId),
+        visibleUser(viewerId),
+        isNotNull(user.username),
+        eq(userGamingAccount.provider, "steam"),
+        eq(userGamingAccount.showLibrary, true),
+        inArray(userGamingAccount.visibility, ["everyone", "followers"]),
+        isNotNull(userGamingAccount.gamePagesConsentedAt),
+      ),
+    )
+    .orderBy(
+      desc(follow.createdAt),
+      desc(follow.followingId),
+      asc(userGamingAccount.createdAt),
+      asc(userGamingAccount.linkId),
+    )
+    .limit(FOLLOWED_GAME_LINKS_MAX + 1);
+}
+
+/**
+ * The people the viewer follows who have this game and agreed to appear on game pages, most
+ * played first. Core settles who they are before Gaming hears a link ID, and Gaming never learns
+ * who asks. Never add the viewer's own links to the call.
+ */
+export async function readFollowedGamePlayers(
+  db: PgDatabase,
+  gaming: GamingClient,
+  { viewerId, slug }: { viewerId: string; slug: string },
+) {
+  const igdbId = await igdbIdOf(db, slug);
+  const found = await followedSteamLinks(db, viewerId);
+  const totalIsCapped = found.length > FOLLOWED_GAME_LINKS_MAX;
+  const links = found.slice(0, FOLLOWED_GAME_LINKS_MAX);
+  if (links.length === 0) return { status: "ok" as const, items: [], total: 0, totalIsCapped };
+  const answer = await gaming.call("getGameData", {
+    linkIds: links.map(({ linkId }) => linkId),
+    igdbId,
+  });
+  if (!answer.ok) {
+    return { status: "unavailable" as const, items: [], total: 0, totalIsCapped: false };
+  }
+  const held = new Map(answer.data.items.map((item) => [item.linkId, item]));
+  // From Core's own rows, so a link that only Gaming names never shows.
+  const owned = links.flatMap((link) => {
+    const data = held.get(link.linkId);
+    if (!data) return [];
+    return {
+      user: link.user,
+      playtimeMinutes: data.playtimeMinutes ?? 0,
+      achievements: hasAchievements(link) ? data.achievements : null,
+    };
+  });
+  // The sort is stable, so equal play times keep the latest follow first, and a person's accounts
+  // keep the one linked first ahead. Each person's first row is then the account they played most.
+  owned.sort((a, b) => b.playtimeMinutes - a.playtimeMinutes);
+  const seen = new Set<string>();
+  const players = owned.filter(({ user: { id } }) => !seen.has(id) && seen.add(id));
+  return {
+    status: "ok" as const,
+    items: players.slice(0, FOLLOWED_GAME_PLAYERS_SHOWN),
+    total: players.length,
+    totalIsCapped,
   };
 }
 
