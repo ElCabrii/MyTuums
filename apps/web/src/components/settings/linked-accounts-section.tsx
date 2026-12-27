@@ -7,7 +7,12 @@ import { DiscordIcon } from "@/components/icons/discord-icon";
 import { GoogleIcon } from "@/components/icons/google-icon";
 import { TwitchIcon } from "@/components/icons/twitch-icon";
 import { LoadErrorAlert } from "@/components/load-error-alert";
-import { AccountGroup, AccountRow, UnlinkDialog } from "@/components/settings/account-row";
+import {
+  AccountGroup,
+  AccountRow,
+  UnlinkButton,
+  UnlinkDialog,
+} from "@/components/settings/account-row";
 import { GamingAccounts } from "@/components/settings/gaming-accounts";
 import { Section } from "@/components/settings/section";
 import { Button } from "@/components/ui/button";
@@ -48,16 +53,25 @@ export function SignInAccounts() {
   const accounts = useAtomValue(linkedAccountsAtom);
 
   return (
-    <AccountGroup title={m.settings_linked_sign_in_title()}>
-      {!accounts.isPending && !accounts.data ? (
-        <li>
-          <LoadErrorAlert
-            className="mt-2 border-transparent"
-            message={m.settings_linked_error()}
-            query={accounts}
-          />
-        </li>
-      ) : (
+    <AccountGroup
+      title={m.settings_linked_sign_in_title()}
+      notice={
+        accounts.isPending ? (
+          <p role="status" className="sr-only">
+            {m.settings_linked_loading()}
+          </p>
+        ) : (
+          !accounts.data && (
+            <LoadErrorAlert
+              className="mt-2 border-transparent"
+              message={m.settings_linked_error()}
+              query={accounts}
+            />
+          )
+        )
+      }
+    >
+      {(accounts.isPending || accounts.data) &&
         socialProviders.map((provider) => (
           <li key={provider.id}>
             <SignInRow
@@ -67,13 +81,7 @@ export function SignInAccounts() {
               isOnlyMethod={accounts.data?.length === 1}
             />
           </li>
-        ))
-      )}
-      {accounts.isPending && (
-        <li role="status" className="sr-only">
-          {m.settings_linked_loading()}
-        </li>
-      )}
+        ))}
     </AccountGroup>
   );
 }
@@ -88,7 +96,10 @@ function SignInRow({
   /** Missing while the provider is not linked. */
   accountId: string | undefined;
   isLoading: boolean;
-  /** The account has one sign-in method. The server refuses to unlink it, so the row does not offer to. */
+  /**
+   * Neither a password nor another provider is left. The server then refuses to unlink it, passkey
+   * or not, so the row does not offer to.
+   */
   isOnlyMethod: boolean;
 }) {
   const linkProvider = useSetAtom(linkProviderAtom);
@@ -96,10 +107,11 @@ function SignInRow({
   const [error, setError] = useAtom(authErrorAtom);
   const isBusy = useAtomValue(authPendingAtom);
   const signInAgain = useSignInAgain();
-  const [isUnlinking, setIsUnlinking] = useState(false);
+  // The account and not a yes or no: the provider linked again is another account.
+  const [unlinkingId, setUnlinkingId] = useState<string>();
+  if (unlinkingId !== undefined && unlinkingId !== accountId) setUnlinkingId(undefined);
   const nameId = `provider-${id}`;
   const link = rowAction(nameId, "link");
-  const unlink = rowAction(nameId, "unlink");
 
   return (
     <>
@@ -123,18 +135,14 @@ function SignInRow({
           </Button>
         ) : (
           !isOnlyMethod && (
-            <Button
-              {...unlink}
-              size="sm"
-              variant="ghost"
+            <UnlinkButton
+              nameId={nameId}
               disabled={isBusy}
               onClick={() => {
                 setError(null);
-                setIsUnlinking(true);
+                setUnlinkingId(accountId);
               }}
-            >
-              {m.settings_linked_unlink()}
-            </Button>
+            />
           )
         )}
       </AccountRow>
@@ -153,13 +161,13 @@ function SignInRow({
             </div>
           )
         }
-        isOpen={isUnlinking && accountId !== undefined}
+        isOpen={unlinkingId !== undefined && unlinkingId === accountId}
         isPending={isBusy}
-        onClose={() => setIsUnlinking(false)}
+        onClose={() => setUnlinkingId(undefined)}
         onConfirm={() => {
-          if (accountId) void unlinkProvider({ accountId });
+          if (unlinkingId) void unlinkProvider({ accountId: unlinkingId });
         }}
-        focusIds={[unlink.id, link.id]}
+        focusIds={[`${nameId}-unlink`, link.id]}
       />
     </>
   );

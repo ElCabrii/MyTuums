@@ -12,6 +12,7 @@ import { gamingAccountsQueryOptions } from "@/lib/query-definitions";
 import { m } from "@/paraglide/messages.js";
 import { setTestSession, signedInSession } from "@/test/auth-fixture";
 import { createTestQueryClient } from "@/test/factories";
+import { queryFixtures } from "@/test/query-fixtures";
 import { renderWithProviders } from "@/test/render";
 
 const account = (overrides: Partial<GamingAccount> = {}): GamingAccount => ({
@@ -37,9 +38,10 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
-function renderSection(items: GamingAccount[]) {
-  const queryClient = createTestQueryClient();
-  queryClient.setQueryData(gamingAccountsQueryOptions().queryKey, { items, nextCursor: null });
+function renderSection(items?: GamingAccount[], queryClient = createTestQueryClient()) {
+  if (items) {
+    queryClient.setQueryData(gamingAccountsQueryOptions().queryKey, { items, nextCursor: null });
+  }
   // Signed in from the first render, so the seeded list is not fetched again.
   const session = signedInSession();
   setTestSession(session);
@@ -91,6 +93,53 @@ describe("GamingAccounts", () => {
     ]);
   });
 
+  it("stays open while it leaves for Steam, and can be closed once that failed", async () => {
+    let refuse!: (error: Error) => void;
+    rest.mockReturnValue(
+      new Promise((_resolve, reject) => {
+        refuse = reject;
+      }),
+    );
+    await renderSection([]);
+    const user = userEvent.setup();
+    await user.click(rowButton(m.settings_linked_link(), "Steam"));
+    await user.click(await screen.findByRole("checkbox"));
+    await user.click(
+      screen.getByRole("button", { name: m.settings_gaming_link({ provider: "Steam" }) }),
+    );
+
+    await user.keyboard("{Escape}");
+    await user.click(screen.getByRole("button", { name: m.common_close() }));
+    expect(screen.getByRole("dialog")).not.toHaveAttribute("data-closed");
+
+    refuse(new Error("offline"));
+    await screen.findByRole("alert");
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
+  it("keeps the notice out of the list, and the focus in the group after a retry", async () => {
+    const queryClient = createTestQueryClient();
+    const { queryKey } = gamingAccountsQueryOptions();
+    await queryFixtures(queryClient).query.error(queryKey, new Error("offline"));
+    let answer!: (list: { items: GamingAccount[]; nextCursor: null }) => void;
+    rest.mockReturnValue(
+      new Promise((resolve) => {
+        answer = resolve;
+      }),
+    );
+    await renderSection(undefined, queryClient);
+    const group = screen.getByRole("heading", { name: m.settings_gaming_title() }).parentElement;
+    await userEvent.setup().click(screen.getByRole("button", { name: m.common_try_again() }));
+
+    const status = await screen.findByText(m.settings_gaming_loading());
+    expect(status.closest("ul")).toBeNull();
+    await waitFor(() => expect(group).toHaveFocus());
+    answer({ items: [account()], nextCursor: null });
+    expect(await screen.findByText("Gordon")).toBeInTheDocument();
+    expect(group).toHaveFocus();
+  });
+
   it("offers no further link once the limit is reached", async () => {
     await renderSection(
       Array.from({ length: GAMING_LINKS_PER_PROVIDER }, (_, index) =>
@@ -134,6 +183,33 @@ describe("GamingAccounts", () => {
     ]);
     await user.click(rowButton(m.settings_linked_manage(), "Gordon"));
     expect(screen.getByText(m.settings_gaming_visible_followers())).toBeInTheDocument();
+  });
+
+  it("says on the closed row that a change is not saved, or could not be", async () => {
+    let refuse!: (error: Error) => void;
+    rest.mockReturnValue(
+      new Promise((_resolve, reject) => {
+        refuse = reject;
+      }),
+    );
+    await renderSection([account({ visibility: "everyone", showLibrary: true })]);
+    const user = userEvent.setup();
+    const manage = rowButton(m.settings_linked_manage(), "Gordon");
+    await user.click(manage);
+    await user.click(screen.getByRole("switch", { name: m.settings_gaming_library_label() }));
+    await user.click(screen.getByRole("button", { name: m.common_save() }));
+    await user.click(manage);
+
+    expect(screen.getByText(m.settings_gaming_unsaved())).toBeInTheDocument();
+    expect(screen.queryByText(m.settings_gaming_visible_everyone())).toBeNull();
+    refuse(new Error("offline"));
+    // By role, so the one inside the hidden panel does not count.
+    expect(await screen.findByRole("alert")).toHaveTextContent(m.settings_gaming_save_error());
+
+    await user.click(manage);
+    await user.click(screen.getByRole("switch", { name: m.settings_gaming_library_label() }));
+    await user.click(manage);
+    expect(screen.getByText(m.settings_gaming_visible_everyone())).toBeInTheDocument();
   });
 
   it("counts down a refused refresh on the row that asked", async () => {

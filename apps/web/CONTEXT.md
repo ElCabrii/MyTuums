@@ -79,7 +79,9 @@ app's build from the same origin.
   unlink warns about signing in, then Gaming accounts (`gaming-accounts.tsx`), whose unlink
   warns about the profile and the deleted data. Both use the rows and the unlink dialog of
   `account-row.tsx`. A gaming link asks for its consent in a dialog, unticked at every opening;
-  a linked gaming account keeps its settings behind Manage, and closing that keeps a draft.
+  that dialog cannot be closed while the browser is about to leave for the provider.
+  A linked gaming account keeps its settings behind Manage. Closing that keeps a draft, and the
+  row then says the changes are not saved, or that saving failed, in place of who sees it.
   An unlink dialog closes when the account leaves the list, so the focus lands on Link.
 - **A Steam or Riot sign-in links nothing until the person confirms their handle.**
   `/settings/gaming/callback/steam` and `/riot` read the query from `window.location`, not

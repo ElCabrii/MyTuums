@@ -18,7 +18,12 @@ import { LoadErrorAlert } from "@/components/load-error-alert";
 import { RiotGames } from "@/components/riot-account-card";
 import { RiotDisclaimer } from "@/components/riot-disclaimer";
 import { ResponsiveDialogContent } from "@/components/responsive-dialog-content";
-import { AccountGroup, AccountRow, UnlinkDialog } from "@/components/settings/account-row";
+import {
+  AccountGroup,
+  AccountRow,
+  UnlinkButton,
+  UnlinkDialog,
+} from "@/components/settings/account-row";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -79,16 +84,24 @@ export function GamingAccounts() {
 
   return (
     <div className="space-y-4">
-      <AccountGroup title={m.settings_gaming_title()}>
-        {accounts.isError && (
-          <li>
-            <LoadErrorAlert
-              className="mt-2 border-transparent"
-              message={localizeApiError(accounts.error, m.settings_gaming_error())}
-              query={accounts}
-            />
-          </li>
-        )}
+      <AccountGroup
+        title={m.settings_gaming_title()}
+        notice={
+          accounts.isPending ? (
+            <p role="status" className="sr-only">
+              {m.settings_gaming_loading()}
+            </p>
+          ) : (
+            accounts.isError && (
+              <LoadErrorAlert
+                className="mt-2 border-transparent"
+                message={localizeApiError(accounts.error, m.settings_gaming_error())}
+                query={accounts}
+              />
+            )
+          )
+        }
+      >
         {!isLost &&
           (["steam", "riot"] as const).map((provider) => (
             <ProviderAccounts
@@ -97,11 +110,6 @@ export function GamingAccounts() {
               accounts={accounts.data?.items.filter((account) => account.provider === provider)}
             />
           ))}
-        {accounts.isPending && (
-          <li role="status" className="sr-only">
-            {m.settings_gaming_loading()}
-          </li>
-        )}
       </AccountGroup>
       <RiotDisclaimer className="text-muted-foreground text-xs" />
     </div>
@@ -125,10 +133,7 @@ function ProviderAccounts({
 
   return (
     <li>
-      <AccountRow
-        name={<span className="font-medium">{PROVIDER_NAMES[provider]}</span>}
-        nameId={nameId}
-      >
+      <AccountRow name={PROVIDER_NAMES[provider]} nameId={nameId}>
         {!accounts ? (
           <Skeleton className="h-8 w-16 rounded-full" />
         ) : accounts.length < GAMING_LINKS_PER_PROVIDER ? (
@@ -187,6 +192,7 @@ function LinkDialog({
   isFirst: boolean;
 }) {
   const link = useAtomValue(startGamingLinkAtom);
+  const [isOpen, setIsOpen] = useState(false);
   const [consent, setConsent] = useState(false);
   const consentId = useId();
   const name = PROVIDER_NAMES[provider];
@@ -194,14 +200,26 @@ function LinkDialog({
 
   return (
     <Dialog
+      open={isOpen}
       onOpenChange={(open) => {
+        // The answer sends the browser to the provider: too late to look cancelled.
+        if (link.isPending) return;
+        setIsOpen(open);
         if (!open) return;
         link.reset();
         setConsent(false);
       }}
     >
       <DialogTrigger
-        render={<Button {...rowAction(nameId, "link")} size="sm" variant="secondary" />}
+        render={
+          <Button
+            {...rowAction(nameId, "link")}
+            size="sm"
+            variant="secondary"
+            // At 320 px the French label leaves "Riot Games" a few pixels short of one line.
+            className={isFirst ? undefined : "max-sm:-ml-1 max-sm:px-2.5"}
+          />
+        }
       >
         {isFirst ? m.settings_linked_link() : m.settings_linked_link_another()}
       </DialogTrigger>
@@ -312,6 +330,19 @@ function GamingAccountItem({
   const cooldownIsOver =
     refreshError !== null && refreshCooldownSeconds(refreshError) !== null && secondsLeft === 0;
 
+  const saveFailed = saveIsMine && update.isError;
+  // Closed, the row must not pass for saved when it is not.
+  const unsaved =
+    !isOpen &&
+    isChanged &&
+    (saveFailed ? (
+      <p role="alert" className="text-destructive">
+        {m.settings_gaming_save_error()}
+      </p>
+    ) : (
+      <p className="text-foreground font-medium">{m.settings_gaming_unsaved()}</p>
+    ));
+
   const nameId = `gaming-${linkId}`;
   const panelId = `${nameId}-settings`;
   const visibilityId = `${nameId}-visibility`;
@@ -321,7 +352,7 @@ function GamingAccountItem({
       <AccountRow
         name={<bdi>{displayName}</bdi>}
         nameId={nameId}
-        detail={isOpen ? undefined : VISIBILITIES[account.visibility].summary()}
+        detail={unsaved || VISIBILITIES[account.visibility].summary()}
       >
         <Button
           {...rowAction(nameId, "manage")}
@@ -398,7 +429,7 @@ function GamingAccountItem({
             )}
           </>
         )}
-        {saveIsMine && update.isError && (
+        {saveFailed && (
           <p role="alert" className="text-destructive text-sm">
             {localizeGamingError(update.error, provider, m.settings_gaming_save_error())}
           </p>
@@ -451,15 +482,7 @@ function GamingAccountItem({
                 })
               : m.settings_gaming_refresh()}
           </Button>
-          <Button
-            {...rowAction(nameId, "unlink")}
-            size="sm"
-            variant="destructive"
-            className="flex-1 sm:flex-none"
-            onClick={onUnlink}
-          >
-            {m.settings_linked_unlink()}
-          </Button>
+          <UnlinkButton nameId={nameId} className="flex-1 sm:flex-none" onClick={onUnlink} />
         </div>
       </div>
     </li>

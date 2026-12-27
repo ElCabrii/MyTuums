@@ -3,7 +3,7 @@ import { setTestSession, setTestSocialProviders, signedInSession } from "@/test/
 import { createTestQueryClient, makeUserSummary } from "@/test/factories";
 import { queryFixtures } from "@/test/query-fixtures";
 import { renderWithProviders } from "@/test/render";
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createStore } from "jotai";
 import { authPendingAtom } from "@/atoms/auth";
@@ -61,13 +61,28 @@ beforeEach(() => {
 });
 
 describe("SignInAccounts", () => {
-  it("shows the provider loading state", async () => {
+  it("keeps the notice out of the list, and the focus in the group after a retry", async () => {
     setTestSocialProviders([{ id: "google", label: "Google" }]);
     const queryClient = createTestQueryClient();
-    queryFixtures(queryClient).query.loading(linkedAccountsQueryKey);
+    await queryFixtures(queryClient).query.error(linkedAccountsQueryKey, new Error("offline"));
+    let answer!: () => void;
+    vi.mocked(authClient.listAccounts).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          answer = () => resolve({ data: [], error: null });
+        }),
+    );
     await renderWithProviders(<SignInAccounts />, { queryClient, signedInAs: true });
+    const heading = screen.getByRole("heading", { name: m.settings_linked_sign_in_title() });
+    const group = heading.parentElement;
+    await userEvent.setup().click(screen.getByRole("button", { name: m.common_try_again() }));
 
-    expect(screen.getByText(m.settings_linked_loading())).toBeInTheDocument();
+    const status = await screen.findByText(m.settings_linked_loading());
+    expect(status.closest("ul")).toBeNull();
+    await waitFor(() => expect(group).toHaveFocus());
+    act(() => answer());
+    expect(await screen.findByRole("button", { name: "Link Google" })).toBeInTheDocument();
+    expect(group).toHaveFocus();
   });
 
   it("links at once, and unlinks the exact account only after a second confirmation", async () => {
@@ -103,6 +118,16 @@ describe("SignInAccounts", () => {
     );
     // Its Unlink button is gone with the link.
     await waitFor(() => expect(screen.getByRole("button", { name: "Link Google" })).toHaveFocus());
+
+    // Linked again from another tab: a new account, which nobody asked to unlink.
+    act(() => {
+      queryClient.setQueryData(linkedAccountsQueryKey, [
+        { id: "row-credential", providerId: "credential", accountId: "credential-1" },
+        { id: "row-google-2", providerId: "google", accountId: "google-1" },
+      ]);
+    });
+    expect(await screen.findByRole("button", { name: "Unlink Google" })).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
   it("locks the last sign-in method and suppresses every provider action while busy", async () => {

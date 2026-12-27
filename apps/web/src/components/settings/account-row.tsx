@@ -1,19 +1,35 @@
-import { useId, type ReactNode } from "react";
+import { useId, type ComponentProps, type ReactNode } from "react";
 import { Loader2 } from "lucide-react";
+import { cn } from "cn";
 import { ResponsiveDialogContent } from "@/components/responsive-dialog-content";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { rowAction } from "@/lib/row-action";
 import { m } from "@/paraglide/messages.js";
 
 /** One kind of linked account: a heading and the list it names. */
-export function AccountGroup({ title, children }: { title: string; children: ReactNode }) {
+export function AccountGroup({
+  title,
+  notice,
+  children,
+}: {
+  title: string;
+  /**
+   * A loading status or a failed load. Outside the list, which may hold nothing but its items,
+   * and a direct child of the group, where `LoadErrorAlert` leaves the focus after a retry.
+   */
+  notice?: ReactNode;
+  /** The items; left out when there is nothing to list. */
+  children?: ReactNode;
+}) {
   const id = useId();
   return (
     <div className="space-y-1">
       <h4 id={id} className="text-sm font-semibold">
         {title}
       </h4>
-      <ul aria-labelledby={id}>{children}</ul>
+      {notice}
+      {children && <ul aria-labelledby={id}>{children}</ul>}
     </div>
   );
 }
@@ -29,20 +45,40 @@ export function AccountRow({
   icon?: ReactNode;
   name: ReactNode;
   nameId: string;
-  detail?: string;
+  detail?: ReactNode;
   children: ReactNode;
 }) {
   return (
-    <div className="relative flex min-h-12 items-center gap-3 py-1">
+    // The padding is what centers two lines, so the name stays put when the detail wraps.
+    <div className="relative flex min-h-12 items-center gap-3 py-1.5">
       {icon}
       <div className="min-w-0 flex-1">
         <p id={nameId} className="text-sm [overflow-wrap:anywhere]">
           {name}
         </p>
-        {detail && <p className="text-muted-foreground text-xs">{detail}</p>}
+        {detail && <div className="text-muted-foreground text-xs">{detail}</div>}
       </div>
       {children}
     </div>
+  );
+}
+
+/** Opens an `UnlinkDialog`. The same for every account, whose row has the id `nameId`. */
+export function UnlinkButton({
+  nameId,
+  className,
+  ...props
+}: { nameId: string } & Pick<ComponentProps<typeof Button>, "className" | "disabled" | "onClick">) {
+  return (
+    <Button
+      {...rowAction(nameId, "unlink")}
+      {...props}
+      size="sm"
+      variant="ghost"
+      className={cn("text-destructive hover:text-destructive", className)}
+    >
+      {m.settings_linked_unlink()}
+    </Button>
   );
 }
 
