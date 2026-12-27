@@ -3,6 +3,7 @@ import { onlineManager } from "@tanstack/react-query";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createStore } from "jotai";
+import { toast } from "sonner";
 import { GAMING_LINKS_PER_PROVIDER } from "@my-tuums/api/constants";
 import { installTestRestFetch, RestApiError } from "@/api/rest-client";
 import type { GamingAccount } from "@/atoms/gaming";
@@ -270,6 +271,32 @@ describe("GamingAccounts", () => {
 
     await user.click(achievements);
     expect(achievements).toHaveAccessibleDescription(m.settings_gaming_achievements_erasure());
+  });
+
+  it("says that the counts take a while only when saving turns achievements on", async () => {
+    const success = vi.spyOn(toast, "success").mockReturnValue("t");
+    onTestFinished(() => success.mockRestore());
+    await renderSection([account()]);
+    const user = userEvent.setup();
+    await user.click(rowButton(m.settings_linked_manage(), "Gordon"));
+    const save = screen.getByRole("button", { name: m.common_save() });
+    const saveSwitch = async (label: string, saved: Partial<GamingAccount>) => {
+      rest.mockResolvedValue(account(saved));
+      await user.click(screen.getByRole("switch", { name: label }));
+      await user.click(save);
+      await waitFor(() => expect(save).toBeDisabled());
+    };
+
+    const on = { syncAchievements: true };
+    await saveSwitch(m.settings_gaming_achievements_label(), on);
+    // They were on already, so nothing new is on its way.
+    await saveSwitch(m.settings_gaming_library_label(), { ...on, showLibrary: true });
+    await saveSwitch(m.settings_gaming_achievements_label(), { showLibrary: true });
+    expect(success.mock.calls.map(([message]) => message)).toEqual([
+      m.settings_gaming_saved_achievements(),
+      m.settings_gaming_saved(),
+      m.settings_gaming_saved(),
+    ]);
   });
 
   it("counts down a refused refresh on the row that asked", async () => {

@@ -70,6 +70,7 @@ import {
   previewAppeal,
   searchModerationUsers,
   getGetSharedMatchesQueryKey,
+  getGetOwnGameDataQueryOptions,
   getGetUserGamingQueryOptions,
   getGetUserMatchesQueryKey,
   getGetUserSteamLibraryQueryKey,
@@ -521,6 +522,11 @@ export function userGamingQueryOptions(username: string) {
   return { ...getGetUserGamingQueryOptions(username), retry: retryUnlessClientError };
 }
 
+/** What the viewer's own linked accounts hold of one game. */
+export function ownGameDataQueryOptions(slug: string) {
+  return { ...getGetOwnGameDataQueryOptions(slug), retry: retryUnlessClientError };
+}
+
 /** Which slice of which Steam library: `q` is the search box, `matchedOnly` keeps games MyTuums has a page for. */
 export interface SteamLibraryQuery {
   username: string;
@@ -611,9 +617,9 @@ export function sharedMatchesQueryOptions(username: string, game?: MatchListQuer
 }
 
 const userGamingKeyPattern =
-  /^\/api\/v1\/(?:users\/[^/]+\/(?:gaming|steam-library|matches|shared-matches)|me\/gaming-accounts\/matches)$/;
+  /^\/api\/v1\/(?:users\/[^/]+\/(?:gaming|steam-library|matches|shared-matches)|me\/gaming-accounts\/(?:matches|games\/[^/]+))$/;
 
-/** Every profile's gaming accounts, Steam libraries and Riot matches, and the viewer's own: what a change to a link makes stale. */
+/** Every profile's gaming accounts, Steam libraries and Riot matches, and the viewer's own matches and game data: what a change to a link makes stale. */
 export function isUserGamingKey(queryKey: readonly unknown[]): boolean {
   return userGamingKeyPattern.test(String(queryKey[0]));
 }

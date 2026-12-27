@@ -10,6 +10,7 @@ import { PaginatedState } from "@/components/paginated-state";
 import { SegmentedControl, SegmentedControlItem } from "@/components/segmented-control";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
+import { achievementCount } from "@/lib/achievement-count";
 import { formatPlaytime } from "@/lib/format";
 import type { SteamLibraryQuery } from "@/lib/query-definitions";
 import { m } from "@/paraglide/messages.js";
@@ -121,15 +122,6 @@ function emptyMessage(status: SyncStatus | undefined, isFiltered: boolean): stri
   if (status === "never" || status === "queued" || status === "running") return m.steam_syncing();
   if (status === "failed") return m.steam_sync_failed();
   return isFiltered ? m.steam_filter_empty() : m.steam_empty();
-}
-
-/** "12 of 50 achievements", never rounded: "1.2K of 1.2K" would hide what is missing. */
-function achievementCount({ unlocked, total }: NonNullable<LibraryItem["achievements"]>): string {
-  const counts = {
-    unlocked: unlocked.toLocaleString(getLocale()),
-    total: total.toLocaleString(getLocale()),
-  };
-  return total === 1 ? m.steam_achievements_one(counts) : m.steam_achievements_other(counts);
 }
 
 /**

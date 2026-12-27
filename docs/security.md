@@ -1037,6 +1037,8 @@ joined members drops out of Message requests; neither reveals the block.
   is applied, all before Gaming is called. Game counts, sync state and library stay hidden from others
   unless the owner shares the library. Matches, those shared with the viewer included, stay hidden until
   the owner turns on `showMatches`, and the path to the public stats page until `publicStatsProfile`.
+- **What a game's page shows of someone's accounts is theirs alone.** `GET /api/v1/me/gaming-accounts/games/{slug}`
+  takes no username or link ID. Core sends only the caller's own links and drops any other link from the answer.
 - **A library that turns private on Steam is not kept.** Gaming hides it at the first sync that
   reads it as private and deletes it after 7 days, or 8 when Steam cannot be read. The link stays,
   and so does the Steam display name, which Core also stores to show the account.

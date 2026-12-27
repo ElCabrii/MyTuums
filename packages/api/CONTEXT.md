@@ -205,9 +205,12 @@ error-code enum for it.
   it with `ACHIEVEMENTS_CONSENT_VERSION` (change that when the text `settings_gaming_achievements_consent`
   changes meaning) and never calls Gaming: the trigger queues it. `gaming-sync.ts` and
   `gaming-reconcile.ts` always send `syncAchievements`, because Gaming reads a missing one as "unchanged".
-  Gaming answers the counts until it has heard, so `readUserGaming` and `readSteamLibrary` drop them, and
-  the latter asks for `sort=achievements` as `playtime`. `fakeGaming` always answers counts, so the
+  Gaming answers the counts until it has heard, so `readUserGaming`, `readSteamLibrary` and `readOwnGameData` drop them, and
+  `readSteamLibrary` asks for `sort=achievements` as `playtime`. `fakeGaming` always answers counts, so the
   suites fail if Core stops hiding them.
+- **A game's page and the reader's own data are two requests.** `GET /games/{slug}` never calls Gaming.
+  `readOwnGameData` (`/me/gaming-accounts/games/{slug}`) starts from the caller's own links, so a link that
+  only Gaming names never shows, and whom the account is shown to does not matter. It is Steam only until Riot's production access.
 - **Riot matches are decided in Core first.** `src/gaming-matches.ts` reads the links through
   `visibleGamingAccounts` and `showMatches` before it calls Gaming, so a hidden or locked profile costs no call.
 - **A posted match card lasts 13 months from the match.** `pruneExpiredPostMatchCards`

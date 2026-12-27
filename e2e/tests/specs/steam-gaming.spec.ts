@@ -62,6 +62,19 @@ test("a linked Steam library shows on the profile until the account is unlinked"
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByText("Settings saved.")).toBeVisible();
 
+  await expect(page.getByText(/achievement counts take a couple of minutes/)).toBeVisible();
+
+  // On a game's page the numbers are the owner's alone.
+  await page.goto("/games/doom");
+  const own = page.getByRole("region", { name: "Your accounts" });
+  await expect(own.getByRole("listitem")).toHaveText("Steam142.5 hr played12 of 50 achievements");
+  const answered = bobPage.waitForResponse((response) =>
+    response.url().endsWith("/gaming-accounts/games/doom"),
+  );
+  await bobPage.goto("/games/doom");
+  expect(await (await answered).json()).toEqual({ status: "ok", items: [] });
+  await expect(bobPage.getByRole("region", { name: "Your accounts" })).toHaveCount(0);
+
   // The owner sees the library whatever the settings say; Bob only because they were saved.
   for (const viewer of [page, bobPage]) {
     await viewer.goto(`/@${username}`);
@@ -131,6 +144,9 @@ test("a linked Steam library shows on the profile until the account is unlinked"
     await expect(shown.getByRole("button", { name: "Name", exact: true })).toBeVisible();
     await expect(viewer.getByText(/achievements/i)).toHaveCount(0);
   }
+
+  await page.goto("/games/doom");
+  await expect(own.getByRole("listitem")).toHaveText("Steam142.5 hr played");
 
   await page.goto("/settings/account");
   await page.getByRole("button", { name: "Manage Gordon" }).click();

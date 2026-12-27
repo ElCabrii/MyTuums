@@ -3,17 +3,21 @@ import { cn } from "cn";
 import { Link } from "@tanstack/react-router";
 import { Calendar, Gamepad2, Star } from "lucide-react";
 import { GameCover } from "@/components/game-cover";
+import { LazyErrorBoundary } from "@/components/lazy-error-boundary";
 import { LoadErrorAlert } from "@/components/load-error-alert";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { gamePageAtomFamily, toggleFavoriteAtomFamily } from "@/atoms/games";
 import { viewerAtom } from "@/atoms/session";
 import { useDocumentHead } from "@/hooks/use-document-head";
+import { signedInChunk, useSignedInChunk } from "@/hooks/use-signed-in-chunk";
 import type { GamePageData } from "@/lib/api-types";
 import { lostToError } from "@/lib/load-error";
 import { sanitizeDestination } from "@/lib/redirect";
 import { localizeApiError } from "@/lib/api-error-message";
 import { m } from "@/paraglide/messages.js";
+
+const personalAccounts = signedInChunk(() => import("@/components/game-personal-accounts"));
 
 /**
  * One game's public page (`/games/$slug`, issue #314, Q22): strictly game
@@ -23,7 +27,8 @@ import { m } from "@/paraglide/messages.js";
  *
  * The page is public for anonymous readers too (Q6): the favorite button is
  * the one affordance that needs a session, so it degrades to the sign-in
- * link the public permalink's action bar established.
+ * link the public permalink's action bar established. What the viewer's own
+ * gaming accounts hold of the game joins the page late, and moves nothing.
  */
 export function GamePage({ slug }: { slug: string }) {
   const game = useAtomValue(gamePageAtomFamily(slug));
@@ -99,14 +104,15 @@ function GameDetail({ game, slug }: { game: GamePageData; slug: string }) {
 
   return (
     <div className="mx-auto max-w-3xl px-4 py-8">
-      <div className="gap-6 sm:flex">
-        <div className="bg-muted mx-auto w-40 shrink-0 overflow-hidden rounded-lg sm:mx-0 sm:w-48">
+      {/* The second row is the space beside the cover, where the viewer's own accounts land. */}
+      <div className="grid grid-cols-1 gap-x-6 sm:grid-cols-[12rem_minmax(0,1fr)] sm:grid-rows-[auto_1fr]">
+        <div className="bg-muted mx-auto w-40 self-start overflow-hidden rounded-lg sm:row-span-2 sm:mx-0 sm:w-48">
           <div className="aspect-[2/3]">
             <GameCover cover={game.coverMediaPath} name={game.name} sizes="192px" />
           </div>
         </div>
 
-        <div className="mt-4 min-w-0 flex-1 sm:mt-0">
+        <div className="mt-4 min-w-0 sm:mt-0">
           <h1 className="text-foreground text-2xl font-bold tracking-tight">{game.name}</h1>
           {game.firstReleaseYear !== null && (
             <p className="text-muted-foreground mt-1 flex items-center gap-1.5 text-sm">
@@ -151,18 +157,38 @@ function GameDetail({ game, slug }: { game: GamePageData; slug: string }) {
             )}
           </div>
         </div>
+
+        <div className="min-w-0 sm:col-span-2">
+          {game.summary !== null && (
+            <p className="text-foreground mt-6 leading-relaxed whitespace-pre-line">
+              {game.summary}
+            </p>
+          )}
+
+          {game.genres.length > 0 && <LabelGroup heading={m.game_genres()} labels={game.genres} />}
+          {game.platforms.length > 0 && (
+            <LabelGroup heading={m.game_platforms()} labels={game.platforms} />
+          )}
+        </div>
+
+        {viewer && (
+          <LazyErrorBoundary fallback={null}>
+            <PersonalAccounts slug={slug} />
+          </LazyErrorBoundary>
+        )}
       </div>
-
-      {game.summary !== null && (
-        <p className="text-foreground mt-6 leading-relaxed whitespace-pre-line">{game.summary}</p>
-      )}
-
-      {game.genres.length > 0 && <LabelGroup heading={m.game_genres()} labels={game.genres} />}
-      {game.platforms.length > 0 && (
-        <LabelGroup heading={m.game_platforms()} labels={game.platforms} />
-      )}
     </div>
   );
+}
+
+function PersonalAccounts({ slug }: { slug: string }) {
+  const chunk = useSignedInChunk(personalAccounts);
+  return chunk ? (
+    <chunk.GamePersonalAccounts
+      slug={slug}
+      className="mt-6 min-w-0 sm:col-start-2 sm:row-start-2 sm:mt-4"
+    />
+  ) : null;
 }
 
 /** A titled row of catalog labels (genres, platforms) — chips in name order. */

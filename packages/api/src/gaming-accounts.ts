@@ -23,12 +23,12 @@ type Provider = GamingAccountRow["provider"];
 
 /** The consent text each provider's linking shows. Change it when the text changes meaning. */
 const GAMING_CONSENT_VERSION = {
-  steam: "2026-12-24.2",
+  steam: "2026-12-27.1",
   riot: "2026-12-26.1",
 } satisfies Record<Provider, string>;
 
 /** The text beside the Achievements switch, under the same rule. */
-const ACHIEVEMENTS_CONSENT_VERSION = "2026-12-27.1";
+const ACHIEVEMENTS_CONSENT_VERSION = "2026-12-27.2";
 
 /** Every field Steam's positive assertion carries; Gaming then checks each value. */
 const STEAM_PROOF_FIELDS = [
@@ -568,6 +568,46 @@ export async function readUserGaming(
           ...played,
           publicPath: publicStatsProfile ? played.publicPath : null,
         })),
+      };
+    }),
+  };
+}
+
+/**
+ * What the caller's own accounts hold of one game, whatever they show to others: nobody else
+ * can ask. An outage is an empty answer that says so, because the game's page does not need it.
+ */
+export async function readOwnGameData(
+  db: PgDatabase,
+  gaming: GamingClient,
+  { userId, slug }: { userId: string; slug: string },
+) {
+  const [page] = await db.select({ igdbId: game.igdbId }).from(game).where(eq(game.slug, slug));
+  if (!page) throw new AppError("NOT_FOUND", { message: "No such game." });
+  // Steam only until Riot approves our production access; the contract and the answer are ready for it.
+  const accounts = (await listGamingAccounts(db, userId)).filter(
+    ({ provider }) => provider === "steam",
+  );
+  if (accounts.length === 0) return { status: "ok" as const, items: [] };
+  const answer = await gaming.call("getGameData", {
+    linkIds: accounts.map(({ linkId }) => linkId),
+    igdbId: page.igdbId,
+  });
+  if (!answer.ok) return { status: "unavailable" as const, items: [] };
+  const held = new Map(answer.data.items.map((item) => [item.linkId, item]));
+  return {
+    status: "ok" as const,
+    // From Core's own accounts, so their order holds and a link that is not theirs never shows.
+    items: accounts.flatMap((account) => {
+      const data = held.get(account.linkId);
+      if (!data) return [];
+      return {
+        linkId: account.linkId,
+        provider: account.provider,
+        displayName: account.displayName,
+        playtimeMinutes: data.playtimeMinutes,
+        achievements: hasAchievements(account) ? data.achievements : null,
+        ranks: data.ranks,
       };
     }),
   };

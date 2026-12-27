@@ -20,6 +20,7 @@ import {
   gamingAccountSchema,
   gamingAccountsPageSchema,
   gamingLinkAttemptSchema,
+  ownGameDataSchema,
   recentMatchesPageSchema,
   sharedMatchesPageSchema,
   steamLibraryPageSchema,
@@ -619,7 +620,7 @@ describe("managing a link", () => {
     expect(await saved(true)).toMatchObject({ syncAchievements: true });
     const consent = await consentOf(linkId);
     expect(consent?.at).toBeInstanceOf(Date);
-    expect(consent?.version).toBe("2026-12-27.1");
+    expect(consent?.version).toBe("2026-12-27.2");
     expect(await intentOf(linkId)).toMatchObject({
       revision: 2,
       payload: { syncAchievements: true },
@@ -994,6 +995,85 @@ describe("a Steam library", () => {
       status: 503,
       reason: "GAMING_UNAVAILABLE",
     });
+  });
+});
+
+describe("a game's page", () => {
+  const PATH = `${ACCOUNTS}/games/half-life`;
+  const read = async (account: TestUser, gaming?: GamingInternalService) => {
+    const response = await restRequest(PATH, {}, account, { gaming });
+    expect(response.status).toBe(200);
+    return ownGameDataSchema.parse(await response.json());
+  };
+  const seedGame = () =>
+    db
+      .insert(game)
+      .values({ igdbId: 231, slug: "half-life", hashtagKey: "halflife", name: "Half-Life" });
+  const counted = { playtimeMinutes: 90, achievements: { unlocked: 12, total: 50 }, ranks: [] };
+
+  it("shows the owner their own accounts, in Core's order, whatever the settings and Gaming say", async () => {
+    const [owner, stranger] = await Promise.all([createTestUser(), createTestUser()]);
+    await seedGame();
+    const consented = { achievementsConsentedAt: new Date(), achievementsConsentVersion: "test" };
+    // The defaults: `only_me`, and the library not shown.
+    const second = await seedLink(owner, { ...consented, displayName: "Alyx" });
+    const first = await seedLink(owner, { createdAt: new Date("2026-01-01") });
+    const without = await seedLink(owner);
+    await seedLink(owner, { provider: "riot" });
+    const foreign = await seedLink(stranger, { ...consented, visibility: "everyone" });
+    const asked: { linkIds: string[]; igdbId: number }[] = [];
+    const { service } = fakeGaming({
+      getGameData: (_call, input) => {
+        asked.push(input);
+        // It still sends counts for an account without the consent.
+        const items = [foreign, second, first].map((linkId) => ({ linkId, ...counted }));
+        return Promise.resolve({ ok: true, data: { items } });
+      },
+    });
+
+    const steam = { provider: "steam", ...counted };
+    expect(await read(owner, service)).toEqual({
+      status: "ok",
+      items: [
+        { ...steam, linkId: first, displayName: "Stored name", achievements: null },
+        { ...steam, linkId: second, displayName: "Alyx" },
+      ],
+    });
+    expect(asked).toEqual([{ linkIds: [first, second, without], igdbId: 231 }]);
+  });
+
+  it("asks Gaming nothing for a visitor, an unknown game, or without a Steam account", async () => {
+    const [owner, riotOnly, unlinked] = await Promise.all([
+      createTestUser(),
+      createTestUser(),
+      createTestUser(),
+    ]);
+    await seedGame();
+    await seedLink(owner);
+    await seedLink(riotOnly, { provider: "riot" });
+    const { service: gaming, calls } = fakeGaming();
+
+    expect((await restRequest(PATH, {}, undefined, { gaming })).status).toBe(401);
+    const unknown = await restRequest(`${ACCOUNTS}/games/no-such-game`, {}, owner, { gaming });
+    expect(unknown.status).toBe(404);
+    for (const account of [riotOnly, unlinked])
+      expect(await read(account, gaming)).toEqual({ status: "ok", items: [] });
+    // The page itself never waits for Gaming, even for somebody with a linked account.
+    expect((await restRequest("/api/v1/games/half-life", {}, owner, { gaming })).status).toBe(200);
+    expect(calls).toEqual([]);
+  });
+
+  it("answers an empty page that says so while Gaming is down or older", async () => {
+    const owner = await createTestUser();
+    await seedGame();
+    await seedLink(owner);
+    for (const gaming of [
+      undefined,
+      // A Gaming deployed before contract 1.3.0 does not have the method.
+      { ...fakeGaming().service, getGameData: undefined },
+      fakeGaming({ getGameData: () => Promise.reject(new Error("down")) }).service,
+    ])
+      expect(await read(owner, gaming)).toEqual({ status: "unavailable", items: [] });
   });
 });
 

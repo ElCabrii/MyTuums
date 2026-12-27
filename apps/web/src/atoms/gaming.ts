@@ -31,6 +31,7 @@ import {
   gamingAccountsQueryOptions,
   isUserGamingKey,
   matchesQueryOptions,
+  ownGameDataQueryOptions,
   postListQueryKeyPrefix,
   sharedMatchesQueryOptions,
   steamLibraryQueryOptions,
@@ -42,9 +43,10 @@ import {
 import { m } from "@/paraglide/messages.js";
 
 /**
- * Linked gaming accounts: the owner's list and its writes (Settings), and what
- * a profile shows a viewer. A profile's reads follow the owner's visibility
- * choices, so both families are swept at sign-out (`clearGamingFamilies`).
+ * Linked gaming accounts: the owner's list and its writes (Settings), what a
+ * profile shows a viewer, and what a game's page shows its reader alone. Every
+ * read depends on who is asking, so all families are swept at sign-out
+ * (`clearGamingFamilies`).
  */
 
 /** One linked account as its owner sees it, settings included. */
@@ -63,6 +65,14 @@ export const myGamingAccountsAtom = atomWithQuery((get) => ({
 export const userGamingAtomFamily = atomFamily((username: string) =>
   atomWithQuery((get) => ({
     ...userGamingQueryOptions(username),
+    enabled: get(protectedProductReadyAtom),
+  })),
+);
+
+/** What the viewer's own accounts hold of one game, for that game's page. */
+export const ownGameDataAtomFamily = atomFamily((slug: string) =>
+  atomWithQuery((get) => ({
+    ...ownGameDataQueryOptions(slug),
     enabled: get(protectedProductReadyAtom),
   })),
 );
@@ -166,7 +176,15 @@ export const updateGamingAccountAtom = atomWithMutation<
   return {
     mutationFn: ({ linkId, settings }) => updateGamingAccount(linkId, settings),
     onSuccess: (saved) => {
-      toast.success(m.settings_gaming_saved());
+      const before = queryClient
+        .getQueryData(gamingAccountsQueryOptions().queryKey)
+        ?.items.find(({ linkId }) => linkId === saved.linkId);
+      if (saved.syncAchievements && before?.syncAchievements === false) {
+        // The counts come with the next sync, so an unchanged page must not look like a failure.
+        toast.success(m.settings_gaming_saved_achievements(), { duration: 10_000 });
+      } else {
+        toast.success(m.settings_gaming_saved());
+      }
       setAccounts(queryClient, (accounts) =>
         accounts.map((account) => (account.linkId === saved.linkId ? saved : account)),
       );
@@ -223,6 +241,7 @@ export const createMatchCardAtom = atomWithMutation<
 /** Sweeps the viewer-relative families at sign-out — see the module doc. */
 export function clearGamingFamilies(): void {
   for (const key of userGamingAtomFamily.getParams()) userGamingAtomFamily.remove(key);
+  for (const slug of ownGameDataAtomFamily.getParams()) ownGameDataAtomFamily.remove(slug);
   for (const key of steamLibraryFamily.getParams()) steamLibraryFamily.remove(key);
   for (const key of matchesFamily.getParams()) matchesFamily.remove(key);
   for (const key of sharedMatchesFamily.getParams()) sharedMatchesFamily.remove(key);

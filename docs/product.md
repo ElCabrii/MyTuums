@@ -691,11 +691,12 @@ accounts to followers only.
 
 Achievements are the number each game has and the number the owner unlocked, never which ones.
 Their switch says before Save what saving agrees to, because it is a consent of its own.
-Whoever may browse the library then sees the counts. Turning them off hides them at once and
+Whoever may browse the library then sees the counts. They take a couple of minutes to arrive, and
+the message after Save says so. Turning them off hides them at once and
 deletes them within minutes.
 
 The owner can ask for a sync, which Gaming allows every 15 minutes, and can unlink at any
-time: the synced data is then deleted. A library that stays private on Steam is deleted after
+time: the synced data is then deleted, and an account linked again starts with its settings off. A library that stays private on Steam is deleted after
 7 days, or 8 if Steam cannot be read; the link and the Steam name stay until the unlink. Unlinking a Riot account also removes
 its matches from the owner's posts. A ban or a pending account deletion pauses
 syncing, and the account purge unlinks. If Gaming is down, profiles still list the
@@ -710,6 +711,12 @@ played, name or, when any is unlocked, by how complete the achievements are, sea
 for. Those link to their page and use its cover; any other game has a local
 placeholder, never a picture from Steam. The address names the open library, so
 going back from a game returns to it. Links to the former Steam tab open the posts.
+
+On a game's page, someone whose linked Steam accounts have that game sees "Your accounts": one line
+per account with its play time and, when achievements are on, how many they unlocked. The account's
+name shows only when several have the game. Without either number the line says "In your library", never
+"Never played", because Steam can hide the play time. Nobody else ever sees this, and the owner sees it
+whatever the account shows others. It is missing when no account has the game and while Gaming is down.
 
 Each Riot account has a card with its Riot ID and its games, linked to their public page when
 there is one. The card opens the recent League of Legends and Teamfight Tactics matches of that
@@ -735,7 +742,8 @@ disclaimer.
   sorts: popularity, upcoming, A→Z, release year, most favorited) and
   `/games/{slug}` (one game's page: cover, name, summary, release year,
   genres, platforms, and a public favorites count). Both are open to
-  signed-out visitors.
+  signed-out visitors. A signed-in reader's own Steam numbers can join the
+  page ("Linked gaming accounts").
 - The upcoming sort lists unreleased games only (TBA or future release),
   most-wanted first by IGDB hypes — the pre-release "want" count. The daily
   job pulls the top hypes beside the Twitch snapshot, so the shelf stays

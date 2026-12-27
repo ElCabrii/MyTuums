@@ -1,5 +1,6 @@
 import * as z from "zod";
 import {
+  accountGameDataDtoSchema,
   gamingAccountDtoSchema,
   matchCardDtoSchema,
   matchIdSchema,
@@ -149,7 +150,7 @@ export const gamingInternalContract = {
   ),
 };
 
-/** Phase 1B, final since 1.1.0. A deployed service may not have these methods yet. */
+/** Phase 1B, final since 1.1.0, and what came later. A deployed service may not have these methods yet. */
 export const gamingInternalPhase1bContract = {
   listRecentMatches: rpcMethod(
     z.object({
@@ -181,6 +182,14 @@ export const gamingInternalPhase1bContract = {
       totalIsCapped: z.boolean(),
     }),
     ["BAD_CURSOR"],
+  ),
+  /**
+   * Since 1.3.0. At most one item for each link, in no promised order. An account without the game,
+   * paused, private or not read yet has none.
+   */
+  getGameData: rpcMethod(
+    z.object({ linkIds, igdbId: z.int32().positive() }),
+    z.object({ items: z.array(accountGameDataDtoSchema) }),
   ),
 };
 

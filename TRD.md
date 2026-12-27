@@ -73,14 +73,17 @@ See CONTEXT.md and docs/architecture.md for detailed boundaries.
   linked gaming accounts. The app and jobs Workers call the private MyTuums-Gaming service over an
   optional Service Binding (`GAMING_API`), outside any transaction and with a timeout per method. No other
   route calls it, `POST /api/v1/posts` included. In an outage profiles list the accounts without their data, the
-  match lists answer 200 with `status: "unavailable"`, and the Steam library and `match-cards` answer 503.
+  match lists and a game's own data answer 200 with `status: "unavailable"`, and the Steam library and `match-cards` answer 503.
   Steam and Riot link through the same two routes (`link-attempts`, `link-completions`), each with its own consent.
-  Core vendors Contract `1.2.0` (`packages/gaming-contract`): Riot in `beginLink` and `linkAccount`, an account's
+  Core vendors Contract `1.3.0` (`packages/gaming-contract`): Riot in `beginLink` and `linkAccount`, an account's
   `games[]`, `endedLinkIds` in `reconcileLinks`, and `listRecentMatches`, `getMatchCard` (with `matchStartedAt`) and
   `getSharedMatches`. Core uses all of it; a Gaming without the last three counts as an outage.
   Since `1.2.0` it also holds Steam achievements, as two counts per game and never which ones: `syncAchievements` in
   `updateLinkPreferences`, the counts and the `achievements` sort. On Core's routes, `PATCH` takes `syncAchievements`
   (Steam only, otherwise 400), and `achievementsUnlocked`, `achievements` and that sort follow it.
+  Since `1.3.0` it also has the optional `getGameData`, which `GET /api/v1/me/gaming-accounts/games/{slug}` asks for
+  what the caller's own Steam accounts hold of one game: `{ status, items: [{ linkId, provider, displayName,
+playtimeMinutes, achievements, ranks }] }`. A Gaming without it counts as an outage. `GET /api/v1/games/{slug}` never calls Gaming.
 - A match in a post: `POST /api/v1/me/gaming-accounts/{linkId}/match-cards` with `{ matchId }` fetches the card and
   answers `{ token, expiresAt, matchCard }`. The token is HMAC-SHA256 over the user, the link, the card and an expiry
   ten minutes later, signed with `APPEAL_TOKEN_SECRET` under the purpose `match-card`. `POST /api/v1/posts` takes it as
@@ -209,6 +212,8 @@ Playwright HTTP and browser journeys against isolated resources.
 Follow TESTING_STRATEGY.md. Verify UI changes in a browser.
 
 ## Decisions log
+
+2026-12-27 — `/games/{slug}` shows a signed-in reader what their own linked Steam accounts hold of that game: play time and, with the separate consent, achievement counts (proposed, pending owner sign-off) — a route of its own under `/me` takes no username or link ID, so nobody can ask about somebody else, and the public game route stays free of Gaming calls. Core chooses the links, keeps only those in Gaming's answer and drops counts without the consent, as on the profile. The owner sees it whatever the account shows others, because it is their own view. It needs no migration, stores nothing new and has no new recipient, so linked people are not asked again: the consent texts name the new place, and only new consents record the new versions (`steam` `2026-12-27.1`, achievements `2026-12-27.2`). Riot stays out until its production access is approved. The section loads after the page as a chunk of its own, in the space beside the cover, and is absent while it loads, fails or is empty. Deploy MyTuums-Gaming with contract `1.3.0` first; before that the section is only missing — rejected: a field on `GET /games/{slug}` (a public page would wait for Gaming), filtering the Steam library route by game (one call per account), a skeleton or an empty state (most readers have no linked account).
 
 2026-12-27 — Steam achievements have a consent of their own, off by default, and the consent is the setting (owner approved) — counts are more than the library somebody agreed to, so they are asked for separately, with the text in view beside the switch before Save (GDPR Art. 6(1)(a) and 7), and the same switch withdraws it (Art. 7(3)). Two nullable columns on the link hold the date and the version of the text, so no account can be "on" without the proof. A repeated `true` keeps the first date — rejected: one consent for the library and the achievements, a boolean beside the consent (the two can disagree), a dialog with a checkbox (a second step for a switch that Save already confirms).
 
