@@ -26,7 +26,7 @@ describe("the match a post shows", () => {
     expect(screen.getByText(`TFT ${m.match_queue_tft_ranked()}`)).toBeInTheDocument();
     expect([...container.querySelectorAll("bdi")].map((name) => name.textContent)).toEqual([
       "Bruiser 3",
-      "Sorcerer 1",
+      "Arcanist 1",
     ]);
   });
 

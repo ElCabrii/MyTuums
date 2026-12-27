@@ -45,6 +45,12 @@ async function seedRepost(postId: string, userId: string, createdAt: Date): Prom
   await db.insert(postRepost).values({ postId, userId, createdAt });
 }
 
+/**
+ * The instant right after a seeded post. The test's own clock can be a millisecond
+ * behind it: Postgres rounds the column's default, `new Date()` drops the rest.
+ */
+const justAfter = ({ createdAt }: { createdAt: Date }) => new Date(createdAt.getTime() + 1);
+
 describe("post.repost / post.unrepost", () => {
   it("reposting an unknown post is NOT_FOUND", async () => {
     const reposter = await createTestUser();
@@ -232,7 +238,7 @@ describe("reposts in feeds", () => {
     const author = await createTestUser();
     const reposter = await createTestUser();
     const [original] = await seedPosts(author.id, 1);
-    await seedRepost(original.id, reposter.id, new Date());
+    await seedRepost(original.id, reposter.id, justAfter(original));
 
     const feed = await api.post.list(contextFor(reposter));
     const event = feed.items.find((i) => i.repostedBy && i.id === original.id);
@@ -289,7 +295,7 @@ describe("reposts in feeds", () => {
     const reposter = await createTestUser();
     const viewer = await createTestUser();
     const [original] = await seedPosts(author.id, 1);
-    await seedRepost(original.id, reposter.id, new Date());
+    await seedRepost(original.id, reposter.id, justAfter(original));
 
     await api.post.delete(contextFor(author), { postId: original.id });
 
@@ -308,7 +314,7 @@ describe("reposts in feeds", () => {
     const reposter = await createTestUser();
     const viewer = await createTestUser();
     const [original] = await seedPosts(author.id, 1);
-    await seedRepost(original.id, reposter.id, new Date());
+    await seedRepost(original.id, reposter.id, justAfter(original));
 
     await api.moderation.removePost(contextFor(moderator), { postId: original.id, reason: "spam" });
 
@@ -327,7 +333,7 @@ describe("reposts in feeds", () => {
     const reposter = await createTestUser();
     const viewer = await createTestUser();
     const [original] = await seedPosts(author.id, 1);
-    await seedRepost(original.id, reposter.id, new Date());
+    await seedRepost(original.id, reposter.id, justAfter(original));
 
     await api.moderation.block(contextFor(author), { userId: viewer.id });
 
@@ -353,7 +359,7 @@ describe("reposts in feeds", () => {
     const reposter = await createTestUser();
     const viewer = await createTestUser();
     const [original] = await seedPosts(author.id, 1);
-    await seedRepost(original.id, reposter.id, new Date());
+    await seedRepost(original.id, reposter.id, justAfter(original));
     const events = async () =>
       (await api.post.list(contextFor(viewer))).items
         .filter((item) => item.id === original.id)
@@ -369,7 +375,7 @@ describe("reposts in feeds", () => {
     const author = await createTestUser();
     const reposter = await createTestUser();
     const [original] = await seedPosts(author.id, 1);
-    await seedRepost(original.id, reposter.id, new Date());
+    await seedRepost(original.id, reposter.id, justAfter(original));
 
     const authorFeed = await api.post.list(contextFor(author), { authorId: author.id });
     const reposterFeed = await api.post.list(contextFor(reposter), { authorId: reposter.id });
@@ -422,7 +428,7 @@ describe("reposts in feeds", () => {
     const author = await createTestUser();
     const reposter = await createTestUser();
     const [original] = await seedPosts(author.id, 1);
-    await seedRepost(original.id, reposter.id, new Date());
+    await seedRepost(original.id, reposter.id, justAfter(original));
 
     const feed = await api.post.list(contextFor(reposter), {
       authorId: reposter.id,

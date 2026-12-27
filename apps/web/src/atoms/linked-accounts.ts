@@ -13,8 +13,8 @@ import { m } from "@/paraglide/messages.js";
  * email/password login — which is what makes "can I unlink this?" answerable
  * on the client: an account with exactly one entry must keep it, or the person
  * locks themselves out. The server enforces the same rule
- * (`FAILED_TO_UNLINK_LAST_ACCOUNT`); this is so the button is disabled rather
- * than the error arriving after the click.
+ * (`FAILED_TO_UNLINK_LAST_ACCOUNT`); this is so the row offers no Unlink
+ * rather than the error arriving after the click.
  */
 /** The query key the linked-accounts query is cached under — shared so invalidations always target it. */
 export const linkedAccountsQueryKey = ["linked-accounts"] as const;

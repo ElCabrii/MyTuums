@@ -127,10 +127,14 @@ function setAccounts(
   );
 }
 
-/** Starts a sign-in at the provider and leaves for it. Send only what the person ticked. */
+/**
+ * Starts a sign-in at the provider and leaves for it. Send only what the person ticked.
+ * Its dialog stays open meanwhile, so an offline try fails at once instead of waiting.
+ */
 export const startGamingLinkAtom = atomWithMutation<StartGamingLink201, StartGamingLinkBody, Error>(
   () => ({
     mutationFn: (body) => startGamingLink(body),
+    networkMode: "always",
     onSuccess: ({ authorizeUrl }) => window.location.assign(authorizeUrl),
   }),
 );
@@ -162,6 +166,7 @@ export const updateGamingAccountAtom = atomWithMutation<
   return {
     mutationFn: ({ linkId, settings }) => updateGamingAccount(linkId, settings),
     onSuccess: (saved) => {
+      toast.success(m.settings_gaming_saved());
       setAccounts(queryClient, (accounts) =>
         accounts.map((account) => (account.linkId === saved.linkId ? saved : account)),
       );
@@ -199,7 +204,10 @@ export const refreshGamingAccountAtom = atomWithMutation<
   const queryClient = get(queryClientAtom);
   return {
     mutationFn: ({ linkId }) => refreshGamingAccount(linkId),
-    onSuccess: () => refetchProfiles(queryClient),
+    onSuccess: () => {
+      toast.success(m.settings_gaming_refresh_started());
+      refetchProfiles(queryClient);
+    },
   };
 });
 

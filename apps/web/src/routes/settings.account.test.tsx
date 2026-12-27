@@ -124,11 +124,15 @@ describe("AccountSettingsPage", () => {
       signedInAs: true,
     });
 
-    await userEvent.setup().click(screen.getByRole("button", { name: "Unlink Google" }));
-    const alert = await screen.findByRole("alert");
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Unlink Google" }));
+    const dialog = await screen.findByRole("dialog");
+    await user.click(within(dialog).getByRole("button", { name: m.settings_linked_unlink() }));
+    // In the dialog, where the person is looking: the page behind it is out of reach.
+    const alert = await within(dialog).findByRole("alert");
     expect(alert).toHaveTextContent(m.settings_fresh_login_required());
 
-    await userEvent.setup().click(within(alert).getByRole("button", { name: m.sessions_reauth() }));
+    await user.click(within(alert).getByRole("button", { name: m.sessions_reauth() }));
     // Where it returns to is pinned with the hook, in sessions-section.test.tsx.
     await waitFor(() => expect(authClient.signOut).toHaveBeenCalled());
   });

@@ -39,6 +39,7 @@ test("a linked Steam library shows on the profile until the account is unlinked"
   });
 
   await page.goto("/settings/account");
+  await page.getByRole("button", { name: "Link Steam", exact: true }).click();
   await page.getByRole("checkbox", { name: /^I agree that MyTuums reads my public Steam/ }).check();
   await page.getByRole("button", { name: "Link Steam account" }).click();
   await page.getByRole("link", { name: "Sign in" }).click();
@@ -52,10 +53,9 @@ test("a linked Steam library shows on the profile until the account is unlinked"
   await expect(page.getByText(/Gordon\S* is linked\. Only you can see it for now\./)).toBeVisible();
   await expect(page).toHaveURL("/settings/account");
 
-  await page
-    .getByRole("group", { name: "Who can see this account" })
-    .getByRole("button", { name: "Everyone" })
-    .click();
+  await page.getByRole("button", { name: "Manage Gordon" }).click();
+  await page.getByRole("combobox", { name: "Who can see this account" }).click();
+  await page.getByRole("option", { name: "Everyone" }).click();
   await page.getByRole("switch", { name: "Show Steam library" }).click();
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByText("Settings saved.")).toBeVisible();
@@ -109,7 +109,8 @@ test("a linked Steam library shows on the profile until the account is unlinked"
   await expect(library.getByText("Half-Life", { exact: true })).toBeVisible();
 
   await page.goto("/settings/account");
-  await page.getByRole("button", { name: /^Unlink \S*Gordon\S*\?$/ }).click();
+  await page.getByRole("button", { name: "Manage Gordon" }).click();
+  await page.getByRole("button", { name: "Unlink Gordon" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Unlink", exact: true }).click();
   await expect(page.getByText("Account unlinked.")).toBeVisible();
 

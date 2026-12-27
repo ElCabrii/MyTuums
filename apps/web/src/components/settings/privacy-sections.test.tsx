@@ -3,7 +3,7 @@ import { setTestSession, setTestSocialProviders, signedInSession } from "@/test/
 import { createTestQueryClient, makeUserSummary } from "@/test/factories";
 import { queryFixtures } from "@/test/query-fixtures";
 import { renderWithProviders } from "@/test/render";
-import { screen, waitFor } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createStore } from "jotai";
 import { authPendingAtom } from "@/atoms/auth";
@@ -15,7 +15,7 @@ import { blockedUsersQueryOptions, followRequestListQueryOptions } from "@/lib/q
 import { RestApiError } from "@/api/rest-client";
 import { BlockedUsersSection } from "@/components/settings/blocked-users-section";
 import { FollowRequestsSection } from "@/components/settings/follow-requests-section";
-import { LinkedAccountsSection } from "@/components/settings/linked-accounts-section";
+import { SignInAccounts } from "@/components/settings/linked-accounts-section";
 import { m } from "@/paraglide/messages.js";
 import { installModerationRest, moderationApi } from "@/test/moderation-rest";
 
@@ -60,27 +60,32 @@ beforeEach(() => {
   vi.clearAllMocks();
 });
 
-describe("LinkedAccountsSection", () => {
-  it("is absent when this build has no configured social providers", async () => {
-    const queryClient = createTestQueryClient();
-    queryClient.setQueryData(linkedAccountsQueryKey, []);
-    await renderWithProviders(<LinkedAccountsSection />, { queryClient, signedInAs: true });
-
-    expect(
-      screen.queryByRole("heading", { name: m.settings_linked_title() }),
-    ).not.toBeInTheDocument();
-  });
-
-  it("shows the provider loading state", async () => {
+describe("SignInAccounts", () => {
+  it("keeps the notice out of the list, and the focus in the group after a retry", async () => {
     setTestSocialProviders([{ id: "google", label: "Google" }]);
     const queryClient = createTestQueryClient();
-    queryFixtures(queryClient).query.loading(linkedAccountsQueryKey);
-    await renderWithProviders(<LinkedAccountsSection />, { queryClient, signedInAs: true });
+    await queryFixtures(queryClient).query.error(linkedAccountsQueryKey, new Error("offline"));
+    let answer!: () => void;
+    vi.mocked(authClient.listAccounts).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          answer = () => resolve({ data: [], error: null });
+        }),
+    );
+    await renderWithProviders(<SignInAccounts />, { queryClient, signedInAs: true });
+    const heading = screen.getByRole("heading", { name: m.settings_linked_sign_in_title() });
+    const group = heading.parentElement;
+    await userEvent.setup().click(screen.getByRole("button", { name: m.common_try_again() }));
 
-    expect(screen.getByText(m.settings_linked_loading())).toBeInTheDocument();
+    const status = await screen.findByText(m.settings_linked_loading());
+    expect(status.closest("ul")).toBeNull();
+    await waitFor(() => expect(group).toHaveFocus());
+    act(() => answer());
+    expect(await screen.findByRole("button", { name: "Link Google" })).toBeInTheDocument();
+    expect(group).toHaveFocus();
   });
 
-  it("links with an absolute settings callback and unlinks the exact account", async () => {
+  it("links at once, and unlinks the exact account only after a second confirmation", async () => {
     setTestSocialProviders([
       { id: "google", label: "Google" },
       { id: "discord", label: "Discord" },
@@ -90,7 +95,7 @@ describe("LinkedAccountsSection", () => {
       { id: "row-credential", providerId: "credential", accountId: "credential-1" },
       { id: "row-google", providerId: "google", accountId: "google-1" },
     ]);
-    await renderWithProviders(<LinkedAccountsSection />, { queryClient, signedInAs: true });
+    await renderWithProviders(<SignInAccounts />, { queryClient, signedInAs: true });
     const user = userEvent.setup();
 
     await user.click(screen.getByRole("button", { name: "Link Discord" }));
@@ -99,24 +104,44 @@ describe("LinkedAccountsSection", () => {
     );
 
     await user.click(screen.getByRole("button", { name: "Unlink Google" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog).toHaveTextContent(m.settings_linked_unlink_body({ provider: "Google" }));
+    expect(authClient.unlinkAccount).not.toHaveBeenCalled();
+    vi.mocked(authClient.listAccounts).mockResolvedValueOnce({
+      data: [{ id: "row-credential", providerId: "credential", accountId: "credential-1" }],
+      error: null,
+    });
+    await user.click(within(dialog).getByRole("button", { name: m.settings_linked_unlink() }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     await waitFor(() =>
       expect(authClient.unlinkAccount).toHaveBeenCalledWith({ accountId: "row-google" }),
     );
+    // Its Unlink button is gone with the link.
+    await waitFor(() => expect(screen.getByRole("button", { name: "Link Google" })).toHaveFocus());
+
+    // Linked again from another tab: a new account, which nobody asked to unlink.
+    act(() => {
+      queryClient.setQueryData(linkedAccountsQueryKey, [
+        { id: "row-credential", providerId: "credential", accountId: "credential-1" },
+        { id: "row-google-2", providerId: "google", accountId: "google-1" },
+      ]);
+    });
+    expect(await screen.findByRole("button", { name: "Unlink Google" })).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
   it("locks the last sign-in method and suppresses every provider action while busy", async () => {
     setTestSocialProviders([{ id: "google", label: "Google" }]);
     const lastClient = createTestQueryClient();
     lastClient.setQueryData(linkedAccountsQueryKey, [
-      { providerId: "google", accountId: "google-1" },
+      { id: "row-google", providerId: "google", accountId: "google-1" },
     ]);
-    const last = await renderWithProviders(<LinkedAccountsSection />, {
+    const last = await renderWithProviders(<SignInAccounts />, {
       queryClient: lastClient,
       signedInAs: true,
     });
-    const unlink = screen.getByRole("button", { name: "Unlink Google" });
-    expect(unlink).toBeDisabled();
-    expect(unlink).toHaveAttribute("title", m.settings_linked_last_method());
+    expect(screen.getByText(m.settings_linked_last_method())).toBeInTheDocument();
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
     last.unmount();
 
     setTestSocialProviders([
@@ -127,10 +152,10 @@ describe("LinkedAccountsSection", () => {
     store.set(authPendingAtom, true);
     const busyClient = createTestQueryClient();
     busyClient.setQueryData(linkedAccountsQueryKey, [
-      { providerId: "credential", accountId: "credential-1" },
-      { providerId: "google", accountId: "google-1" },
+      { id: "row-credential", providerId: "credential", accountId: "credential-1" },
+      { id: "row-google", providerId: "google", accountId: "google-1" },
     ]);
-    await renderWithProviders(<LinkedAccountsSection />, {
+    await renderWithProviders(<SignInAccounts />, {
       store,
       queryClient: busyClient,
       signedInAs: true,
