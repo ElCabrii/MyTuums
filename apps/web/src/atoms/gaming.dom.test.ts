@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { focusManager } from "@tanstack/react-query";
+import { focusManager, QueryClient } from "@tanstack/react-query";
 import type { Atom } from "jotai";
 import { queryClientAtom } from "jotai-tanstack-query";
 import type {
@@ -16,15 +16,19 @@ import {
   userGamingAtomFamily,
   userSteamLibraryAtomFamily,
 } from "@/atoms/gaming";
+import { protectedProductReadyAtom } from "@/atoms/query-readiness";
+import { gamingAccountsQueryOptions } from "@/lib/query-definitions";
 import { store } from "@/lib/store";
-import { setTestSession, signedInSession } from "@/test/auth-fixture";
+import { setTestSession, signedInSession, signedOutSession } from "@/test/auth-fixture";
 import { createTestQueryClient } from "@/test/factories";
 
 const POLL_MS = 15_000;
 const WINDOW_MS = 3 * 60_000;
 
-/** What Gaming has counted so far, for every link. */
-let isCounted: boolean;
+/** The achievements unlocked, for every link. Null until Gaming has counted them. */
+let unlocked: number | null;
+/** Gaming does not answer. */
+let isOutage: boolean;
 /** The saved setting of the viewer's link, "own". */
 let isOn: boolean;
 const requests: string[] = [];
@@ -44,13 +48,13 @@ const summary = (linkId: string): GetUserGaming200 => ({
       steam: {
         gameCount: 1,
         totalPlaytimeMinutes: 90,
-        achievementsUnlocked: isCounted ? 12 : null,
+        achievementsUnlocked: unlocked,
       },
       sync,
     },
   ],
 });
-const counts = () => (isCounted ? { unlocked: 12, total: 50 } : null);
+const counts = () => (unlocked === null ? null : { unlocked, total: 50 });
 const library = (): GetUserSteamLibrary200 => ({
   items: [
     {
@@ -67,17 +71,19 @@ const library = (): GetUserSteamLibrary200 => ({
   sync,
 });
 const gameData = (): GetOwnGameData200 => ({
-  status: "ok",
-  items: [
-    {
-      linkId: "own",
-      provider: "steam",
-      displayName: "Gordon",
-      playtimeMinutes: 90,
-      achievements: counts(),
-      ranks: [],
-    },
-  ],
+  status: isOutage ? "unavailable" : "ok",
+  items: isOutage
+    ? []
+    : [
+        {
+          linkId: "own",
+          provider: "steam",
+          displayName: "Gordon",
+          playtimeMinutes: 90,
+          achievements: counts(),
+          ranks: [],
+        },
+      ],
 });
 
 const SUMMARY = "/users/me/gaming";
@@ -94,6 +100,11 @@ const libraryAtom = () =>
   });
 const gameAtom = () => ownGameDataAtomFamily("hades");
 
+function useClient(queryClient: QueryClient) {
+  queryClient.mount();
+  store.set(queryClientAtom, queryClient);
+}
+
 let unmounts: (() => void)[];
 async function show(...atoms: Atom<unknown>[]) {
   for (const shown of atoms) unmounts.push(store.sub(shown, () => {}));
@@ -108,10 +119,10 @@ async function save(settings: { syncAchievements?: boolean; showLibrary?: boolea
 
 beforeEach(() => {
   vi.useFakeTimers();
-  isCounted = false;
+  unlocked = null;
+  isOutage = false;
   isOn = false;
   requests.length = 0;
-  unmounts = [];
   installTestRestFetch((url: string, { method }: RequestInit) => {
     const { pathname } = new URL(url, "http://test.local");
     if (method === "PATCH") return Promise.resolve({ linkId: "own", syncAchievements: isOn });
@@ -122,9 +133,9 @@ beforeEach(() => {
     return Promise.resolve(summary(pathname.endsWith(SUMMARY) ? "own" : "theirs"));
   });
   setTestSession(signedInSession());
-  const queryClient = createTestQueryClient();
-  queryClient.mount();
-  store.set(queryClientAtom, queryClient);
+  // As in the app, where the session is there before any of these views.
+  unmounts = [store.sub(protectedProductReadyAtom, () => {})];
+  useClient(createTestQueryClient());
 });
 
 afterEach(() => {
@@ -162,7 +173,7 @@ describe("waiting for the first achievement counts", () => {
     await vi.advanceTimersByTimeAsync(POLL_MS);
     expect(asked(path)).toBe(2);
 
-    isCounted = true;
+    unlocked = 12;
     await vi.advanceTimersByTimeAsync(POLL_MS);
     expect(asked(path)).toBe(3);
     await vi.advanceTimersByTimeAsync(WINDOW_MS);
@@ -174,7 +185,7 @@ describe("waiting for the first achievement counts", () => {
     await show(summaryAtom());
     await vi.advanceTimersByTimeAsync(POLL_MS / 2);
     await show(libraryAtom());
-    isCounted = true;
+    unlocked = 12;
     await vi.advanceTimersByTimeAsync(POLL_MS / 2 + 1);
     expect(store.get(libraryAtom()).data?.pages[0]?.items[0]?.achievements).toEqual(counts());
     expect([asked(SUMMARY), asked(LIBRARY)]).toEqual([2, 2]);
@@ -200,7 +211,6 @@ describe("waiting for the first achievement counts", () => {
         await store.get(removeGamingAccountAtom).mutateAsync({ linkId: "own" });
       },
     ],
-    ["the viewer signs out", clearGamingFamilies],
   ])("stops when %s", async (_case, stop) => {
     await save({ syncAchievements: true });
     await show(summaryAtom());
@@ -209,6 +219,89 @@ describe("waiting for the first achievement counts", () => {
     const settled = asked(SUMMARY);
     await vi.advanceTimersByTimeAsync(WINDOW_MS);
     expect(asked(SUMMARY)).toBe(settled);
+  });
+
+  it("stops when the viewer signs out, and does not start again at the next sign-in", async () => {
+    await save({ syncAchievements: true });
+    await show(summaryAtom());
+    setTestSession(signedOutSession());
+    await vi.advanceTimersByTimeAsync(WINDOW_MS / 2);
+    expect(asked(SUMMARY)).toBe(1);
+
+    // What `clearViewerState` does.
+    for (const unmount of unmounts.splice(0)) unmount();
+    store.get(queryClientAtom).clear();
+    clearGamingFamilies();
+    setTestSession(signedInSession());
+    await show(protectedProductReadyAtom, summaryAtom());
+    expect(asked(SUMMARY)).toBe(2);
+    await vi.advanceTimersByTimeAsync(WINDOW_MS / 4);
+    expect(asked(SUMMARY)).toBe(2);
+  });
+
+  it("does not wait when achievements were on already", async () => {
+    store.get(queryClientAtom).setQueryData(gamingAccountsQueryOptions().queryKey, {
+      items: [
+        {
+          linkId: "own",
+          provider: "steam",
+          displayName: "Gordon",
+          visibility: "everyone",
+          showRanks: false,
+          showLibrary: true,
+          showMatches: false,
+          publicStatsProfile: false,
+          syncAchievements: true,
+          showOnGamePages: false,
+          createdAt: "2026-12-24T00:00:00.000Z",
+        },
+      ],
+      nextCursor: null,
+    });
+    await save({ syncAchievements: true, showLibrary: false });
+    await show(summaryAtom());
+    await vi.advanceTimersByTimeAsync(WINDOW_MS);
+    expect(asked(SUMMARY)).toBe(1);
+  });
+
+  it("takes no achievement unlocked for an answer, unlike no count yet", async () => {
+    await save({ syncAchievements: true });
+    await show(summaryAtom());
+    unlocked = 0;
+    await vi.advanceTimersByTimeAsync(POLL_MS);
+    expect(asked(SUMMARY)).toBe(2);
+    await vi.advanceTimersByTimeAsync(WINDOW_MS);
+    expect(asked(SUMMARY)).toBe(2);
+  });
+
+  it("keeps polling a game's page through an outage, which names no account", async () => {
+    await save({ syncAchievements: true });
+    isOutage = true;
+    await show(gameAtom());
+    await vi.advanceTimersByTimeAsync(POLL_MS);
+    expect(asked(GAME)).toBe(2);
+
+    isOutage = false;
+    unlocked = 12;
+    await vi.advanceTimersByTimeAsync(POLL_MS);
+    expect(asked(GAME)).toBe(3);
+    await vi.advanceTimersByTimeAsync(WINDOW_MS);
+    expect(asked(GAME)).toBe(3);
+  });
+
+  it("sends one request each time with the app's own query settings", async () => {
+    // The test client never refetches on mount, which would hide a rebuilt query atom.
+    useClient(new QueryClient());
+    await show(summaryAtom());
+    expect(asked(SUMMARY)).toBe(1);
+    await save({ syncAchievements: true });
+    expect(asked(SUMMARY)).toBe(2);
+
+    unlocked = 12;
+    await vi.advanceTimersByTimeAsync(POLL_MS);
+    expect(asked(SUMMARY)).toBe(3);
+    await vi.advanceTimersByTimeAsync(WINDOW_MS);
+    expect(asked(SUMMARY)).toBe(3);
   });
 
   it("asks nothing from a hidden tab", async () => {

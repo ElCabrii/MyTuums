@@ -95,8 +95,14 @@ function stopAwaitingAchievements(linkIds: string[]): void {
 
 const linkIdsOf = (items: readonly { linkId: string }[] = []) => items.map(({ linkId }) => linkId);
 
-/** `refetchInterval` of an answer about these links. No request falls after the deadline, or in a hidden tab. */
-function achievementsPoll(awaited: ReadonlyMap<string, number>, linkIds: string[]) {
+/**
+ * `refetchInterval` of an answer about these links. No poll is scheduled past the deadline, and none
+ * runs in a hidden tab; one hidden past the deadline can still refetch on focus, as any query does.
+ * It reads the store, not the `get` of a query atom, which each change would rebuild and so fetch once
+ * more. Whatever changes the links also refetches, which asks this again, or signs out.
+ */
+function achievementsPoll(linkIds: string[]) {
+  const awaited = store.get(awaitedAchievementsAtom);
   const isAwaited = linkIds.some(
     (linkId) => (awaited.get(linkId) ?? 0) - Date.now() >= ACHIEVEMENTS_POLL_MS,
   );
@@ -117,7 +123,6 @@ function onAchievements(queryClient: QueryClient, answered: QueryKey, linkIds: s
 export const userGamingAtomFamily = atomFamily((username: string) =>
   atomWithQuery((get) => {
     const queryClient = get(queryClientAtom);
-    const awaited = get(awaitedAchievementsAtom);
     return {
       ...userGamingQueryOptions(username),
       queryFn: async ({ queryKey, signal }) => {
@@ -127,7 +132,7 @@ export const userGamingAtomFamily = atomFamily((username: string) =>
         return answer;
       },
       refetchInterval: ({ state }: { state: { data?: GetUserGaming200 } }) =>
-        achievementsPoll(awaited, linkIdsOf(state.data?.accounts)),
+        achievementsPoll(linkIdsOf(state.data?.accounts)),
       enabled: get(protectedProductReadyAtom),
     };
   }),
@@ -137,7 +142,6 @@ export const userGamingAtomFamily = atomFamily((username: string) =>
 export const ownGameDataAtomFamily = atomFamily((slug: string) =>
   atomWithQuery((get) => {
     const queryClient = get(queryClientAtom);
-    const awaited = get(awaitedAchievementsAtom);
     return {
       ...ownGameDataQueryOptions(slug),
       queryFn: async ({ queryKey, signal }) => {
@@ -147,7 +151,12 @@ export const ownGameDataAtomFamily = atomFamily((slug: string) =>
         return answer;
       },
       refetchInterval: ({ state }: { state: { data?: GetOwnGameData200 } }) =>
-        achievementsPoll(awaited, linkIdsOf(state.data?.items)),
+        achievementsPoll(
+          // An outage names no account, so it could hide any of them.
+          state.data?.status === "unavailable"
+            ? [...store.get(awaitedAchievementsAtom).keys()]
+            : linkIdsOf(state.data?.items),
+        ),
       enabled: get(protectedProductReadyAtom),
     };
   }),
@@ -165,7 +174,6 @@ export const followedGamePlayersAtomFamily = atomFamily((slug: string) =>
 const steamLibraryFamily = atomFamily((key: string) =>
   atomWithInfiniteQuery((get) => {
     const queryClient = get(queryClientAtom);
-    const awaited = get(awaitedAchievementsAtom);
     // SAFETY: `userSteamLibraryAtomFamily` is the only writer of these keys.
     const query = JSON.parse(key) as SteamLibraryQuery;
     return {
@@ -173,7 +181,7 @@ const steamLibraryFamily = atomFamily((key: string) =>
         if (items.some(({ achievements }) => achievements))
           onAchievements(queryClient, queryKey, [query.linkId]);
       }),
-      refetchInterval: () => achievementsPoll(awaited, [query.linkId]),
+      refetchInterval: () => achievementsPoll([query.linkId]),
       enabled: get(protectedProductReadyAtom),
     };
   }),
@@ -300,10 +308,9 @@ export const updateGamingAccountAtom = atomWithMutation<
       // The counts on its games in posts went with the setting. The cached account is no
       // evidence of a change: a refetch may already have brought the new one.
       if (settings.syncAchievements === false) dropPosts(queryClient);
-      if (settings.syncAchievements !== undefined) {
-        if (saved.syncAchievements) awaitAchievements(saved.linkId);
-        else stopAwaitingAchievements([saved.linkId]);
-      }
+      if (!saved.syncAchievements) stopAwaitingAchievements([saved.linkId]);
+      else if (settings.syncAchievements && before?.syncAchievements !== true)
+        awaitAchievements(saved.linkId);
     },
   };
 });
