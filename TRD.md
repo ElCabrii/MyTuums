@@ -65,13 +65,17 @@ See CONTEXT.md and docs/architecture.md for detailed boundaries.
   `{ confirm: true }`; cookie or bearer; refused with `FORBIDDEN` while the
   account holds a moderator, staff or admin role). Signing in cancels. See
   `docs/product.md` ("Account deletion").
-- `/api/v1/me/email-change*` (cookie only) change the account's email address by emailed links, each valid for one hour
-  and used once. `POST /me/email-change` with `{ email }` needs a login under ten minutes old and answers
-  `{ step, expiresAt }`: `approve_current` when the account has a confirmed address, which gets the first link, or
-  `confirm_new` when it has none, so the new address gets the only link. `POST …/approval/check` with `{ token }`
-  answers the new address as `{ email }` and changes nothing, `POST …/approval` with `{ token }` then mails that address, and `POST …/confirmation` with `{ token }` makes the change and answers `{ email }`. All need a browser session of
-  the same account. The answer never says that another account has the address. See `docs/security.md` ("Email address
-  change").
+- `/api/v1/me/email-change*` (cookie only) change the account's email address by
+  emailed links, each valid for one hour and used once. `POST /me/email-change`
+  with `{ email }` needs a login under ten minutes old and answers
+  `{ step, expiresAt }`: `approve_current` when the account has a confirmed
+  address, which gets the first link, or `confirm_new` when it has none, so the
+  new address gets the only link. `POST …/approval/check` with `{ token }`
+  answers the new address as `{ email }` and changes nothing, `POST …/approval`
+  with `{ token }` then mails that address, and `POST …/confirmation` with
+  `{ token }` makes the change and answers `{ email }`. All need a browser
+  session of the same account. The answer never says that another account has
+  the address. See `docs/security.md` ("Email address change").
 - `/api/v1/native/*`: native sign-in. `POST /native/authorizations` (cookie only)
   issues a 60-second single-use code; `POST /native/sessions` (no session) redeems
   it with a PKCE verifier for `{ token, expiresAt }`, a bearer token sent as
@@ -243,9 +247,9 @@ Follow TESTING_STRATEGY.md. Verify UI changes in a browser.
 
 ## Decisions log
 
-2026-12-28 — A confirmed account changes its email address in two steps: a link to the current address approves, then a link to the new one confirms; an account with a placeholder or unconfirmed address only confirms the new one (pending owner approval) — a stolen session alone must not move an account to a thief's inbox, while a phone-only Discord account had no way to get a real address, so no password reset and no notices. Opening a link changes nothing: a signed-in session of the same account must press the button, and the approval page shows the new address first. The request needs a login under ten minutes old, the old confirmed address is told through the outbox, and other logins stay. The pending change is one hashed row per account in `verification`, so no migration — rejected: Better Auth's `changeEmail` (its link is stateless, so it still works after a password reset, it works on a plain GET, and it leaves a replaced placeholder unconfirmed); confirming from the new address only (one stolen fresh session is enough); a self-service way around a lost inbox (support handles it).
+2026-12-28 — A confirmed account changes its email address in two steps: a link to the current address approves, then a link to the new one confirms; an account with a placeholder or unconfirmed address only confirms the new one (owner approved) — a stolen session alone must not move an account to a thief's inbox, while a phone-only Discord account had no way to get a real address, so no password reset and no notices. Opening a link changes nothing: a signed-in session of the same account must press the button, and the approval page shows the new address first. The request needs a login under ten minutes old, the old confirmed address is told through the outbox, and other logins stay. The pending change is one hashed row per account in `verification`, so no migration — rejected: Better Auth's `changeEmail` (its link is stateless, so it still works after a password reset, it works on a plain GET, and it leaves a replaced placeholder unconfirmed); confirming from the new address only (one stolen fresh session is enough); a self-service way around a lost inbox (support handles it).
 
-2026-12-28 — Password sign-up refuses the placeholder domains `discord.invalid` and `twitch.invalid` with the ordinary invalid-address error (pending owner approval) — Discord IDs are public, so anyone could register `<id>@discord.invalid` and that person's own Discord sign-up was then refused — rejected: refusing every `.invalid` address (nothing else collides).
+2026-12-28 — Password sign-up refuses the placeholder domains `discord.invalid` and `twitch.invalid` with the ordinary invalid-address error (owner approved) — Discord IDs are public, so anyone could register `<id>@discord.invalid` and that person's own Discord sign-up was then refused — rejected: refusing every `.invalid` address (nothing else collides).
 
 2026-12-28 — A Steam game shown in a post is a copy in Core, `post_steam_game_card` (migration `0022`), kept as long as its post and its link (owner approved) — a copy keeps every feed independent of Gaming. No 13 months: those come from what the stats site promises for Riot matches, and the Steam texts say "as long as the account is linked" — rejected: widening `post_match_card` (its prune, its check and its refusal of every update are Riot's rules), a call to Gaming at each read.
 
