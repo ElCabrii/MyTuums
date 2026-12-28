@@ -1060,7 +1060,7 @@ joined members drops out of Message requests; neither reveals the block.
   or a manual edit can cause, it cannot tell: raising the revisions is a step of
   [every restore](operations.md#maintenance).
 - **An opt-out in Gaming reaches Core within a day.** The daily check deletes a link that Gaming
-  says has ended, with its posted match cards, unless so many ended at once that Gaming itself looks wrong.
+  says has ended, with the match cards or Steam games it posted, unless so many ended at once that Gaming itself looks wrong.
 - **A client cannot invent a match or a Steam game.** `createPost` takes a card only inside a token that Core signed
   (HMAC-SHA256, `APPEAL_TOKEN_SECRET`, purpose `match-card` or `steam-game-card`) for that person, that link and ten minutes, and
   the publishing transaction checks the link again under its lock. The token is readable by its owner, whose

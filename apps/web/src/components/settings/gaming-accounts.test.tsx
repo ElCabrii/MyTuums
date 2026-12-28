@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
-import { onlineManager } from "@tanstack/react-query";
+import { onlineManager, QueryObserver } from "@tanstack/react-query";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createStore } from "jotai";
@@ -368,28 +368,58 @@ describe("GamingAccounts", () => {
     ]);
   });
 
-  it("asks for posts again only when achievements are turned off, which erases their counts", async () => {
+  it("drops the posts on screen when achievements go off and at an unlink, even if they cannot load again", async () => {
     const queryClient = createTestQueryClient();
     const keys = [
       [...postListQueryKeyPrefix, { limit: 20 }],
       [...threadQueryKeyPrefix, "post-1"],
     ];
-    for (const key of keys) queryClient.setQueryData(key, {});
-    const stale = () => keys.map((key) => queryClient.getQueryState(key)?.isInvalidated);
+    const shown = () => keys.map((queryKey) => queryClient.getQueryData(queryKey));
+    const show = () => {
+      for (const queryKey of keys) queryClient.setQueryData(queryKey, "12 of 50");
+    };
+    show();
+    for (const queryKey of keys) {
+      const observer = new QueryObserver(queryClient, {
+        queryKey,
+        queryFn: () => Promise.reject(new Error("offline")),
+        staleTime: Infinity,
+        retry: false,
+      });
+      onTestFinished(observer.subscribe(() => undefined));
+    }
     await renderSection([account()], queryClient);
     const user = userEvent.setup();
     await user.click(rowButton(m.settings_linked_manage(), "Gordon"));
     const save = screen.getByRole("button", { name: m.common_save() });
-    for (const syncAchievements of [true, false]) {
-      expect(stale()).toEqual([false, false]);
-      rest.mockResolvedValue(account({ syncAchievements }));
+    const saveAchievements = async (syncAchievements: boolean) => {
+      const saved = account({ syncAchievements });
+      rest.mockImplementation(() => {
+        // A refetch that ends first already holds the new setting.
+        queryClient.setQueryData(gamingAccountsQueryOptions().queryKey, {
+          items: [saved],
+          nextCursor: null,
+        });
+        return Promise.resolve(saved);
+      });
       await user.click(
         screen.getByRole("switch", { name: m.settings_gaming_achievements_label() }),
       );
       await user.click(save);
       await waitFor(() => expect(save).toBeDisabled());
-    }
-    expect(stale()).toEqual([true, true]);
+    };
+
+    await saveAchievements(true);
+    expect(shown()).toEqual(["12 of 50", "12 of 50"]);
+    await saveAchievements(false);
+    await waitFor(() => expect(shown()).toEqual([undefined, undefined]));
+
+    show();
+    rest.mockResolvedValue({ removed: true });
+    await user.click(rowButton(m.settings_linked_unlink(), "Gordon"));
+    const dialog = await screen.findByRole("dialog");
+    await user.click(within(dialog).getByRole("button", { name: m.settings_linked_unlink() }));
+    await waitFor(() => expect(shown()).toEqual([undefined, undefined]));
   });
 
   it("counts down a refused refresh on the row that asked", async () => {

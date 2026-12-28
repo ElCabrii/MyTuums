@@ -20,7 +20,7 @@ import { withTransactionRetry } from "./transactions.js";
 const LISTED_PER_STEP = 1000;
 /** Under the 32 Service Binding calls Cloudflare allows one invocation. */
 const CHECKED_PER_STEP = 25;
-/** Links ended by one transaction. Each takes its posted match cards with it. */
+/** Links ended by one transaction. Each takes the match cards or Steam games it posted with it. */
 const ENDED_PER_STEP = 100;
 /** At most five calls at once, because Gaming's database allows few connections. */
 const CONCURRENCY = 5;
@@ -112,7 +112,7 @@ async function listLinks(
 const looksWiped = (all: number, gone: number) =>
   (gone >= 20 && gone * 2 > all) || (gone >= 5 && gone === all);
 
-/** Deletes links that already ended in Gaming; their posted match cards cascade. */
+/** Deletes links that already ended in Gaming; the match cards and Steam games they posted cascade. */
 const endLinks = (db: PgDatabase, linkIds: string[]) =>
   withTransactionRetry(() =>
     db.transaction(async (tx) => {

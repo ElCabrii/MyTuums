@@ -14,6 +14,7 @@ type SteamGameCard = CreateSteamGameCard201["steamGameCard"];
  * One Steam game with what its owner has of it. Spans only, because the composer's picker
  * puts it in a button. The picture is MyTuums's own cover or a local icon, never Steam's:
  * the page's CSP refuses another origin, and Steam must not learn who is reading.
+ * Tighter on a phone, where "achievements" must fit beside the cover in a quoted post.
  */
 export function SteamGameSummary({
   card: { name, playtimeMinutes, achievements, game, capturedAt },
@@ -29,9 +30,9 @@ export function SteamGameSummary({
   const isPlayed = playtimeMinutes > 0;
   const title = <bdi>{name}</bdi>;
   return (
-    <span className="flex gap-3">
+    <span className="flex gap-2 sm:gap-3">
       {/* The name beside it already says which game it is. */}
-      <span aria-hidden="true" className="aspect-[2/3] w-12 shrink-0 self-start">
+      <span aria-hidden="true" className="aspect-[2/3] w-10 shrink-0 self-start sm:w-12">
         <GameCover
           cover={game?.coverMediaPath ?? null}
           name={name}

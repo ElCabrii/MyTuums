@@ -203,8 +203,8 @@ error-code enum for it.
   Moderation views and notifications have no `matchCard`. `rest-match-cards.int.test.ts` covers every surface.
 - **A post shows a Steam game under the same rules**, from `src/steam-game-card.ts` (`createSteamGameCardToken` in
   `src/gaming-accounts.ts` asks Gaming and signs; `rest-steam-game-cards.int.test.ts`). Three things differ. The insert holds the
-  link `FOR SHARE`, not `FOR KEY SHARE`: turning achievements off must wait for the card, or its trigger misses the counts. Counts
-  signed before that are refused. The page and cover are read live from the catalog through `igdb_id`; `createPost`
+  link `FOR SHARE`, not `FOR KEY SHARE`: turning achievements off must wait for the card, or its trigger misses the counts. A card
+  with counts is refused unless the consent to achievements is active at the insert, whenever it was signed. The page and cover are read live from the catalog through `igdb_id`; `createPost`
   reads them for its answer before it publishes, so a failed read cannot answer an error for a published post. Change `STEAM_GAME_CARD_CONSENT_VERSION` when the
   text `composer_steam_consent` changes meaning. A post has one card at most, a match or a game.
 - **Steam achievements are on only while `achievements_consented_at` is set.** `updateGamingAccount` writes

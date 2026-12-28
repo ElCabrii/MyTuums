@@ -106,8 +106,8 @@ export function steamGameCardRefused() {
 
 /**
  * Stores the card in the transaction that publishes its post, which has locked the
- * author. An unlink in progress wins, as it does over a match card. Counts signed before
- * achievements were turned off are refused: a new token has none.
+ * author. An unlink in progress wins, as it does over a match card. Counts are refused
+ * unless the consent to achievements is active now: a new token then has none.
  */
 export async function insertPostSteamGameCard(
   tx: PgTx,

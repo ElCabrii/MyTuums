@@ -150,10 +150,10 @@ function dropOwnGameData(queryClient: QueryClient): void {
   refetchProfiles(queryClient);
 }
 
-/** Open feeds and threads: a post's match, game or achievement counts are gone. */
-function refetchPosts(queryClient: QueryClient): void {
-  void queryClient.invalidateQueries({ queryKey: postListQueryKeyPrefix });
-  void queryClient.invalidateQueries({ queryKey: threadQueryKeyPrefix });
+/** Every feed and thread: a post's match, game or achievement counts are gone, so they go at once too. */
+function dropPosts(queryClient: QueryClient): void {
+  void queryClient.resetQueries({ queryKey: postListQueryKeyPrefix });
+  void queryClient.resetQueries({ queryKey: threadQueryKeyPrefix });
 }
 
 function setAccounts(
@@ -204,7 +204,7 @@ export const updateGamingAccountAtom = atomWithMutation<
   const queryClient = get(queryClientAtom);
   return {
     mutationFn: ({ linkId, settings }) => updateGamingAccount(linkId, settings),
-    onSuccess: (saved) => {
+    onSuccess: (saved, { settings }) => {
       const before = queryClient
         .getQueryData(gamingAccountsQueryOptions().queryKey)
         ?.items.find(({ linkId }) => linkId === saved.linkId);
@@ -218,8 +218,9 @@ export const updateGamingAccountAtom = atomWithMutation<
         accounts.map((account) => (account.linkId === saved.linkId ? saved : account)),
       );
       dropOwnGameData(queryClient);
-      // The counts on its games in posts went with the setting.
-      if (before?.syncAchievements && !saved.syncAchievements) refetchPosts(queryClient);
+      // The counts on its games in posts went with the setting. The cached account is no
+      // evidence of a change: a refetch may already have brought the new one.
+      if (settings.syncAchievements === false) dropPosts(queryClient);
     },
   };
 });
@@ -239,7 +240,7 @@ export const removeGamingAccountAtom = atomWithMutation<
       );
       dropOwnGameData(queryClient);
       // The matches or games this account had in posts went with it.
-      refetchPosts(queryClient);
+      dropPosts(queryClient);
     },
   };
 });

@@ -268,7 +268,6 @@ function LinkDialog({
   );
 }
 
-/** In a new tab, so what was ticked or changed here is not lost. */
 /** Seconds left before the next refresh, counted down while there are any. */
 function useCooldown() {
   const [until, setUntil] = useState(0);

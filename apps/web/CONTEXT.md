@@ -134,7 +134,7 @@ app's build from the same origin.
   a match and a game exclude each other. `PostMatchCard` draws `matchCard` and `PostSteamGameCard` draws `steamGameCard`, on
   posts and quoted posts. Choosing a game is the consent to show it, so `composer_steam_consent` stays in
   view above the list, which scrolls by itself, and describes every row. Achievements turned off, like an unlink,
-  refetches the open feeds and threads.
+  resets every feed and thread (`dropPosts`): erased counts must not outlive a refetch that fails.
 - **`RIOT_DISCLAIMER` stands in five places** (`src/components/riot-disclaimer.tsx`), word for
   word and never translated: Settings, its Riot linking dialog, the matches dialog, the composer's picker and the legal
   notice. Post cards and the profile's cards do not repeat it.
