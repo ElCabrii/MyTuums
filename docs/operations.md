@@ -735,6 +735,12 @@ on the page. But every game page opened by someone with a linked Steam account t
 with `method = getGameData`, which can set off the [Is Gaming answering?](#queries-and-alerts) alert. Nothing needs
 repairing afterwards: it stops once Gaming `1.3.0` is live.
 
+The people someone follows on a game's page need contract `1.4.0`, which raises the limit of `getGameData` from 10
+links to 200. Deploy Gaming first again: it changes nothing for an older Core. If Core ships first, or Gaming rolls
+back to `1.3.0`, up to 10 links still work. Above that the section is missing, and `gaming_call_failed` logs
+`outcome = invalid_argument` with `method = getGameData`. If Core rolls back to `0.14.0`, the
+columns stay unused and nobody is shown; the consents hold when it returns.
+
 ### Stopping the permanent erasures
 
 Every day at 04:00 UTC the pruning Workflow permanently erases what people deleted,

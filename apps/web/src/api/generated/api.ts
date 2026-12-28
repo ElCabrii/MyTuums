@@ -298,6 +298,12 @@ import type {
   GetConversationWithUser401,
   GetConversationWithUser403,
   GetConversationWithUser429,
+  GetFollowedGamePlayers200,
+  GetFollowedGamePlayers400,
+  GetFollowedGamePlayers401,
+  GetFollowedGamePlayers403,
+  GetFollowedGamePlayers404,
+  GetFollowedGamePlayers429,
   GetLinkCard200,
   GetLinkCard400,
   GetLinkCard403,
@@ -9080,7 +9086,7 @@ export const getUpdateGamingAccountUrl = (linkId: string,) => {
 }
 
 /**
- * `syncAchievements: true` is the owner's consent to have their Steam achievement counts read and stored, so ask for it first. `false` hides the counts at once and has them deleted within minutes.
+ * `syncAchievements: true` is the owner's consent to have their Steam achievement counts read and stored, so ask for it first. `false` hides the counts at once and has them deleted within minutes. `showOnGamePages: true` is likewise the consent to be shown to followers on the pages of their games, which also needs `showLibrary`; `false` hides them at once.
  * @summary Change a linked gaming account's settings
  */
 export const updateGamingAccount = async (linkId: string,
@@ -9134,7 +9140,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type UpdateGamingAccountMutationVariables = {linkId: string;data: UpdateGamingAccountBody}
 
     /**
- * `syncAchievements: true` is the owner's consent to have their Steam achievement counts read and stored, so ask for it first. `false` hides the counts at once and has them deleted within minutes.
+ * `syncAchievements: true` is the owner's consent to have their Steam achievement counts read and stored, so ask for it first. `false` hides the counts at once and has them deleted within minutes. `showOnGamePages: true` is likewise the consent to be shown to followers on the pages of their games, which also needs `showLibrary`; `false` hides them at once.
  * @summary Change a linked gaming account's settings
  */
 export const useUpdateGamingAccount = <TError = ErrorType<UpdateGamingAccount400 | UpdateGamingAccount401 | UpdateGamingAccount403 | UpdateGamingAccount404 | UpdateGamingAccount429 | UpdateGamingAccount503>,
@@ -9751,6 +9757,121 @@ export function useGetOwnGameData<TData = Awaited<ReturnType<typeof getOwnGameDa
   const queryOptions = getGetOwnGameDataQueryOptions(slug,options)
 
   const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getOwnGameData>>, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetFollowedGamePlayersUrl = (slug: string,) => {
+
+
+
+
+  return `/api/v1/me/following/games/${slug}`
+}
+
+/**
+ * Only people who agreed to appear on game pages and share that Steam library with the caller. Answers 200 with `status: unavailable` during a Gaming outage.
+ * @summary The people the signed-in user follows who own one game
+ */
+export const getFollowedGamePlayers = async (slug: string, options?: Parameters<typeof restFetch>[1]): Promise<GetFollowedGamePlayers200> => {
+
+  return restFetch<GetFollowedGamePlayers200>(getGetFollowedGamePlayersUrl(slug),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetFollowedGamePlayersQueryKey = (slug: string,) => {
+    const queryKey = [
+    `/api/v1/me/following/games/${slug}`
+    ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof getFollowedGamePlayers>>, ErrorType<GetFollowedGamePlayers400 | GetFollowedGamePlayers401 | GetFollowedGamePlayers403 | GetFollowedGamePlayers404 | GetFollowedGamePlayers429>>;
+    }
+
+
+export const getGetFollowedGamePlayersQueryOptions = <TData = Awaited<ReturnType<typeof getFollowedGamePlayers>>, TError = ErrorType<GetFollowedGamePlayers400 | GetFollowedGamePlayers401 | GetFollowedGamePlayers403 | GetFollowedGamePlayers404 | GetFollowedGamePlayers429>>(slug: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getFollowedGamePlayers>>, TError, TData>>, request?: SecondParameter<typeof restFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetFollowedGamePlayersQueryKey(slug);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getFollowedGamePlayers>>> = ({ signal }) => getFollowedGamePlayers(slug, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: slug !== null && slug !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getFollowedGamePlayers>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getFollowedGamePlayers>>, TError> }
+}
+
+export type GetFollowedGamePlayersQueryResult = NonNullable<Awaited<ReturnType<typeof getFollowedGamePlayers>>>
+export type GetFollowedGamePlayersQueryError = ErrorType<GetFollowedGamePlayers400 | GetFollowedGamePlayers401 | GetFollowedGamePlayers403 | GetFollowedGamePlayers404 | GetFollowedGamePlayers429>
+
+
+/**
+ * Only people who agreed to appear on game pages and share that Steam library with the caller. Answers 200 with `status: unavailable` during a Gaming outage.
+ * @summary The people the signed-in user follows who own one game
+ */
+export function useGetFollowedGamePlayers<TData = Awaited<ReturnType<typeof getFollowedGamePlayers>>, TError = ErrorType<GetFollowedGamePlayers400 | GetFollowedGamePlayers401 | GetFollowedGamePlayers403 | GetFollowedGamePlayers404 | GetFollowedGamePlayers429>>(
+ slug: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getFollowedGamePlayers>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getFollowedGamePlayers>>,
+          TError,
+          Awaited<ReturnType<typeof getFollowedGamePlayers>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getFollowedGamePlayers>>, TError> }
+/**
+ * Only people who agreed to appear on game pages and share that Steam library with the caller. Answers 200 with `status: unavailable` during a Gaming outage.
+ * @summary The people the signed-in user follows who own one game
+ */
+export function useGetFollowedGamePlayers<TData = Awaited<ReturnType<typeof getFollowedGamePlayers>>, TError = ErrorType<GetFollowedGamePlayers400 | GetFollowedGamePlayers401 | GetFollowedGamePlayers403 | GetFollowedGamePlayers404 | GetFollowedGamePlayers429>>(
+ slug: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getFollowedGamePlayers>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getFollowedGamePlayers>>,
+          TError,
+          Awaited<ReturnType<typeof getFollowedGamePlayers>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getFollowedGamePlayers>>, TError> }
+/**
+ * Only people who agreed to appear on game pages and share that Steam library with the caller. Answers 200 with `status: unavailable` during a Gaming outage.
+ * @summary The people the signed-in user follows who own one game
+ */
+export function useGetFollowedGamePlayers<TData = Awaited<ReturnType<typeof getFollowedGamePlayers>>, TError = ErrorType<GetFollowedGamePlayers400 | GetFollowedGamePlayers401 | GetFollowedGamePlayers403 | GetFollowedGamePlayers404 | GetFollowedGamePlayers429>>(
+ slug: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getFollowedGamePlayers>>, TError, TData>>, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getFollowedGamePlayers>>, TError> }
+/**
+ * Only people who agreed to appear on game pages and share that Steam library with the caller. Answers 200 with `status: unavailable` during a Gaming outage.
+ * @summary The people the signed-in user follows who own one game
+ */
+export function useGetFollowedGamePlayers<TData = Awaited<ReturnType<typeof getFollowedGamePlayers>>, TError = ErrorType<GetFollowedGamePlayers400 | GetFollowedGamePlayers401 | GetFollowedGamePlayers403 | GetFollowedGamePlayers404 | GetFollowedGamePlayers429>>(
+ slug: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getFollowedGamePlayers>>, TError, TData>>, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getFollowedGamePlayers>>, TError> } {
+
+  const queryOptions = getGetFollowedGamePlayersQueryOptions(slug,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getFollowedGamePlayers>>, TError> };
 
   return withQueryKey(query, queryOptions.queryKey);
 }

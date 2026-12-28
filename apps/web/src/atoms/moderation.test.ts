@@ -6,6 +6,7 @@ import type { BlockedUser } from "@/lib/api-types";
 import { moderationApi } from "@/test/moderation-rest";
 import {
   blockedUsersKeyPrefix,
+  followedGamePlayersKeyPrefix,
   moderationAuditLogKeyPrefix,
   moderationCaseKeyPrefix,
   moderationQueueKeyPrefix,
@@ -176,6 +177,7 @@ describe("moderation action cache sweeps", () => {
         followingQueryKeyPrefix,
         profileQueryKeyPrefix,
         blockedUsersKeyPrefix,
+        followedGamePlayersKeyPrefix,
       ]),
     );
 
@@ -217,6 +219,7 @@ describe("moderation action cache sweeps", () => {
         followingQueryKeyPrefix,
         profileQueryKeyPrefix,
         blockedUsersKeyPrefix,
+        followedGamePlayersKeyPrefix,
       ]),
     );
 

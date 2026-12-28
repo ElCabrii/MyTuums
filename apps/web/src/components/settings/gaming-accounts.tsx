@@ -305,7 +305,12 @@ function useCooldown() {
 
 type Settings = Pick<
   GamingAccount,
-  "visibility" | "showLibrary" | "showMatches" | "publicStatsProfile" | "syncAchievements"
+  | "visibility"
+  | "showLibrary"
+  | "showMatches"
+  | "publicStatsProfile"
+  | "syncAchievements"
+  | "showOnGamePages"
 >;
 
 function GamingAccountItem({
@@ -330,7 +335,11 @@ function GamingAccountItem({
     settings.showLibrary !== account.showLibrary ||
     settings.showMatches !== account.showMatches ||
     settings.publicStatsProfile !== account.publicStatsProfile ||
-    settings.syncAchievements !== account.syncAchievements;
+    settings.syncAchievements !== account.syncAchievements ||
+    settings.showOnGamePages !== account.showOnGamePages;
+  const asksGamePages = settings.showOnGamePages && !account.showOnGamePages;
+  const isOnNoGamePage =
+    settings.showOnGamePages && (settings.visibility === "only_me" || !settings.showLibrary);
   // The accounts share each mutation, so a result belongs to the one that asked.
   const saveIsMine = update.variables?.linkId === linkId;
   const refreshIsMine = refresh.variables?.linkId === linkId;
@@ -432,6 +441,30 @@ function GamingAccountItem({
                 ) : (
                   m.settings_gaming_achievements_erasure()
                 ))
+              }
+            />
+            <SettingSwitch
+              label={m.settings_gaming_game_pages_label()}
+              hint={m.settings_gaming_game_pages_hint()}
+              checked={settings.showOnGamePages}
+              // It shows nobody without the library, but can always be turned off.
+              disabled={update.isPending || (!settings.showLibrary && !settings.showOnGamePages)}
+              onChange={(showOnGamePages) => setDraft({ ...draft, showOnGamePages })}
+              notice={
+                (asksGamePages || isOnNoGamePage) && (
+                  <>
+                    {asksGamePages && (
+                      <>
+                        {m.settings_gaming_game_pages_consent()} <PrivacyPolicyLink />{" "}
+                      </>
+                    )}
+                    {isOnNoGamePage && (
+                      <span className="block font-medium not-first:mt-1.5">
+                        {m.settings_gaming_game_pages_nobody()}
+                      </span>
+                    )}
+                  </>
+                )
               }
             />
           </>

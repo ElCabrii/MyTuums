@@ -90,6 +90,7 @@ void test("the schema carries every CHECK the design keeps, and nothing else", a
     "user_badge.user_badge_badge",
     "user_block.user_block_not_self",
     "user_gaming_account.user_gaming_account_achievements",
+    "user_gaming_account.user_gaming_account_game_pages",
     "user_gaming_account.user_gaming_account_provider",
     "user_gaming_account.user_gaming_account_revision",
     "user_gaming_account.user_gaming_account_visibility",

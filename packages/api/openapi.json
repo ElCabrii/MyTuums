@@ -33335,6 +33335,9 @@
                           "syncAchievements": {
                             "type": "boolean"
                           },
+                          "showOnGamePages": {
+                            "type": "boolean"
+                          },
                           "createdAt": {
                             "type": "string",
                             "format": "date-time"
@@ -33350,6 +33353,7 @@
                           "showMatches",
                           "publicStatsProfile",
                           "syncAchievements",
+                          "showOnGamePages",
                           "createdAt"
                         ]
                       }
@@ -33933,6 +33937,9 @@
                     "syncAchievements": {
                       "type": "boolean"
                     },
+                    "showOnGamePages": {
+                      "type": "boolean"
+                    },
                     "createdAt": {
                       "type": "string",
                       "format": "date-time"
@@ -33948,6 +33955,7 @@
                     "showMatches",
                     "publicStatsProfile",
                     "syncAchievements",
+                    "showOnGamePages",
                     "createdAt"
                   ]
                 }
@@ -34237,7 +34245,7 @@
       "patch": {
         "operationId": "updateGamingAccount",
         "summary": "Change a linked gaming account's settings",
-        "description": "`syncAchievements: true` is the owner's consent to have their Steam achievement counts read and stored, so ask for it first. `false` hides the counts at once and has them deleted within minutes.",
+        "description": "`syncAchievements: true` is the owner's consent to have their Steam achievement counts read and stored, so ask for it first. `false` hides the counts at once and has them deleted within minutes. `showOnGamePages: true` is likewise the consent to be shown to followers on the pages of their games, which also needs `showLibrary`; `false` hides them at once.",
         "tags": [
           "gaming"
         ],
@@ -34281,6 +34289,9 @@
                     "type": "boolean"
                   },
                   "syncAchievements": {
+                    "type": "boolean"
+                  },
+                  "showOnGamePages": {
                     "type": "boolean"
                   }
                 }
@@ -34332,6 +34343,9 @@
                     "syncAchievements": {
                       "type": "boolean"
                     },
+                    "showOnGamePages": {
+                      "type": "boolean"
+                    },
                     "createdAt": {
                       "type": "string",
                       "format": "date-time"
@@ -34347,6 +34361,7 @@
                     "showMatches",
                     "publicStatsProfile",
                     "syncAchievements",
+                    "showOnGamePages",
                     "createdAt"
                   ]
                 }
@@ -34354,7 +34369,7 @@
             }
           },
           "400": {
-            "description": "Malformed input, or `syncAchievements` for an account that is not Steam's",
+            "description": "Malformed input, or `syncAchievements` or `showOnGamePages` for an account that is not Steam's",
             "content": {
               "application/json": {
                 "schema": {
@@ -36574,6 +36589,353 @@
                   "required": [
                     "status",
                     "items"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed input (including a NUL character)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "BAD_REQUEST",
+                            "UNAUTHORIZED",
+                            "FORBIDDEN",
+                            "NOT_FOUND",
+                            "CONFLICT",
+                            "PRECONDITION_FAILED",
+                            "TOO_MANY_REQUESTS",
+                            "PAYLOAD_TOO_LARGE",
+                            "NOT_IMPLEMENTED",
+                            "SERVICE_UNAVAILABLE",
+                            "INTERNAL_SERVER_ERROR"
+                          ]
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "nullable": true
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "BAD_REQUEST",
+                            "UNAUTHORIZED",
+                            "FORBIDDEN",
+                            "NOT_FOUND",
+                            "CONFLICT",
+                            "PRECONDITION_FAILED",
+                            "TOO_MANY_REQUESTS",
+                            "PAYLOAD_TOO_LARGE",
+                            "NOT_IMPLEMENTED",
+                            "SERVICE_UNAVAILABLE",
+                            "INTERNAL_SERVER_ERROR"
+                          ]
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "nullable": true
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Legal consent, onboarding or a ban is outstanding",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "BAD_REQUEST",
+                            "UNAUTHORIZED",
+                            "FORBIDDEN",
+                            "NOT_FOUND",
+                            "CONFLICT",
+                            "PRECONDITION_FAILED",
+                            "TOO_MANY_REQUESTS",
+                            "PAYLOAD_TOO_LARGE",
+                            "NOT_IMPLEMENTED",
+                            "SERVICE_UNAVAILABLE",
+                            "INTERNAL_SERVER_ERROR"
+                          ]
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "nullable": true
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such game",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "BAD_REQUEST",
+                            "UNAUTHORIZED",
+                            "FORBIDDEN",
+                            "NOT_FOUND",
+                            "CONFLICT",
+                            "PRECONDITION_FAILED",
+                            "TOO_MANY_REQUESTS",
+                            "PAYLOAD_TOO_LARGE",
+                            "NOT_IMPLEMENTED",
+                            "SERVICE_UNAVAILABLE",
+                            "INTERNAL_SERVER_ERROR"
+                          ]
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "nullable": true
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "BAD_REQUEST",
+                            "UNAUTHORIZED",
+                            "FORBIDDEN",
+                            "NOT_FOUND",
+                            "CONFLICT",
+                            "PRECONDITION_FAILED",
+                            "TOO_MANY_REQUESTS",
+                            "PAYLOAD_TOO_LARGE",
+                            "NOT_IMPLEMENTED",
+                            "SERVICE_UNAVAILABLE",
+                            "INTERNAL_SERVER_ERROR"
+                          ]
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "nullable": true
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/me/following/games/{slug}": {
+      "get": {
+        "operationId": "getFollowedGamePlayers",
+        "summary": "The people the signed-in user follows who own one game",
+        "description": "Only people who agreed to appear on game pages and share that Steam library with the caller. Answers 200 with `status: unavailable` during a Gaming outage.",
+        "tags": [
+          "gaming"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120
+            },
+            "required": true,
+            "name": "slug",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One item for each person, most played first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "ok",
+                        "unavailable"
+                      ]
+                    },
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "user": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "name": {
+                                "type": "string"
+                              },
+                              "username": {
+                                "type": "string",
+                                "nullable": true
+                              },
+                              "displayUsername": {
+                                "type": "string",
+                                "nullable": true
+                              },
+                              "image": {
+                                "type": "string",
+                                "nullable": true
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "name",
+                              "username",
+                              "displayUsername",
+                              "image"
+                            ]
+                          },
+                          "playtimeMinutes": {
+                            "type": "integer"
+                          },
+                          "achievements": {
+                            "type": "object",
+                            "nullable": true,
+                            "properties": {
+                              "unlocked": {
+                                "type": "integer"
+                              },
+                              "total": {
+                                "type": "integer"
+                              }
+                            },
+                            "required": [
+                              "unlocked",
+                              "total"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "user",
+                          "playtimeMinutes",
+                          "achievements"
+                        ]
+                      }
+                    },
+                    "total": {
+                      "type": "integer"
+                    },
+                    "totalIsCapped": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "status",
+                    "items",
+                    "total",
+                    "totalIsCapped"
                   ]
                 }
               }

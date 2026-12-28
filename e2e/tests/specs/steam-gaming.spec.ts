@@ -56,7 +56,11 @@ test("a linked Steam library shows on the profile until the account is unlinked"
   await page.getByRole("button", { name: "Manage Gordon" }).click();
   await page.getByRole("combobox", { name: "Who can see this account" }).click();
   await page.getByRole("option", { name: "Everyone" }).click();
+  const gamePages = page.getByRole("switch", { name: "Show on game pages" });
+  await expect(gamePages).toBeDisabled();
   await page.getByRole("switch", { name: "Show Steam library" }).click();
+  await gamePages.click();
+  await expect(page.getByText(/^By saving, you agree that people who follow you/)).toBeVisible();
   await page.getByRole("switch", { name: "Achievements" }).click();
   await expect(page.getByText(/^By saving, you agree that MyTuums reads from Steam/)).toBeVisible();
   await page.getByRole("button", { name: "Save", exact: true }).click();
@@ -74,6 +78,20 @@ test("a linked Steam library shows on the profile until the account is unlinked"
   await bobPage.goto("/games/doom");
   expect(await (await answered).json()).toEqual({ status: "ok", items: [] });
   await expect(bobPage.getByRole("region", { name: "Your accounts" })).toHaveCount(0);
+
+  // The owner agreed to be named to followers, so Bob sees them once he is one.
+  const followed = bobPage.getByRole("region", { name: "People you follow who own this game" });
+  await expect(followed).toHaveCount(0);
+  await bobPage.goto(`/@${username}`);
+  const follow = bobPage.getByRole("button", { name: "Follow", exact: true });
+  const following = bobPage.waitForResponse((response) => response.url().endsWith("/follow"));
+  await follow.click();
+  expect((await following).status()).toBe(200);
+  await bobPage.goto("/games/doom");
+  const person = followed.getByRole("listitem");
+  await expect(person).toContainText("142.5 hr played12 of 50 achievements");
+  await expect(person.getByRole("link")).toHaveAttribute("href", `/@${username}`);
+  await expect(followed).not.toContainText("Gordon");
 
   // The owner sees the library whatever the settings say; Bob only because they were saved.
   for (const viewer of [page, bobPage]) {
@@ -147,9 +165,28 @@ test("a linked Steam library shows on the profile until the account is unlinked"
 
   await page.goto("/games/doom");
   await expect(own.getByRole("listitem")).toHaveText("Steam142.5 hr played");
+  await bobPage.goto("/games/doom");
+  await expect(person).toContainText("142.5 hr played");
+  await expect(person).not.toContainText("achievements");
 
+  // Turned off, it hides the owner at the next look, and leaves the library on the profile.
   await page.goto("/settings/account");
   await page.getByRole("button", { name: "Manage Gordon" }).click();
+  await gamePages.click();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByText("Settings saved.")).toBeVisible();
+  const hidden = bobPage.waitForResponse((response) =>
+    response.url().endsWith("/following/games/doom"),
+  );
+  await bobPage.reload();
+  expect(await (await hidden).json()).toMatchObject({ status: "ok", items: [], total: 0 });
+  await expect(followed).toHaveCount(0);
+
+  // Bob is shared with other specs, so he leaves as he came.
+  await bobPage.goto(`/@${username}`);
+  await follow.click();
+  await expect(follow).toHaveAttribute("aria-pressed", "false");
+
   await page.getByRole("button", { name: "Unlink Gordon" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Unlink", exact: true }).click();
   await expect(page.getByText("Account unlinked.")).toBeVisible();

@@ -27,6 +27,7 @@ const account = (overrides: Partial<GamingAccount> = {}): GamingAccount => ({
   showMatches: false,
   publicStatsProfile: false,
   syncAchievements: false,
+  showOnGamePages: false,
   createdAt: "2026-12-24T00:00:00.000Z",
   ...overrides,
 });
@@ -271,6 +272,70 @@ describe("GamingAccounts", () => {
 
     await user.click(achievements);
     expect(achievements).toHaveAccessibleDescription(m.settings_gaming_achievements_erasure());
+  });
+
+  it("offers game pages only with the library shown, asks for the consent, and can always turn it off", async () => {
+    await renderSection([account()]);
+    const user = userEvent.setup();
+    await user.click(rowButton(m.settings_linked_manage(), "Gordon"));
+    const library = screen.getByRole("switch", { name: m.settings_gaming_library_label() });
+    const gamePages = screen.getByRole("switch", { name: m.settings_gaming_game_pages_label() });
+    const save = screen.getByRole("button", { name: m.common_save() });
+    expect(gamePages).toHaveAttribute("aria-disabled", "true");
+
+    await user.click(library);
+    expect(gamePages).not.toHaveAttribute("aria-disabled", "true");
+    expect(gamePages).not.toHaveAccessibleDescription();
+    await user.click(gamePages);
+    // The account is still visible only to its owner, so the consent comes with the warning.
+    expect(gamePages).toHaveAccessibleDescription(
+      `${m.settings_gaming_game_pages_consent()} ${m.legal_privacy_policy()} ${m.settings_gaming_game_pages_nobody()}`,
+    );
+    rest.mockResolvedValue(account({ showLibrary: true, showOnGamePages: true }));
+    await user.click(save);
+    await waitFor(() =>
+      expect(gamePages).toHaveAccessibleDescription(m.settings_gaming_game_pages_nobody()),
+    );
+    expect(gamePages).toBeChecked();
+
+    await user.click(library);
+    expect(gamePages).not.toHaveAttribute("aria-disabled", "true");
+    await user.click(gamePages);
+    expect(gamePages).not.toBeChecked();
+    expect(gamePages).not.toHaveAccessibleDescription();
+    rest.mockResolvedValue(account());
+    await user.click(save);
+    await waitFor(() => expect(save).toBeDisabled());
+    expect(requests().map(({ body }) => body)).toEqual([
+      JSON.stringify({ showLibrary: true, showOnGamePages: true }),
+      JSON.stringify({ showLibrary: false, showOnGamePages: false }),
+    ]);
+  });
+
+  it("warns that nobody sees them on game pages once the library is hidden", async () => {
+    await renderSection([
+      account({ visibility: "followers", showLibrary: true, showOnGamePages: true }),
+    ]);
+    const user = userEvent.setup();
+    await user.click(rowButton(m.settings_linked_manage(), "Gordon"));
+    const library = screen.getByRole("switch", { name: m.settings_gaming_library_label() });
+    const gamePages = screen.getByRole("switch", { name: m.settings_gaming_game_pages_label() });
+    expect(gamePages).not.toHaveAccessibleDescription();
+    await user.click(library);
+    expect(gamePages).toHaveAccessibleDescription(m.settings_gaming_game_pages_nobody());
+    await user.click(gamePages);
+    expect(gamePages).not.toHaveAccessibleDescription();
+  });
+
+  it("asks for the game pages consent alone when followers can see the library", async () => {
+    await renderSection([account({ visibility: "followers", showLibrary: true })]);
+    const user = userEvent.setup();
+    await user.click(rowButton(m.settings_linked_manage(), "Gordon"));
+    const gamePages = screen.getByRole("switch", { name: m.settings_gaming_game_pages_label() });
+    await user.click(gamePages);
+    expect(gamePages).toHaveAccessibleDescription(
+      `${m.settings_gaming_game_pages_consent()} ${m.legal_privacy_policy()}`,
+    );
   });
 
   it("says that the counts take a while only when saving turns achievements on", async () => {

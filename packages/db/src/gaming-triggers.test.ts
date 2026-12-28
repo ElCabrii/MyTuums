@@ -153,6 +153,32 @@ void test("achievements are on only with a dated consent, on Steam, and Gaming h
   }
 });
 
+void test("game pages need a dated consent, on Steam, and Gaming never hears of it", async () => {
+  const linkId = await publish(await insertUser(pool));
+  await claim(linkId);
+  const before = await intentOf(linkId);
+  const save = (set: string) =>
+    pool.query<{ revision: number }>(
+      `update user_gaming_account set ${set} where link_id = $1 returning revision`,
+      [linkId],
+    );
+  for (const set of [
+    "game_pages_consented_at = now(), game_pages_consent_version = 'v1'",
+    "game_pages_consented_at = null, game_pages_consent_version = null",
+  ]) {
+    assert.equal((await save(set)).rows[0]?.revision, 1, set);
+    assert.deepEqual(await intentOf(linkId), before, set);
+  }
+
+  for (const set of [
+    "game_pages_consented_at = now()",
+    "game_pages_consent_version = 'v1'",
+    "provider = 'riot', game_pages_consented_at = now(), game_pages_consent_version = 'v1'",
+  ]) {
+    await assert.rejects(save(set), /user_gaming_account_game_pages/, set);
+  }
+});
+
 void test("deleting a link, directly or with its account, tells Gaming to unlink", async () => {
   const direct = await publish(await insertUser(pool));
   await claim(direct);

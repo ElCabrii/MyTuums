@@ -184,11 +184,14 @@ export const gamingInternalPhase1bContract = {
     ["BAD_CURSOR"],
   ),
   /**
-   * Since 1.3.0. At most one item for each link, in no promised order. An account without the game,
-   * paused, private or not read yet has none.
+   * Since 1.3.0; up to 200 links since 1.4.0. At most one item for each link, in no promised order.
+   * An account without the game, paused, private or not read yet has none.
    */
   getGameData: rpcMethod(
-    z.object({ linkIds, igdbId: z.int32().positive() }),
+    z.object({
+      linkIds: z.array(opaqueIdSchema).min(1).max(200),
+      igdbId: z.int32().positive(),
+    }),
     z.object({ items: z.array(accountGameDataDtoSchema) }),
   ),
 };

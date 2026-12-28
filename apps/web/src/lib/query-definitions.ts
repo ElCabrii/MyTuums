@@ -72,6 +72,7 @@ import {
   getGetSharedMatchesQueryKey,
   getGetOwnGameDataQueryKey,
   getGetOwnGameDataQueryOptions,
+  getFollowedGamePlayers,
   getGetUserGamingQueryOptions,
   getGetUserMatchesQueryKey,
   getGetUserSteamLibraryQueryKey,
@@ -533,6 +534,17 @@ const ownGameDataKeyStart = getGetOwnGameDataQueryKey("")[0];
 /** What the viewer's own accounts hold, of whichever game. */
 export function isOwnGameDataKey(queryKey: readonly unknown[]): boolean {
   return String(queryKey[0]).startsWith(ownGameDataKeyStart);
+}
+
+export const followedGamePlayersKeyPrefix = ["/api/v1/me/following/games"] as const;
+
+/** The people the viewer follows who have one game. The slug is a part of its own, for the sweeps. */
+export function followedGamePlayersQueryOptions(slug: string) {
+  return queryOptions({
+    queryKey: [...followedGamePlayersKeyPrefix, slug] as const,
+    queryFn: ({ signal }) => getFollowedGamePlayers(slug, { signal }),
+    retry: retryUnlessClientError,
+  });
 }
 
 /** Which slice of which Steam library: `q` is the search box, `matchedOnly` keeps games MyTuums has a page for. */

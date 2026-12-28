@@ -69,13 +69,13 @@ See CONTEXT.md and docs/architecture.md for detailed boundaries.
   issues a 60-second single-use code; `POST /native/sessions` (no session) redeems
   it with a PKCE verifier for `{ token, expiresAt }`, a bearer token sent as
   `Authorization: Bearer`. See `docs/native-auth.md`.
-- `/api/v1/me/gaming-accounts*` and `/users/{username}/{gaming,steam-library,matches,shared-matches}`:
+- `/api/v1/me/gaming-accounts*`, `/me/following/games/{slug}` and `/users/{username}/{gaming,steam-library,matches,shared-matches}`:
   linked gaming accounts. The app and jobs Workers call the private MyTuums-Gaming service over an
   optional Service Binding (`GAMING_API`), outside any transaction and with a timeout per method. No other
   route calls it, `POST /api/v1/posts` included. In an outage profiles list the accounts without their data, the
-  match lists and a game's own data answer 200 with `status: "unavailable"`, and the Steam library and `match-cards` answer 503.
+  match lists and both gaming answers of a game's page answer 200 with `status: "unavailable"`, and the Steam library and `match-cards` answer 503.
   Steam and Riot link through the same two routes (`link-attempts`, `link-completions`), each with its own consent.
-  Core vendors Contract `1.3.0` (`packages/gaming-contract`): Riot in `beginLink` and `linkAccount`, an account's
+  Core vendors Contract `1.4.0` (`packages/gaming-contract`): Riot in `beginLink` and `linkAccount`, an account's
   `games[]`, `endedLinkIds` in `reconcileLinks`, and `listRecentMatches`, `getMatchCard` (with `matchStartedAt`) and
   `getSharedMatches`. Core uses all of it; a Gaming without the last three counts as an outage.
   Since `1.2.0` it also holds Steam achievements, as two counts per game and never which ones: `syncAchievements` in
@@ -84,6 +84,10 @@ See CONTEXT.md and docs/architecture.md for detailed boundaries.
   Since `1.3.0` it also has the optional `getGameData`, which `GET /api/v1/me/gaming-accounts/games/{slug}` asks for
   what the caller's own Steam accounts hold of one game: `{ status, items: [{ linkId, provider, displayName,
 playtimeMinutes, achievements, ranks }] }`. A Gaming without it counts as an outage. `GET /api/v1/games/{slug}` never calls Gaming.
+  Since `1.4.0` `getGameData` takes 200 link IDs instead of 10, for `GET /api/v1/me/following/games/{slug}`: the people the
+  caller follows who have the game and chose to appear on game pages, `{ status, items: [{ user, playtimeMinutes,
+achievements }], total, totalIsCapped }`, at most 12, most played first, with their MyTuums card and never a Steam name or
+  link ID. `PATCH` takes `showOnGamePages` (Steam only, otherwise 400), and the owner's list answers it.
 - A match in a post: `POST /api/v1/me/gaming-accounts/{linkId}/match-cards` with `{ matchId }` fetches the card and
   answers `{ token, expiresAt, matchCard }`. The token is HMAC-SHA256 over the user, the link, the card and an expiry
   ten minutes later, signed with `APPEAL_TOKEN_SECRET` under the purpose `match-card`. `POST /api/v1/posts` takes it as
@@ -136,6 +140,9 @@ the change. That table has no foreign key, so an unlink survives the account.
 `achievements_consented_at` and `achievements_consent_version` (nullable, migration
 `0020_steam_achievements`) are the separate consent to Steam achievements and the setting
 at once: on while set. A CHECK keeps both or neither, and only on a Steam link.
+`game_pages_consented_at` and `game_pages_consent_version` (nullable, migration
+`0021_game_pages_consent`) are the same for being shown to followers on game pages. Core
+alone applies that one, so changing it raises no revision and queues nothing.
 
 `post_match_card` (migration `0019_post_match_card`) holds the Riot match a post
 shows, at most one per post: `post_id` (key), `link_id`, `version`, `game` (`lol` or
@@ -212,6 +219,8 @@ Playwright HTTP and browser journeys against isolated resources.
 Follow TESTING_STRATEGY.md. Verify UI changes in a browser.
 
 ## Decisions log
+
+2026-12-27 — `/games/{slug}` shows a signed-in reader the people they follow who own the game and chose to appear there (owner approved) — the consent texts of `0.13.0` and `0.14.0` promise that game pages show Steam data only to its owner, so appearing to others is a consent of its own (GDPR Art. 6(1)(a) and 7): a Steam-only switch, off by default, whose date and version are the setting, as for achievements (migration `0021`). Nobody is asked again and `LEGAL_VERSION` stays. Core resolves accepted follows, blocks, bans, closed accounts, link visibility and that consent before it sends at most 200 link IDs to `getGameData` (contract `1.4.0`), so Gaming never learns who follows whom. One line per person, for their most played account, with their MyTuums identity and never their Steam name. A viewer-only route, so the public game route stays free of Gaming calls; an outage answers `200 { status: "unavailable" }` and the section is absent. Deploy MyTuums-Gaming with contract `1.4.0` first — rejected: relying on `showLibrary` (contradicts the accepted text), a new `consent_version` (a stale tab would record a text it never showed), 500 links (Gaming's query then scans a whole table), a field on `GET /games/{slug}`, pagination.
 
 2026-12-27 — `/games/{slug}` shows a signed-in reader what their own linked Steam accounts hold of that game: play time and, with the separate consent, achievement counts (owner approved) — a route of its own under `/me` takes no username or link ID, so nobody can ask about somebody else, and the public game route stays free of Gaming calls. Core chooses the links, keeps only those in Gaming's answer and drops counts without the consent, as on the profile. The owner sees it whatever the account shows others, because it is their own view. It needs no migration, stores nothing new and has no new recipient, so linked people are not asked again: the consent texts name the new place, and only new consents record the new versions (`steam` `2026-12-27.1`, achievements `2026-12-27.2`). Riot stays out until its production access is approved. The section loads after the page as a chunk of its own, in the space beside the cover, and is absent while it loads, fails or is empty. Deploy MyTuums-Gaming with contract `1.3.0` first; before that the section is only missing — rejected: a field on `GET /games/{slug}` (a public page would wait for Gaming), filtering the Steam library route by game (one call per account), a skeleton or an empty state (most readers have no linked account).
 

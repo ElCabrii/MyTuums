@@ -33,7 +33,7 @@ import type {
   SetUserRoleBody,
   SuspendUserBody,
 } from "@/api/generated/model";
-import { FOLLOW_CACHE_KEYS } from "@/lib/follow-cache";
+import { dropFollowedGamePlayer, FOLLOW_CACHE_KEYS } from "@/lib/follow-cache";
 import { POST_CACHE_KEYS } from "@/lib/post-cache";
 import {
   appealPreviewQueryOptions,
@@ -41,6 +41,7 @@ import {
   blockedUsersKeyPrefix,
   blockedUsersQueryOptions,
   type CaseRef,
+  followedGamePlayersKeyPrefix,
   moderationAuditLogKeyPrefix,
   moderationCaseKeyPrefix,
   moderationCaseQueryOptions,
@@ -326,15 +327,16 @@ function invalidateModerationQueries(queryClient: QueryClient): void {
  * owned by `post-cache.ts` or `follow-cache.ts` (they hold the same cached
  * shapes this predicate filters), so pointing at their inventories keeps the
  * two copies from drifting apart (issue #127) — when one of those modules
- * gains a cache, this sweep gains it too. Only the two surfaces no cache
- * module writes — typeahead suggestions and the block list itself — are
- * listed here.
+ * gains a cache, this sweep gains it too. Only the three surfaces no cache
+ * module lists — typeahead suggestions, the block list itself and the followed
+ * people on a game's page — are listed here.
  */
 const VISIBILITY_CACHE_KEYS = [
   ...POST_CACHE_KEYS,
   ...FOLLOW_CACHE_KEYS,
   searchTypeaheadQueryKeyPrefix,
   blockedUsersKeyPrefix,
+  followedGamePlayersKeyPrefix,
 ];
 
 function invalidateVisibilityCaches(queryClient: QueryClient): void {
@@ -375,7 +377,10 @@ export const blockAtom = atomWithMutation((get) => {
   const queryClient = get(queryClientAtom);
   return restMutation({
     mutationFn: ({ userId }: { userId: string }) => blockUser(userId),
-    onSuccess: () => invalidateVisibilityCaches(queryClient),
+    onSuccess: (_result, { userId }) => {
+      dropFollowedGamePlayer(queryClient, userId);
+      invalidateVisibilityCaches(queryClient);
+    },
   });
 });
 

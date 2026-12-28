@@ -1,11 +1,13 @@
 import type {
   GamingAccountRow,
+  readFollowedGamePlayers,
   readOwnGameData,
   readSteamLibrary,
   readUserGaming,
 } from "../../gaming-accounts.js";
 import type { readSharedMatches, readUserMatches } from "../../gaming-matches.js";
 import { wireMatchCard } from "../match-card.js";
+import { wireUserCard } from "../user-card.js";
 
 /** The owner's view. The consent record and the sync revision stay inside. */
 export function wireGamingAccount(account: GamingAccountRow) {
@@ -19,6 +21,7 @@ export function wireGamingAccount(account: GamingAccountRow) {
     showMatches: account.showMatches,
     publicStatsProfile: account.publicStatsProfile,
     syncAchievements: account.achievementsConsentedAt !== null,
+    showOnGamePages: account.gamePagesConsentedAt !== null,
     createdAt: account.createdAt.toISOString(),
   };
 }
@@ -102,6 +105,22 @@ export function wireOwnGameData({ status, items }: Awaited<ReturnType<typeof rea
         capturedAt: rank.capturedAt,
       })),
     })),
+  };
+}
+
+export function wireFollowedGamePlayers(page: Awaited<ReturnType<typeof readFollowedGamePlayers>>) {
+  return {
+    status: page.status,
+    items: page.items.map(({ user, playtimeMinutes, achievements }) => ({
+      user: wireUserCard(user),
+      playtimeMinutes,
+      achievements: achievements && {
+        unlocked: achievements.unlocked,
+        total: achievements.total,
+      },
+    })),
+    total: page.total,
+    totalIsCapped: page.totalIsCapped,
   };
 }
 

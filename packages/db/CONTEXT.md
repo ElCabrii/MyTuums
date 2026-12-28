@@ -73,6 +73,8 @@ stay text.
     send nothing. `0020_steam_achievements` replaced both triggers of `0017`: copy from there.
   - `achievements_consented_at` is the consent and the setting: a CHECK keeps it with its
     version, on Steam links only. The payload always says `syncAchievements`.
+  - `game_pages_consented_at` (migration `0021_game_pages_consent`) is a consent and a setting in the
+    same way, but Core alone decides who sees a game page: it raises no `revision` and queues nothing.
   - `user.banned` and `user.deletion_requested_at` pause: any change to either
     raises `revision` on each of the account's links. `ban_expires` passing changes
     no row, so an expired suspension resumes at the next sign-in, when Better Auth

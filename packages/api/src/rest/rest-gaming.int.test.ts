@@ -2,6 +2,7 @@ import { eq, sql } from "drizzle-orm";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import {
   follow,
+  followRequest,
   game,
   gamingLinkAttempt,
   gamingSyncIntent,
@@ -17,6 +18,7 @@ import { createTestUser, freshSessionFor, truncateAll, type TestUser } from "../
 import { jsonRequest, restRequest } from "../testing/rest.js";
 import { closeDb, db, local, testHelpers, webOrigin } from "../testing/runtime.js";
 import {
+  followedGamePlayersSchema,
   gamingAccountSchema,
   gamingAccountsPageSchema,
   gamingLinkAttemptSchema,
@@ -620,7 +622,7 @@ describe("managing a link", () => {
     expect(await saved(true)).toMatchObject({ syncAchievements: true });
     const consent = await consentOf(linkId);
     expect(consent?.at).toBeInstanceOf(Date);
-    expect(consent?.version).toBe("2026-12-27.2");
+    expect(consent?.version).toBe("2026-12-27.3");
     expect(await intentOf(linkId)).toMatchObject({
       revision: 2,
       payload: { syncAchievements: true },
@@ -646,6 +648,61 @@ describe("managing a link", () => {
     expect(gamingAccountsPageSchema.parse(await list.json()).items).toContainEqual(
       expect.objectContaining({ linkId: riot, visibility: "only_me", syncAchievements: false }),
     );
+    expect(calls).toEqual([]);
+  });
+
+  it("records the consent to game pages once, clears it, only for Steam, and tells Gaming nothing", async () => {
+    const owner = await createTestUser();
+    const linkId = await seedLink(owner);
+    const riot = await seedLink(owner, { provider: "riot" });
+    const { service, calls } = fakeGaming();
+    const patch = (link: string, showOnGamePages: boolean) =>
+      restRequest(`${ACCOUNTS}/${link}`, jsonRequest("PATCH", { showOnGamePages }), owner, {
+        gaming: service,
+      });
+    const saved = async (showOnGamePages: boolean) =>
+      gamingAccountSchema.parse(await (await patch(linkId, showOnGamePages)).json())
+        .showOnGamePages;
+    const consentOf = async (link: string) => {
+      const [row] = await db
+        .select({
+          at: userGamingAccount.gamePagesConsentedAt,
+          version: userGamingAccount.gamePagesConsentVersion,
+        })
+        .from(userGamingAccount)
+        .where(eq(userGamingAccount.linkId, link));
+      return row;
+    };
+    const none = { at: null, version: null };
+    expect(await consentOf(linkId)).toEqual(none);
+
+    expect(await saved(true)).toBe(true);
+    const consent = await consentOf(linkId);
+    expect(consent?.at).toBeInstanceOf(Date);
+    expect(consent?.version).toBe("2026-12-27.1");
+    // As if they had agreed to an earlier text: a repeated save must not replace that proof.
+    const first = { at: new Date("2026-01-01"), version: "earlier" };
+    await db
+      .update(userGamingAccount)
+      .set({ gamePagesConsentedAt: first.at, gamePagesConsentVersion: first.version })
+      .where(eq(userGamingAccount.linkId, linkId));
+    expect(await saved(true)).toBe(true);
+    expect(await consentOf(linkId)).toEqual(first);
+    const list = await restRequest(ACCOUNTS, {}, owner);
+    expect(gamingAccountsPageSchema.parse(await list.json()).items).toMatchObject([
+      { linkId, showOnGamePages: true },
+      { linkId: riot, showOnGamePages: false },
+    ]);
+
+    expect(await saved(false)).toBe(false);
+    expect(await consentOf(linkId)).toEqual(none);
+    for (const showOnGamePages of [true, false])
+      expect(await refusal(await patch(riot, showOnGamePages))).toMatchObject({
+        status: 400,
+        code: "BAD_REQUEST",
+      });
+    expect(await consentOf(riot)).toEqual(none);
+    expect(await intentOf(linkId)).toMatchObject({ revision: 1 });
     expect(calls).toEqual([]);
   });
 
@@ -1074,6 +1131,233 @@ describe("a game's page", () => {
       fakeGaming({ getGameData: () => Promise.reject(new Error("down")) }).service,
     ])
       expect(await read(owner, gaming)).toEqual({ status: "unavailable", items: [] });
+  });
+});
+
+describe("the people someone follows on a game's page", () => {
+  const PATH = "/api/v1/me/following/games/half-life";
+  const readBody = async (account: TestUser, gaming?: GamingInternalService) => {
+    const response = await restRequest(PATH, {}, account, { gaming });
+    expect(response.status).toBe(200);
+    return response.text();
+  };
+  const read = async (account: TestUser, gaming?: GamingInternalService) =>
+    followedGamePlayersSchema.parse(JSON.parse(await readBody(account, gaming)));
+  const EMPTY = { status: "ok", items: [], total: 0, totalIsCapped: false };
+
+  const shown: Settings = {
+    visibility: "followers",
+    showLibrary: true,
+    gamePagesConsentedAt: new Date(),
+    gamePagesConsentVersion: "test",
+  };
+  const counted: Settings = {
+    achievementsConsentedAt: new Date(),
+    achievementsConsentVersion: "test",
+  };
+  const followed = (viewer: TestUser, person: TestUser, createdAt = new Date()) =>
+    db.insert(follow).values({ followerId: viewer.id, followingId: person.id, createdAt });
+  /** Gaming with these play times, and counts for everybody, consent or not. */
+  const playing = (minutes: Record<string, number | null>) => {
+    const asked: { linkIds: string[]; igdbId: number }[] = [];
+    const { service } = fakeGaming({
+      getGameData: (_call, input) => {
+        asked.push(input);
+        const items = Object.entries(minutes).map(([linkId, playtimeMinutes]) => ({
+          linkId,
+          playtimeMinutes,
+          achievements: { unlocked: 12, total: 50 },
+          ranks: [],
+        }));
+        return Promise.resolve({ ok: true, data: { items } });
+      },
+    });
+    return { service, asked };
+  };
+
+  beforeEach(async () => {
+    await db
+      .insert(game)
+      .values({ igdbId: 231, slug: "half-life", hashtagKey: "halflife", name: "Half-Life" });
+  });
+
+  it("asks Gaming only about accepted follows who agreed to it and whose library the viewer may see", async () => {
+    const viewer = await createTestUser();
+    await seedLink(viewer, shown);
+    const person = async (settings: Settings = {}, isFollowed = true) => {
+      const account = await createTestUser();
+      const linkId = await seedLink(account, { ...shown, ...settings });
+      if (isFollowed) await followed(viewer, account);
+      return { account, linkId };
+    };
+    const change = (account: TestUser, settings: Partial<typeof user.$inferInsert>) =>
+      db.update(user).set(settings).where(eq(user.id, account.id));
+
+    const eligible = [await person(), await person({ visibility: "everyone" })];
+    // A private account that accepted the viewer is no different.
+    await change(eligible[0].account, { isPrivate: true });
+
+    await person({ visibility: "only_me" });
+    await person({ showLibrary: false });
+    await person({ gamePagesConsentedAt: null, gamePagesConsentVersion: null });
+    await person({ provider: "riot", gamePagesConsentedAt: null, gamePagesConsentVersion: null });
+    await person({ visibility: "everyone" }, false);
+    const pending = await person({}, false);
+    await db.insert(followRequest).values({ requesterId: viewer.id, targetId: pending.account.id });
+    // Follows the viewer, who does not follow back.
+    await followed((await person({}, false)).account, viewer);
+    const blocker = await person();
+    const blocked = await person();
+    await db.insert(userBlock).values([
+      { blockerId: blocker.account.id, blockedId: viewer.id },
+      { blockerId: viewer.id, blockedId: blocked.account.id },
+    ]);
+    await change((await person()).account, { banned: true });
+    await change((await person()).account, { deletionRequestedAt: new Date() });
+    await change((await person()).account, { username: null });
+
+    const linkIds = eligible.map(({ linkId }) => linkId);
+    const { service, asked } = playing(Object.fromEntries(linkIds.map((linkId) => [linkId, 60])));
+    const page = await read(viewer, service);
+    expect(asked).toHaveLength(1);
+    expect(asked[0]?.igdbId).toBe(231);
+    expect(asked[0]?.linkIds.sort()).toEqual(linkIds.sort());
+    expect(page.items.map(({ user: { id } }) => id).sort()).toEqual(
+      eligible.map(({ account }) => account.id).sort(),
+    );
+  });
+
+  it("names each person once, for the account they played most, and never by their Steam name", async () => {
+    const [viewer, twice, tied, hidden, without] = await Promise.all(
+      Array.from({ length: 5 }, () => createTestUser()),
+    );
+    const day = (date: number) => new Date(Date.UTC(2026, 0, date));
+    for (const [index, account] of [twice, tied, hidden, without].entries())
+      await followed(viewer, account, day(index + 1));
+    const first = { ...shown, createdAt: day(1) };
+    const less = await seedLink(twice, { ...first, ...counted });
+    const more = await seedLink(twice, shown);
+    // Equal play times: the one linked first, which here is the one whose counts may show.
+    const kept = await seedLink(tied, { ...first, ...counted });
+    const equal = await seedLink(tied, shown);
+    const unplayed = await seedLink(hidden, shown);
+    await seedLink(without, shown);
+    const foreign = await seedLink(await createTestUser(), shown);
+
+    const { service } = playing({
+      [foreign]: 9_999,
+      [equal]: 60,
+      [unplayed]: null,
+      [more]: 90,
+      [less]: 30,
+      [kept]: 60,
+    });
+    const body = await readBody(viewer, service);
+    const card = ({ session }: TestUser) => ({
+      id: session.user.id,
+      name: session.user.name,
+      username: session.user.username,
+      displayUsername: session.user.displayUsername,
+      image: null,
+    });
+    expect(JSON.parse(body)).toEqual({
+      status: "ok",
+      items: [
+        { user: card(twice), playtimeMinutes: 90, achievements: null },
+        { user: card(tied), playtimeMinutes: 60, achievements: { unlocked: 12, total: 50 } },
+        { user: card(hidden), playtimeMinutes: 0, achievements: null },
+      ],
+      total: 3,
+      totalIsCapped: false,
+    });
+    for (const secret of ["Stored name", less, more, kept, equal, unplayed])
+      expect(body).not.toContain(secret);
+  });
+
+  it("checks the 200 latest links, and names 12 people of all it counts", async () => {
+    const viewer = await createTestUser();
+    const linkOf = (index: number) => `person-${String(index).padStart(9, "0")}`;
+    const people = Array.from({ length: 201 }, (_, index) => `followed-${index}`);
+    await db.insert(user).values(
+      people.map((id) => ({
+        id,
+        name: id,
+        username: id.replace("-", "_"),
+        email: `${id}@example.test`,
+      })),
+    );
+    await db.insert(follow).values(
+      people.map((id, index) => ({
+        followerId: viewer.id,
+        followingId: id,
+        createdAt: new Date(Date.UTC(2026, 0, 1, 0, index)),
+      })),
+    );
+    await db.insert(userGamingAccount).values(
+      people.map((id, index) => ({
+        linkId: linkOf(index),
+        userId: id,
+        provider: "steam" as const,
+        displayName: "Stored name",
+        consentedAt: new Date(),
+        consentVersion: "test",
+        ...shown,
+      })),
+    );
+    const { service, asked } = playing(
+      Object.fromEntries(people.map((_, index) => [linkOf(index), 60])),
+    );
+    const latestFirst = people.map((_, index) => index).reverse();
+
+    const page = await read(viewer, service);
+    // The oldest follow is the one left out, though Gaming answers for it too.
+    expect(asked.map(({ linkIds }) => linkIds)).toEqual([
+      latestFirst.slice(0, 200).map((index) => linkOf(index)),
+    ]);
+    expect(page).toMatchObject({ status: "ok", total: 200, totalIsCapped: true });
+    // Equal play times keep the latest follow first.
+    expect(page.items.map(({ user: { id } }) => id)).toEqual(
+      latestFirst.slice(0, 12).map((index) => `followed-${index}`),
+    );
+
+    await db.delete(follow).where(eq(follow.followingId, "followed-0"));
+    expect(await read(viewer, service)).toMatchObject({ total: 200, totalIsCapped: false });
+  });
+
+  it("asks Gaming nothing for a visitor, an unknown game, or when nobody may be shown", async () => {
+    const [viewer, person] = await Promise.all([createTestUser(), createTestUser()]);
+    await seedLink(viewer, shown);
+    const { service: gaming, calls } = fakeGaming();
+    expect((await restRequest(PATH, {}, undefined, { gaming })).status).toBe(401);
+    expect(await read(viewer, gaming)).toEqual(EMPTY);
+    await followed(viewer, person);
+    await seedLink(person, { visibility: "everyone", showLibrary: true });
+    expect(await read(viewer, gaming)).toEqual(EMPTY);
+
+    await seedLink(person, shown);
+    const unknown = await restRequest("/api/v1/me/following/games/no-such-game", {}, viewer, {
+      gaming,
+    });
+    expect(unknown.status).toBe(404);
+    // The page itself never waits for Gaming, even for somebody who follows an owner.
+    expect((await restRequest("/api/v1/games/half-life", {}, viewer, { gaming })).status).toBe(200);
+    expect(calls).toEqual([]);
+  });
+
+  it("answers an empty page that says so while Gaming is down, older, or refuses the input", async () => {
+    const [viewer, person] = await Promise.all([createTestUser(), createTestUser()]);
+    await followed(viewer, person);
+    await seedLink(person, shown);
+    for (const gaming of [
+      undefined,
+      { ...fakeGaming().service, getGameData: undefined },
+      fakeGaming({ getGameData: () => Promise.reject(new Error("down")) }).service,
+      // A Gaming with contract 1.3.0, asked for more than ten links.
+      fakeGaming({
+        getGameData: () => Promise.resolve({ ok: false, error: { code: "INVALID_ARGUMENT" } }),
+      }).service,
+    ])
+      expect(await read(viewer, gaming)).toEqual({ ...EMPTY, status: "unavailable" });
   });
 });
 

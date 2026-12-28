@@ -1,7 +1,9 @@
 import type { InfiniteData, Query, QueryClient, QueryKey } from "@tanstack/react-query";
+import type { GetFollowedGamePlayers200 } from "@/api/generated/model";
 import type { PostListPage, Profile, SearchUsersPage, UserListPage } from "@/lib/api-types";
 import { getPageRanking } from "@/lib/ranking";
 import {
+  followedGamePlayersKeyPrefix,
   followersQueryKeyPrefix,
   followingQueryKeyPrefix,
   postListQueryKeyPrefix,
@@ -568,4 +570,21 @@ export function reconcileFollow(
       hasRequested,
     );
   }
+}
+
+/**
+ * Takes a person the viewer no longer follows, or has blocked, off every game's page at once: the
+ * refetch the caller starts next may fail, and must not keep them there. The prefix stays out of {@link FOLLOW_CACHE_KEYS},
+ * which `beginFollowPatch` cancels, because nothing here is patched before the server answers.
+ */
+export function dropFollowedGamePlayer(queryClient: QueryClient, userId: string): void {
+  queryClient.setQueriesData<GetFollowedGamePlayers200>(
+    { queryKey: followedGamePlayersKeyPrefix },
+    (page) => {
+      const items = page?.items.filter(({ user }) => user.id !== userId);
+      return !page || !items || items.length === page.items.length
+        ? page
+        : { ...page, items, total: page.total - 1 };
+    },
+  );
 }
