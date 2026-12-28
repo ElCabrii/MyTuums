@@ -11,6 +11,7 @@ import {
 } from "@/atoms/email-change";
 import { viewerHandleAtom } from "@/atoms/session";
 import { LoadErrorAlert } from "@/components/load-error-alert";
+import { LoadingStatus } from "@/components/loading-status";
 import { PageCard } from "@/components/page-card";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { localizeApiError } from "@/lib/api-error-message";
@@ -46,7 +47,7 @@ export function EmailConfirmPage() {
   }, [signedIn, approving, token, openApprovalLink]);
 
   // No handle yet: the session is still loading, and nobody can be named.
-  if (!handle) return <PageSpinner />;
+  if (!handle) return <LoadingStatus className="my-16" />;
 
   const { error, isPending, isSuccess } = approving ? approval : confirmation;
   // A spent link fails its check too, so the outcome of approving comes first.
@@ -75,7 +76,7 @@ export function EmailConfirmPage() {
   }
 
   if (approving && !check.data) {
-    if (!check.isError) return <PageSpinner />;
+    if (!check.isError) return <LoadingStatus className="my-16" />;
     return (
       <div className="mx-auto w-full max-w-md px-4 py-10">
         <LoadErrorAlert
@@ -135,18 +136,21 @@ export function EmailConfirmPage() {
   );
 }
 
-function PageSpinner() {
-  return (
-    <Loader2 className="text-primary dark:text-link mx-auto my-16 h-6 w-6 animate-spin motion-reduce:animate-none" />
-  );
-}
+/** The outcome replaces the button that had the focus, so its heading takes it. */
+const takeFocus = (element: HTMLElement | null) => element?.focus();
 
 function Outcome({ icon, title, text }: { icon: ReactNode; title: string; text: string }) {
   return (
     <div className="mx-auto w-full max-w-md px-4 py-10">
       <PageCard className="space-y-4 text-center">
         {icon}
-        <h1 className="text-xl font-bold tracking-tight">{title}</h1>
+        <h1
+          ref={takeFocus}
+          tabIndex={-1}
+          className="focus-visible:ring-ring rounded-md text-xl font-bold tracking-tight outline-none focus-visible:ring-2"
+        >
+          {title}
+        </h1>
         <p role="alert" className="text-muted-foreground text-sm [overflow-wrap:anywhere]">
           {text}
         </p>

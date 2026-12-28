@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useAtomValue } from "jotai";
 import { Loader2, Mail, TriangleAlert } from "lucide-react";
 import { isPlaceholderEmail, normalizeEmail } from "@my-tuums/auth/rules";
@@ -29,6 +29,7 @@ export function EmailSection() {
   const signInAgain = useSignInAgain();
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState("");
+  const cancelled = useRef(false);
 
   // Coming back to Settings starts over, or the last outcome would take the focus again.
   const { reset } = request;
@@ -46,6 +47,16 @@ export function EmailSection() {
   const restart = (open: boolean) => {
     reset();
     setEditing(open);
+  };
+  const cancel = () => {
+    cancelled.current = true;
+    restart(false);
+  };
+  /** Cancel unmounts itself, so the button it brings back takes the focus. */
+  const takeFocusOnCancel = (element: HTMLElement | null) => {
+    if (!element || !cancelled.current) return;
+    cancelled.current = false;
+    element.focus();
   };
 
   const failure = request.isError && (
@@ -108,12 +119,7 @@ export function EmailSection() {
             <Button size="sm" className="rounded-full" onClick={() => void signInAgain()}>
               {m.sessions_reauth()}
             </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              className="rounded-full"
-              onClick={() => restart(false)}
-            >
+            <Button variant="outline" size="sm" className="rounded-full" onClick={cancel}>
               {m.common_cancel()}
             </Button>
           </div>
@@ -160,7 +166,7 @@ export function EmailSection() {
               size="sm"
               className="rounded-full"
               disabled={request.isPending}
-              onClick={() => restart(false)}
+              onClick={cancel}
             >
               {m.common_cancel()}
             </Button>
@@ -185,6 +191,7 @@ export function EmailSection() {
               </Button>
             )}
             <Button
+              ref={takeFocusOnCancel}
               variant={missing ? "default" : "outline"}
               size="sm"
               className="rounded-full"

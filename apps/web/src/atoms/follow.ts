@@ -2,7 +2,12 @@ import { queryClientAtom } from "jotai-tanstack-query";
 import { deleteApiV1UsersUserIdFollow, putApiV1UsersUserIdFollow } from "@/api/generated/api";
 import { optimisticToggleFamily } from "@/atoms/optimistic-toggle";
 import { viewerIdAtom } from "@/atoms/session";
-import { followedGamePlayersKeyPrefix, postListQueryOptions } from "@/lib/query-definitions";
+import {
+  followedGamePlayersKeyPrefix,
+  isUserGamingKey,
+  postListQueryKeyPrefix,
+  postListQueryOptions,
+} from "@/lib/query-definitions";
 import {
   beginFollowPatch,
   dropFollowedGamePlayer,
@@ -15,8 +20,9 @@ import {
  * Follows or unfollows one person. A person's follow state is cached in five
  * shapes at once: their profile (a flat object), any follower/following list
  * they appear in (paginated), any search row, and any ranked-feed suggestion
- * row. All are patched locally (see `lib/follow-cache.ts`). The Following
- * *feed* is the cache that can't be patched, so success invalidates it.
+ * row. All are patched locally (see `lib/follow-cache.ts`). What the follow lets
+ * the viewer *see* can't be patched — the Following feed, and that person's
+ * private posts and gaming accounts — so success invalidates it.
  */
 export const toggleFollowAtomFamily = optimisticToggleFamily("follow", (get, userId) => {
   const queryClient = get(queryClientAtom);
@@ -49,12 +55,20 @@ export const toggleFollowAtomFamily = optimisticToggleFamily("follow", (get, use
       unfollowed = false;
       if (feedUnchanged) return;
       void queryClient.invalidateQueries({ queryKey: followedGamePlayersKeyPrefix });
+      // Only followers see a person's private posts (issue #328) and the gaming
+      // accounts shared with followers, so their open profile changes too.
+      void queryClient.invalidateQueries({
+        queryKey: [...postListQueryKeyPrefix, { authorId: result.userId }],
+      });
+      void queryClient.invalidateQueries({
+        predicate: ({ queryKey }) => isUserGamingKey(queryKey),
+      });
       // Following someone changes *which posts belong in the Following feed*,
       // and there is no way to synthesise their posts client-side, so unlike
       // every other cache here this one has to be refetched. Invalidation keeps
       // its rendered rows in place while an active feed refreshes in the
-      // background; resetting would flash the skeleton. The global timeline,
-      // profile feeds and reply lists do not depend on this relationship. The
+      // background; resetting would flash the skeleton. The global timeline and
+      // reply lists are left alone: at most a private post is late there. The
       // ranked feed (issue #305) refetches against its pinned snapshot, so the
       // order holds while membership updates. `exact` needs one call per key: the
       // chronological one is the fallback when a feed cannot be ranked.

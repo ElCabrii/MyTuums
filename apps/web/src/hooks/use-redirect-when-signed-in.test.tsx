@@ -7,8 +7,8 @@ import { useRedirectWhenSignedIn } from "@/hooks/use-redirect-when-signed-in";
 /**
  * `useRedirectWhenSignedIn` is the whole post-sign-in/sign-up redirect. The
  * `?redirect=` param the signed-in gate set is honoured only for a *complete*
- * session (handle + date of birth); anything else falls back to the profile
- * or /welcome. Probed through a component, exactly like the gate test.
+ * session (handle + date of birth); an incomplete one takes it to /welcome.
+ * Probed through a component, exactly like the gate test.
  */
 function RedirectProbe({ redirect }: { redirect?: string | null }) {
   useRedirectWhenSignedIn(redirect);
@@ -40,28 +40,29 @@ describe("useRedirectWhenSignedIn", () => {
     expect(router.state.location.pathname).toBe("/@alexmercer");
   });
 
-  it("sends a session without a date of birth to its profile, ignoring the redirect — the completeness guard", async () => {
-    const { router } = await renderWithProviders(<RedirectProbe redirect="/discover" />, {
-      signedInAs: { dateOfBirth: null },
-    });
+  it.each([
+    ["a date of birth", "/discover", { dateOfBirth: null }, { redirect: "/discover" }],
+    ["a handle", "/discover", { username: null, displayUsername: null }, { redirect: "/discover" }],
+    ["a handle", "https://evil.example/", { username: null, displayUsername: null }, {}],
+    ["a handle", "/", { username: null, displayUsername: null }, {}],
+  ])(
+    "sends a session without %s to /welcome, taking %s along only when it is worth keeping",
+    async (_missing, redirect, signedInAs, search) => {
+      const { router } = await renderWithProviders(<RedirectProbe redirect={redirect} />, {
+        signedInAs,
+      });
 
-    expect(router.state.location.pathname).toBe("/@alexmercer");
-  });
+      // `/welcome` is not in the stub route tree, so the navigation resolves
+      // asynchronously through the unmatched-match path — flush it before
+      // asserting (the registered-route cases above commit synchronously).
+      await act(async () => {
+        await Promise.resolve();
+      });
 
-  it("sends a session without a handle to /welcome, redirect or not", async () => {
-    const { router } = await renderWithProviders(<RedirectProbe redirect="/discover" />, {
-      signedInAs: { username: null, displayUsername: null },
-    });
-
-    // `/welcome` is not in the stub route tree, so the navigation resolves
-    // asynchronously through the unmatched-match path — flush it before
-    // asserting (the registered-route cases above commit synchronously).
-    await act(async () => {
-      await Promise.resolve();
-    });
-
-    expect(router.state.location.pathname).toBe("/welcome");
-  });
+      expect(router.state.location.pathname).toBe("/welcome");
+      expect(router.state.location.search).toEqual(search);
+    },
+  );
 
   it("does nothing for a signed-out visitor", async () => {
     const { router } = await renderWithProviders(<RedirectProbe redirect="/discover" />, {

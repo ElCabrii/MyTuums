@@ -207,7 +207,30 @@ describe("AppealPage — the other card states", () => {
     expect(
       await screen.findByRole("heading", { name: m.appeal_error_title() }),
     ).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: m.auth_log_in() })).toHaveAttribute("href", "/login");
+    // Signing in comes back to this appeal.
+    expect(screen.getByRole("link", { name: m.auth_log_in() })).toHaveAttribute(
+      "href",
+      `/login?redirect=${encodeURIComponent("/appeal?postId=post-1")}`,
+    );
+  });
+
+  it("never copies an appeal token into the login link", async () => {
+    moderationApi.openAppeal.mockRejectedValue(
+      new RestApiError(401, { code: "UNAUTHORIZED", message: "Sign in to appeal." }),
+    );
+    await renderWithProviders(<AppealPage />, {
+      initialPath: "/appeal?token=s3cret&postId=post-1",
+      signedInAs: false,
+    });
+
+    const user = userEvent.setup();
+    await user.type(await screen.findByLabelText(m.appeal_field_reason()), "a".repeat(20));
+    await user.click(screen.getByRole("button", { name: m.appeal_submit() }));
+
+    expect(await screen.findByRole("link", { name: m.auth_log_in() })).toHaveAttribute(
+      "href",
+      "/login",
+    );
   });
 
   it("shows the error's own message when the signed-in appellant is not the post's author (403)", async () => {

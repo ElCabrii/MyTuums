@@ -37,7 +37,9 @@ with interaction controls replaced by a sign-in link.
 - **Google One Tap.** _Configuration-dependent_ on `VITE_GOOGLE_CLIENT_ID`;
   it is offered only to visitors who have had a session before.
 - OAuth sign-ups arrive without a handle or date of birth, so `/welcome`
-  claims both before the account can be used. Two-factor is offered only in
+  claims both before the account can be used, then goes on to the page the
+  person was opening (a native app's consent page included), or to their new
+  profile when there was none. Two-factor is offered only in
   Settings.
 - Email verification and password reset use the configured Cloudflare Email
   Service sender. Delivery failures are logged without recipients or capabilities;
@@ -727,7 +729,7 @@ linked accounts, without their data.
 Gaming accounts sit beside the profile, under the favorite games, and never among
 the tabs of its posts. On a narrow screen both come between the profile header and
 the posts. A profile with no account to show the viewer has no such section. Each Steam
-account has a card with its name, number of games, play time and any achievements unlocked, or
+account has a card with its name, number of games, play time when Steam shows it, and any achievements unlocked, or
 the reason its games cannot be shown. The card opens the library in a dialog, sorted by play time, last
 played, name or, when any is unlocked, by how complete the achievements are, searched by name, or narrowed to the games MyTuums has a page
 for. Those link to their page and use its cover; any other game has a local
@@ -813,7 +815,7 @@ disclaimer.
   a link to `/games`, with an invitation to favorite games on your own profile.
   Favorites are visible to every signed-in viewer — except on a private
   profile, where the rail hides from non-followers like the follow lists do.
-  The directory's fourth sort orders games by that count. Sort options stay on
+  The directory's fifth sort orders games by that count. Sort options stay on
   one horizontally scrollable row.
 
 ## Media

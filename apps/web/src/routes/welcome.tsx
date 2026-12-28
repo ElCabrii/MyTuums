@@ -1,4 +1,4 @@
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, getRouteApi, useNavigate } from "@tanstack/react-router";
 import { useEffect, type FormEvent } from "react";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import { authErrorAtom, authPendingAtom } from "@/atoms/auth";
@@ -18,12 +18,21 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { AtSign, Calendar, Check, Loader2 } from "lucide-react";
 import { m } from "@/paraglide/messages.js";
+import * as z from "zod/mini";
 import { pageHead } from "@/lib/document-head";
+import { signUpDestination } from "@/lib/redirect";
 
 export const Route = createFileRoute("/welcome")({
   head: () => pageHead(m.welcome_title(), m.welcome_document_description(), "/welcome"),
   component: WelcomePage,
+  // `redirect` is where the person was going, as on `/login`: written by
+  // `useRequireHandle`, and sanitized before any navigation honours it.
+  validateSearch: (search) => welcomeSearchSchema.parse(search),
 });
+
+const welcomeSearchSchema = z.object({ redirect: z.optional(z.string()) });
+
+const routeApi = getRouteApi("/welcome");
 
 /**
  * Where a sign-up finishes becoming a complete account.
@@ -51,6 +60,7 @@ export const Route = createFileRoute("/welcome")({
  */
 export function WelcomePage() {
   const navigate = useNavigate();
+  const { redirect: redirectFromSearch } = routeApi.useSearch();
   const isSignedIn = useAtomValue(isSignedInAtom);
   const isSessionPending = useAtomValue(sessionPendingAtom);
 
@@ -58,10 +68,10 @@ export function WelcomePage() {
    * This is the whole exit from this page, and it is reused rather than
    * reimplemented on purpose.
    *
-   * `useRedirectWhenSignedIn` sends a session that *has* a handle to its
-   * profile, and one that doesn't to `/welcome` — a no-op while we're already
-   * here. So it covers both reasons to leave with one rule: arriving with a
-   * handle already (a bookmark, a back button), and claiming one just now.
+   * `useRedirectWhenSignedIn` sends a *complete* session to `?redirect=` or its
+   * profile, and any other to `/welcome` — a no-op while we're already here. So
+   * it covers both reasons to leave with one rule: arriving complete already (a
+   * bookmark, a back button), and completing the account just now.
    *
    * The first version of this page navigated from the submit handler *and*
    * ran a separate `!needsHandle → "/"` guard. Both fired the instant the
@@ -70,7 +80,7 @@ export function WelcomePage() {
    * `register.tsx` had, and the fix is the same one: exactly one effect owns
    * the redirect, and actions only change the session.
    */
-  useRedirectWhenSignedIn();
+  useRedirectWhenSignedIn(redirectFromSearch);
 
   /**
    * The one case the hook above can't cover — it only acts on sessions that
@@ -80,11 +90,16 @@ export function WelcomePage() {
    * while BetterAuth's first `/get-session` is still in flight, so on a cold
    * load this would fire against a session that simply hasn't arrived yet and
    * eject a signed-in person to `/login`.
+   *
+   * The destination goes along: a session can end here, midway through a native
+   * app's sign-in.
    */
   useEffect(() => {
     if (isSessionPending) return;
-    if (!isSignedIn) void navigate({ to: "/login", replace: true });
-  }, [isSessionPending, isSignedIn, navigate]);
+    if (isSignedIn) return;
+    const redirect = signUpDestination(redirectFromSearch);
+    void navigate({ to: "/login", search: { redirect }, replace: true });
+  }, [isSessionPending, isSignedIn, navigate, redirectFromSearch]);
 
   const needsHandle = useAtomValue(needsHandleAtom);
   const needsDob = useAtomValue(needsDobAtom);
@@ -116,7 +131,7 @@ export function WelcomePage() {
 
   /**
    * Nothing missing — this page has no business rendering.
-   * `useRedirectWhenSignedIn` above is already moving them to their profile;
+   * `useRedirectWhenSignedIn` above is already moving them on;
    * returning null is what stops an empty form flashing up for a frame at
    * somebody who merely typed `/welcome` into the address bar.
    */
