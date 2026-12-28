@@ -1,6 +1,13 @@
 import type { MatchCard } from "@/api/generated/model";
 import { formatDate, formatMinutes } from "@/lib/format";
-import { activeTraits, matchResult, queueName, RIOT_GAMES, riotName } from "@/lib/riot-match";
+import {
+  activeTraits,
+  kdaInWords,
+  matchResult,
+  queueName,
+  RIOT_GAMES,
+  riotName,
+} from "@/lib/riot-match";
 import { cn } from "cn";
 import { m } from "@/paraglide/messages.js";
 import { getLocale } from "@/paraglide/runtime.js";
@@ -30,9 +37,7 @@ export function MatchSide({ card }: { card: MatchCard }) {
       {stats && (
         <span className="flex flex-wrap gap-x-3 tabular-nums">
           <span aria-hidden="true">{`${stats.kills} / ${stats.deaths} / ${stats.assists}`}</span>
-          <span className="sr-only">
-            {m.match_kda({ kills: stats.kills, deaths: stats.deaths, assists: stats.assists })}
-          </span>
+          <span className="sr-only">{kdaInWords(stats)}</span>
           <span title={m.match_cs_label()}>{stats.cs} CS</span>
         </span>
       )}
