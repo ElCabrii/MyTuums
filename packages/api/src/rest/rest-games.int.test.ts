@@ -671,6 +671,20 @@ describe("CSRF: cookie-authenticated writes must come from our own origin", () =
     expect(favoriteResultSchema.parse(await allowed.json()).slug).toBe("game-6");
   });
 
+  it("sees the session cookie in every spelling Better Auth accepts", async () => {
+    const member = await createTestUser();
+    // Better Auth trims a cookie's name, so this request is signed in.
+    const response = await rest("/api/v1/me/favorite-games/game-4", {
+      method: "PUT",
+      headers: {
+        cookie: `better-auth.session_token =${member.sessionCookie}`,
+        origin: "https://evil.example",
+      },
+    });
+    expect(response.status).toBe(403);
+    expect(restErrorSchema.parse(await response.json()).error.code).toBe("FORBIDDEN");
+  });
+
   it("treats a signed-out write as unauthenticated, not a CSRF refusal", async () => {
     const response = await rest("/api/v1/me/favorite-games/game-4", {
       method: "PUT",

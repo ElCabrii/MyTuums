@@ -8,7 +8,11 @@ import {
 import { isPublicMediaKey } from "@my-tuums/api/image";
 import { AppError, restErrorBody } from "@my-tuums/api/errors";
 import { getClientIp } from "@my-tuums/auth/client-ip";
-import { CROSS_SITE_WRITE_MESSAGE, isCrossSiteWrite } from "@my-tuums/api/rest/csrf";
+import {
+  CROSS_SITE_WRITE_MESSAGE,
+  hasSessionCookie,
+  isCrossSiteWrite,
+} from "@my-tuums/api/rest/csrf";
 import { MAINTENANCE_MESSAGE, MAINTENANCE_RETRY_AFTER_SECONDS } from "@my-tuums/api/maintenance";
 import type { RateLimiter, RateLimitPolicy } from "@my-tuums/api/rate-limit";
 import {
@@ -81,22 +85,13 @@ const CLIENT_ERROR_BUDGET: RateLimitPolicy = {
 const clientAddress = z.union([z.ipv4(), z.ipv6()]);
 const restAppealPath = "/api/v1/appeals";
 
-function hasSessionCookie(request: Request): boolean {
-  return (
-    request.headers
-      .get("cookie")
-      ?.split(";")
-      .some((part) => /^(?:__Secure-)?better-auth\.session_token=/.test(part.trim())) ?? false
-  );
-}
-
-function hasBearer(request: Request): boolean {
-  return /^bearer\s/i.test(request.headers.get("authorization") ?? "");
+export function hasBearer(headers: Headers): boolean {
+  return /^bearer\s/i.test(headers.get("authorization") ?? "");
 }
 
 /** The login a request presents: a session cookie, or a native app's bearer token. */
 function hasCredential(request: Request): boolean {
-  return hasSessionCookie(request) || hasBearer(request);
+  return hasSessionCookie(request.headers) || hasBearer(request.headers);
 }
 
 /**
@@ -108,6 +103,7 @@ function hasCredential(request: Request): boolean {
  * the message stream) may be driven with a token. Minting more logins is
  * cookie-only too, so a stolen token cannot outlive its own revocation, and
  * so is changing the email address, which decides who can reset the password.
+ * The same token sent as the session cookie is refused in worker/application.ts.
  */
 const BEARER_AUTH_ENDPOINTS: ReadonlyMap<string, string> = new Map([
   ["/api/auth/get-session", "GET"],
@@ -202,7 +198,7 @@ interface HttpEnv {
 
 /** A cross-site cookie write must not reach the session lookup or hold the large-upload slot. */
 function crossSiteUpload(request: Request, origin: string): Response | null {
-  if (!hasSessionCookie(request) || !isCrossSiteWrite(request.headers, origin)) return null;
+  if (!hasSessionCookie(request.headers) || !isCrossSiteWrite(request.headers, origin)) return null;
   return Response.json(
     restErrorBody(new AppError("FORBIDDEN", { message: CROSS_SITE_WRITE_MESSAGE })),
     { status: 403 },
@@ -550,10 +546,10 @@ export function createWorkerRequestHandler(deps: WorkerRequestDependencies) {
   // never carries two logins: with a cookie as well it is refused rather than
   // resolved in favour of either.
   app.use(async (c, next) => {
-    if (!hasBearer(c.req.raw)) return next();
+    if (!hasBearer(c.req.raw.headers)) return next();
     const refusal = !bearerAllowed(c.req.method, c.req.path)
       ? new AppError("FORBIDDEN", { message: "A bearer token is not accepted here." })
-      : hasSessionCookie(c.req.raw)
+      : hasSessionCookie(c.req.raw.headers)
         ? new AppError("BAD_REQUEST", {
             message: "Send a session cookie or a bearer token, not both.",
           })
@@ -711,7 +707,7 @@ export function createWorkerRequestHandler(deps: WorkerRequestDependencies) {
   app.all("/events/messages/*", async (c) => {
     const request = c.req.raw;
     if (request.method !== "GET") return reply(405, "Method not allowed", { Allow: "GET" });
-    const session = hasSessionCookie(request) ? await deps.resolveSession(request) : null;
+    const session = hasSessionCookie(request.headers) ? await deps.resolveSession(request) : null;
     if (session?.kind === "unavailable") return reply(503, "Service unavailable");
     if (!session || session.kind !== "authenticated") return reply(401, "Unauthorized");
     return deps.streamMessageEvents(session.userId, request);
@@ -725,7 +721,7 @@ export function createWorkerRequestHandler(deps: WorkerRequestDependencies) {
 
     const isAsset = assetPath(url.pathname);
     if (!isAsset && !isSignedOutPath(url.pathname)) {
-      const session = hasSessionCookie(request) ? await deps.resolveSession(request) : null;
+      const session = hasSessionCookie(request.headers) ? await deps.resolveSession(request) : null;
       // Only page presentation fails open on a database outage. API and media
       // authorization still fail closed, so a shell cannot grant data access.
       if (!session || session.kind === "anonymous")

@@ -436,7 +436,7 @@ describe("the mail one new address gets", () => {
   });
 });
 
-// The Worker refuses the Authorization header; the same token also passes as the cookie.
+// The Worker refuses the token as a header and as the cookie; the routes hold without it.
 it("refuses a native app's login sent as a cookie on every route", async () => {
   const account = await createTestUser();
   await ask(account, freshAddress());

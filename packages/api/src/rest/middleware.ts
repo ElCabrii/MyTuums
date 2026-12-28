@@ -15,7 +15,7 @@ import { MAINTENANCE_MESSAGE, MAINTENANCE_RETRY_AFTER_SECONDS } from "../mainten
 import { containsNul } from "../input-guards.js";
 import { rateLimitCapability, type RateLimitPolicy } from "../rate-limit.js";
 import { roleAtLeast, type UserRole } from "../roles.js";
-import { CROSS_SITE_WRITE_MESSAGE, isCrossSiteWrite } from "./csrf.js";
+import { CROSS_SITE_WRITE_MESSAGE, hasSessionCookie, isCrossSiteWrite } from "./csrf.js";
 import { clientVersionResponse, type ClientMinimums } from "./client-version.js";
 
 /**
@@ -46,8 +46,6 @@ export interface RestVariables {
 }
 
 export type RestEnv = { Bindings: RestBindings; Variables: RestVariables };
-
-const SESSION_COOKIE = /^(?:__Secure-)?better-auth\.session_token=/;
 
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 
@@ -103,12 +101,7 @@ export function maintenanceWrites(): MiddlewareHandler<RestEnv> {
 export function csrfProtection(): MiddlewareHandler<RestEnv> {
   return async (c, next) => {
     if (SAFE_METHODS.has(c.req.method)) return next();
-    const cookieAuthenticated =
-      c.req
-        .header("cookie")
-        ?.split(";")
-        .some((part) => SESSION_COOKIE.test(part.trim())) ?? false;
-    if (!cookieAuthenticated) return next();
+    if (!hasSessionCookie(c.req.raw.headers)) return next();
     if (isCrossSiteWrite(c.req.raw.headers, c.get("services").webOrigin)) {
       throw new AppError("FORBIDDEN", { message: CROSS_SITE_WRITE_MESSAGE });
     }
@@ -122,6 +115,18 @@ export function requireSignedIn(): MiddlewareHandler<RestEnv> {
     const user = c.get("session")?.user;
     if (!user) throw new AppError("UNAUTHORIZED");
     c.set("user", user);
+    return next();
+  };
+}
+
+/**
+ * For the browser-only routes (`COOKIE_ONLY_REST_PATHS` in the Worker). The Worker
+ * already refuses an app's login there, as a bearer token and as the cookie; this
+ * holds without it.
+ */
+export function refuseNativeLogin(): MiddlewareHandler<RestEnv> {
+  return async (c, next) => {
+    if (c.get("session")?.session.clientPlatform) throw new AppError("FORBIDDEN");
     return next();
   };
 }
