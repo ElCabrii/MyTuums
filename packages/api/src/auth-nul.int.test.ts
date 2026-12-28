@@ -113,7 +113,6 @@ const NUL_BODIES: readonly [string, AuthBody][] = [
   ["/update-user", { localePreference: `fr${NUL}` }],
   ["/update-user", { image: `https://cdn.example.test/a${NUL}.png` }],
   ["/update-user", { bannerImage: `https://cdn.example.test/a${NUL}.png` }],
-  ["/change-email", { newEmail: `bad${NUL}@example.com` }],
   ["/request-password-reset", { email: `bad${NUL}@example.com` }],
   ["/send-verification-email", { email: `bad${NUL}@example.com` }],
   ["/change-password", { currentPassword: `x${NUL}`, newPassword: PASSWORD }],

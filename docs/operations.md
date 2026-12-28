@@ -729,6 +729,12 @@ the revision as applied. An older Core drops the setting the same way, so after 
 a release before `0.13.0`, deploy `0.13.0` or later again and run the update above. Until then a
 withdrawal (`syncAchievements: false`) sent during the rollback has not reached Gaming, which keeps the counts.
 
+A jobs Worker from a release before the email address change cannot read a queued `email_changed` notice and
+marks it failed, so the old address is never told. A normal deploy is safe, because jobs goes out before the
+application. Before an `--allow-rollback` past that release, let the `moderation_email` rows with
+`content->>'kind' = 'email_changed'` drain: the application delivers each one at once, so only those of an email
+outage are left.
+
 A game's page needs MyTuums-Gaming with contract `1.3.0` (`getGameData`), so deploy that first, and Core
 after it. If Core ships first, or Gaming rolls back below `1.3.0`, the reader only misses their own numbers
 on the page. But every game page opened by someone with a linked Steam account then logs `gaming_call_failed`

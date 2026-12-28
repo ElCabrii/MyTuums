@@ -1,4 +1,4 @@
-import { createHmac } from "node:crypto";
+import { createHash, createHmac, randomUUID } from "node:crypto";
 import { and, desc, eq, like, sql } from "drizzle-orm";
 import type { UserRole } from "@my-tuums/api/roles";
 import { normalizeUsername } from "@my-tuums/auth/rules";
@@ -268,6 +268,30 @@ export async function passwordResetTokenFor(userId: string): Promise<string> {
 
   if (!row) throw new Error(`passwordResetTokenFor: no reset token for user "${userId}".`);
   return row.identifier.replace("reset-password:", "");
+}
+
+/**
+ * The link an address change is waiting for. The database keeps only a hash of
+ * the mailed token, so this swaps in the hash of a known one; the stage and the
+ * new address stay as the server stored them (packages/api/src/email-change.ts).
+ */
+export async function emailChangeLinkFor(userId: string): Promise<string> {
+  assertTestPlatform();
+  const db = await getDb();
+  const { verification } = await schemaModulePromise;
+  const pending = eq(verification.identifier, `email-change:${userId}`);
+
+  const [row] = await db.select({ value: verification.value }).from(verification).where(pending);
+  const [, stage, email] = row?.value.match(/^(approve|confirm)\.[^.]+\.(.+)$/) ?? [];
+  if (!stage || !email) throw new Error(`emailChangeLinkFor: nothing pending for "${userId}".`);
+
+  const token = randomUUID();
+  const hash = createHash("sha256").update(`email-change-${stage}:${token}`).digest("base64url");
+  await db
+    .update(verification)
+    .set({ value: `${stage}.${hash}.${email}` })
+    .where(pending);
+  return `${E2E.webUrl}/settings/email?${stage === "approve" ? "step=approve&" : ""}token=${token}`;
 }
 
 /**

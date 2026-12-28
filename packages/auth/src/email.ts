@@ -122,8 +122,23 @@ const ACTION_LABELS = {
     en: "Sign in",
     fr: "Me connecter",
   },
+  approveEmailChange: {
+    en: "Approve email change",
+    fr: "Approuver le changement",
+  },
+  confirmEmailChange: {
+    en: "Confirm this address",
+    fr: "Confirmer cette adresse",
+  },
 } satisfies Record<
-  "verify" | "reset" | "appeal" | "keepAccount" | "logins" | "signIn",
+  | "verify"
+  | "reset"
+  | "appeal"
+  | "keepAccount"
+  | "logins"
+  | "signIn"
+  | "approveEmailChange"
+  | "confirmEmailChange",
   Record<EmailLocale, string>
 >;
 
@@ -386,6 +401,88 @@ const copy = {
     }),
   },
   /**
+   * The email address change (docs/security.md, "Email address change"). No
+   * message names the account or the other address: a wrong or forwarded inbox
+   * must learn neither.
+   */
+  emailChange: {
+    approve: {
+      en: (url: string) => ({
+        subject: "Approve the change of your MyTuums email address",
+        text:
+          `Someone asked to change the email address of your MyTuums account. ` +
+          `This is step 1 of 2: if it was you, open the link while signed in to that account and approve. ` +
+          `We'll then send a second link to the new address.\n\n${url}\n\n` +
+          `The link works once, for one hour.\n\n` +
+          `If it wasn't you, don't approve: nothing changes. ` +
+          `Change your password and end the logins you don't recognize.`,
+      }),
+      fr: (url: string) => ({
+        subject: "Approuvez le changement de votre adresse e-mail MyTuums",
+        text:
+          `Quelqu'un a demandé à changer l'adresse e-mail de votre compte MyTuums. ` +
+          `C'est l'étape 1 sur 2 : si c'était vous, ouvrez le lien en étant connecté à ce compte, puis approuvez. ` +
+          `Nous enverrons ensuite un second lien à la nouvelle adresse.\n\n${url}\n\n` +
+          `Le lien fonctionne une seule fois, pendant une heure.\n\n` +
+          `Si ce n'était pas vous, n'approuvez pas : rien ne change. ` +
+          `Changez votre mot de passe et mettez fin aux connexions que vous ne reconnaissez pas.`,
+      }),
+    },
+    confirm: {
+      en: (url: string) => ({
+        subject: "Confirm your new email address",
+        text:
+          `Someone asked to use this address for their MyTuums account. ` +
+          `If it was you, open the link while signed in to that account and confirm.\n\n${url}\n\n` +
+          `The link works once, for one hour.\n\n` +
+          `If it wasn't you, ignore this message: nothing changes.`,
+      }),
+      fr: (url: string) => ({
+        subject: "Confirmez votre nouvelle adresse e-mail",
+        text:
+          `Quelqu'un a demandé à utiliser cette adresse pour son compte MyTuums. ` +
+          `Si c'était vous, ouvrez le lien en étant connecté à ce compte, puis confirmez.\n\n${url}\n\n` +
+          `Le lien fonctionne une seule fois, pendant une heure.\n\n` +
+          `Si ce n'était pas vous, ignorez ce message : rien ne change.`,
+      }),
+    },
+    // No sign-in button: signing in would cancel a pending account deletion.
+    taken: {
+      en: () => ({
+        subject: "This address already has a MyTuums account",
+        text:
+          `Someone tried to use this address for another MyTuums account. Nothing changed.\n\n` +
+          `If it was you, first change the address of the account that has it. ` +
+          `If it wasn't you, ignore this message.`,
+      }),
+      fr: () => ({
+        subject: "Cette adresse a déjà un compte MyTuums",
+        text:
+          `Quelqu'un a essayé d'utiliser cette adresse pour un autre compte MyTuums. Rien n'a changé.\n\n` +
+          `Si c'était vous, changez d'abord l'adresse du compte qui l'utilise. ` +
+          `Si ce n'était pas vous, ignorez ce message.`,
+      }),
+    },
+    changed: {
+      en: (at: Date, loginsUrl: string) => ({
+        subject: "Your MyTuums email address was changed",
+        text:
+          `Your account no longer uses this address, since ${formatDateTime(at, "en", "UTC")} UTC.\n\n` +
+          `If it was you, there is nothing to do. If it wasn't, sign in with your handle, ` +
+          `change your password and end the other logins:\n${loginsUrl}\n\n` +
+          `If you can't sign in, write to ${CONTACT_EMAIL}.`,
+      }),
+      fr: (at: Date, loginsUrl: string) => ({
+        subject: "L'adresse e-mail de votre compte MyTuums a changé",
+        text:
+          `Votre compte n'utilise plus cette adresse depuis le ${formatDateTime(at, "fr", "UTC")} UTC.\n\n` +
+          `Si c'était vous, il n'y a rien à faire. Sinon, connectez-vous avec votre pseudo, ` +
+          `changez votre mot de passe et mettez fin aux autres connexions :\n${loginsUrl}\n\n` +
+          `Si vous n'arrivez pas à vous connecter, écrivez à ${CONTACT_EMAIL}.`,
+      }),
+    },
+  },
+  /**
    * The moderation notices (issue #38). Every builder takes an `appealUrl`
    * where a decision can be contested — the signed-out HMAC link — because a
    * suspended or banned account cannot sign in to see anything else.
@@ -570,6 +667,48 @@ export async function passwordResetEmail(
 ): Promise<Omit<OutgoingEmail, "to">> {
   return brandedEmail(webOrigin, copy.reset[locale](url), locale, {
     action: { url, label: ACTION_LABELS.reset[locale] },
+  });
+}
+
+/** Step 1 of an address change, to the current confirmed address. */
+export async function emailChangeApprovalEmail(
+  webOrigin: string,
+  url: string,
+  locale: EmailLocale,
+): Promise<Omit<OutgoingEmail, "to">> {
+  return brandedEmail(webOrigin, copy.emailChange.approve[locale](url), locale, {
+    action: { url, label: ACTION_LABELS.approveEmailChange[locale] },
+  });
+}
+
+/** The last step of an address change, to the new address. */
+export async function emailChangeConfirmationEmail(
+  webOrigin: string,
+  url: string,
+  locale: EmailLocale,
+): Promise<Omit<OutgoingEmail, "to">> {
+  return brandedEmail(webOrigin, copy.emailChange.confirm[locale](url), locale, {
+    action: { url, label: ACTION_LABELS.confirmEmailChange[locale] },
+  });
+}
+
+/** What the new address gets instead of a link when another account already has it. */
+export async function emailChangeTakenEmail(
+  webOrigin: string,
+  locale: EmailLocale,
+): Promise<Omit<OutgoingEmail, "to">> {
+  return brandedEmail(webOrigin, copy.emailChange.taken[locale](), locale);
+}
+
+/** The security notice to the address an account just left. */
+export async function emailChangedEmail(
+  webOrigin: string,
+  at: Date,
+  locale: EmailLocale,
+): Promise<Omit<OutgoingEmail, "to">> {
+  const loginsUrl = new URL("/settings/account?tab=security", webOrigin).href;
+  return brandedEmail(webOrigin, copy.emailChange.changed[locale](at, loginsUrl), locale, {
+    action: { url: loginsUrl, label: ACTION_LABELS.logins[locale] },
   });
 }
 

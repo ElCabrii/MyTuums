@@ -106,16 +106,23 @@ function hasCredential(request: Request): boolean {
  * it reaches, so this list is the whole policy: nothing else (pages, sign-up,
  * password, email and 2FA changes, passkey registration, account deletion,
  * the message stream) may be driven with a token. Minting more logins is
- * cookie-only too, so a stolen token cannot outlive its own revocation.
+ * cookie-only too, so a stolen token cannot outlive its own revocation, and
+ * so is changing the email address, which decides who can reset the password.
  */
 const BEARER_AUTH_ENDPOINTS: ReadonlyMap<string, string> = new Map([
   ["/api/auth/get-session", "GET"],
   ["/api/auth/sign-out", "POST"],
 ]);
-const COOKIE_ONLY_REST_PATH = "/api/v1/native/authorizations";
+const COOKIE_ONLY_REST_PATHS = new Set([
+  "/api/v1/native/authorizations",
+  "/api/v1/me/email-change",
+  "/api/v1/me/email-change/approval",
+  "/api/v1/me/email-change/approval/check",
+  "/api/v1/me/email-change/confirmation",
+]);
 
 function bearerAllowed(method: string, path: string): boolean {
-  if (path === COOKIE_ONLY_REST_PATH) return false;
+  if (COOKIE_ONLY_REST_PATHS.has(path)) return false;
   if (prefix(path, "/api/v1") || prefix(path, "/media")) return true;
   return BEARER_AUTH_ENDPOINTS.get(path) === method;
 }

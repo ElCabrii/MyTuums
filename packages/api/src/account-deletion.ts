@@ -159,9 +159,12 @@ export async function purgeDeletedAccounts(
             where id = ${id} and deletion_scheduled_for is not null
               and deletion_scheduled_for <= ${clock}
             returning id`);
-          // Opaque reset and two-factor challenges hold the id as their value.
+          // Opaque reset and two-factor challenges hold the id as their value; a pending
+          // email change holds the new address, under the id.
           if (result.rows.length > 0)
-            await tx.execute(sql`delete from verification where value = ${id}`);
+            await tx.execute(sql`
+              delete from verification
+              where value = ${id} or identifier = ${`email-change:${id}`}`);
           return result.rows.length;
         }),
       );

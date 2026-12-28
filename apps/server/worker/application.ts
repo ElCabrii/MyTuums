@@ -48,7 +48,7 @@ type Session = Awaited<ReturnType<Auth["api"]["getSession"]>>;
  * once per isolate, and each request gets its own connection from the scope.
  */
 export async function createWorkerApplicationPg(
-  options: Omit<ApiServices, "db" | "videoUploads" | "videoJobs"> & {
+  options: Omit<ApiServices, "db" | "videoUploads" | "videoJobs" | "runInBackground"> & {
     connectionString: string;
     /** `runInBackground` keeps a request's work alive after its answer. */
     createAuth: (db: PgDatabase, runInBackground: WaitUntil) => Auth;
@@ -99,6 +99,7 @@ export async function createWorkerApplicationPg(
     linkTransport: options.linkTransport,
     gaming: options.gaming,
     writesBlocked: isWritesBlocked(options.maintenanceMode),
+    runInBackground: scope.waitUntil,
   };
 
   // The page gate, REST and media share one lookup per request.

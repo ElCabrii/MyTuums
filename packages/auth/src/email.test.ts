@@ -7,6 +7,10 @@ import {
   moderationSuspensionEmail,
   otpEmail,
   nativeSignInEmail,
+  emailChangeApprovalEmail,
+  emailChangeConfirmationEmail,
+  emailChangedEmail,
+  emailChangeTakenEmail,
   existingAccountEmail,
   passwordResetEmail,
   verificationEmail,
@@ -168,6 +172,33 @@ describe("branded email HTML", () => {
       build: () => existingAccountEmail("https://mytuums.test", locale),
       label: locale === "en" ? "Sign in" : "Me connecter",
     })),
+    ...(["en", "fr"] as const).flatMap((locale) => [
+      {
+        name: `${locale === "en" ? "English" : "French"} email change approval`,
+        build: () =>
+          emailChangeApprovalEmail(
+            "https://mytuums.test",
+            "https://mytuums.test/settings/email?step=approve&token=one",
+            locale,
+          ),
+        label: locale === "en" ? "Approve email change" : "Approuver le changement",
+      },
+      {
+        name: `${locale === "en" ? "English" : "French"} email change confirmation`,
+        build: () =>
+          emailChangeConfirmationEmail(
+            "https://mytuums.test",
+            "https://mytuums.test/settings/email?token=two",
+            locale,
+          ),
+        label: locale === "en" ? "Confirm this address" : "Confirmer cette adresse",
+      },
+      {
+        name: `${locale === "en" ? "English" : "French"} changed email notice`,
+        build: () => emailChangedEmail("https://mytuums.test", new Date(0), locale),
+        label: locale === "en" ? "Review my logins" : "Voir mes connexions",
+      },
+    ]),
   ])("renders a localized $name CTA instead of visible URL text", async ({ build, label }) => {
     const email = await build();
     const actionUrl = email.text.match(/https?:\/\/\S+/)?.[0];
@@ -365,6 +396,17 @@ describe("moderation notices", () => {
       );
     }
   });
+});
+
+describe("emailChangeTakenEmail", () => {
+  it.each(["en", "fr"] as const)(
+    "offers nothing to click: signing in would cancel a pending deletion (%s)",
+    async (locale) => {
+      const email = await emailChangeTakenEmail("https://mytuums.test", locale);
+      expect(anchors(email.html)).toEqual([]);
+      expect(email.text).not.toMatch(/https?:/);
+    },
+  );
 });
 
 describe("otpEmail", () => {

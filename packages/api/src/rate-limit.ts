@@ -182,6 +182,28 @@ export const RATE_LIMITS = {
    */
   accountDeletion: { name: "accountDeletion", limit: 5, windowMs: MINUTE },
   /**
+   * Asking to change the email address. Each one mails somebody, and a person
+   * retries it only after a typo or a lost message.
+   */
+  emailChange: { name: "emailChange", limit: 5, windowMs: 15 * MINUTE },
+  /**
+   * Links one account sends to one new address. Spent before the pending change is
+   * touched, so running out is a plain refusal and the last link keeps working.
+   */
+  emailChangeTarget: { name: "emailChangeTarget", limit: 3, windowMs: 60 * MINUTE },
+  /**
+   * Mail to one new address, from all accounts, so several cannot flood an inbox.
+   * Spent after the answer, which never says that it ran out: that would tell the
+   * caller about other accounts. Above `emailChangeTarget`, or one account could
+   * use up another's.
+   */
+  emailChangeRecipient: { name: "emailChangeRecipient", limit: 10, windowMs: 60 * MINUTE },
+  /**
+   * Reading, approving and confirming a change. The token is 256 random bits, so this
+   * only bounds a client stuck in a loop.
+   */
+  emailChangeConfirm: { name: "emailChangeConfirm", limit: 10, windowMs: MINUTE },
+  /**
    * Linking, changing and unlinking a gaming account. Each can call the Gaming
    * service, and a completed link makes it call the provider.
    */

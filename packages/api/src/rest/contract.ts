@@ -1,4 +1,4 @@
-import { accountDeletionRoutes } from "./account/contract.js";
+import { accountRoutes } from "./account/contract.js";
 import { gameRoutes } from "./games/contract.js";
 import { gamingRoutes } from "./gaming/contract.js";
 import { messageRoutes } from "./messages/contract.js";
@@ -50,6 +50,6 @@ export const restRoutes = [
   ...messageRoutes,
   ...moderationRoutes,
   ...nativeRoutes,
-  ...accountDeletionRoutes,
+  ...accountRoutes,
   ...gamingRoutes,
 ] as const;

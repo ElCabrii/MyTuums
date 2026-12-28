@@ -4,12 +4,14 @@ import {
   BIO_TOO_LONG_MESSAGE,
   DOB_INVALID_MESSAGE,
   DOB_UNDER_AGE_MESSAGE,
+  EMAIL_MAX_LENGTH,
   hasCompletedOnboarding,
   hasCurrentLegalConsent,
   isAllowedUsernameCharset,
   isAtLeastYearsOld,
   isBioWithinLimit,
   isLocalePreference,
+  isPlaceholderEmail,
   isThemePreference,
   LOCALE_PREFERENCE_INVALID_MESSAGE,
   LOCALE_PREFERENCES,
@@ -18,6 +20,7 @@ import {
   NAME_MAX_LENGTH,
   NAME_TOO_LONG_MESSAGE,
   nameRuleViolation,
+  normalizeEmail,
   normalizeUsername,
   truncateName,
   parseDateOfBirthParts,
@@ -135,6 +138,28 @@ describe("age comparison", () => {
   it("defaults to the app's own minimum age", () => {
     expect(isAtLeastYearsOld({ y: 2011, m: 8, d: 14 }, undefined, TODAY)).toBe(true);
     expect(isAtLeastYearsOld({ y: 2011, m: 8, d: 15 }, undefined, TODAY)).toBe(false);
+  });
+});
+
+describe("email address rules", () => {
+  it("knows one stored form", () => {
+    expect(normalizeEmail("  Alex@Example.COM\n")).toBe("alex@example.com");
+    expect(EMAIL_MAX_LENGTH).toBe(254);
+  });
+
+  it("recognises the stand-ins of accounts without an address, and nothing that only looks like one", () => {
+    for (const email of ["42@discord.invalid", "42@twitch.invalid", " 42@Discord.Invalid "]) {
+      expect(isPlaceholderEmail(email), email).toBe(true);
+    }
+    for (const email of [
+      "42@discord.com",
+      "discord.invalid@example.com",
+      "42@notdiscord.invalid",
+      "42@google.invalid",
+      "42@discord.invalid.example.com",
+    ]) {
+      expect(isPlaceholderEmail(email), email).toBe(false);
+    }
   });
 });
 

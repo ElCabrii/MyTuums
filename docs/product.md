@@ -63,6 +63,24 @@ and Preferences (default theme and language). Switching categories preserves
 form drafts until leaving settings. The device theme selector is in the account
 menu; the navigation bar has no standalone theme button.
 
+### Email address change
+
+Settings → Account shows the address and what can be done with it:
+
+- **Confirmed:** Change. The current address approves first, then the new one confirms.
+- **Not confirmed:** Confirm this address, or Change. One link, to the address asked for.
+- **No address** (the provider shared none): the page says so, never shows the
+  placeholder, explains what is missing (password reset, account notices) and offers
+  to add one, with one link.
+
+Asking needs a sign-in from the last ten minutes, as account deletion does. Each link
+works once, for one hour, and leads to a page that names the account and waits for a
+click, signed in to that account. The approval page also shows the new address. Nothing changes before the last click. A new request
+replaces the one before it. The old confirmed address then gets a notice. Other logins
+and linked accounts keep working. Someone who can no longer open their current inbox
+writes to contact@mytuums.com. The native apps do not offer the change.
+Rules: [security.md](security.md#email-address-change).
+
 ### Account deletion
 
 Owner decision (2026-12-19): **delete after a 30-day grace period.** Settings →

@@ -53,6 +53,11 @@ export interface ApiServices {
    * what is stored, so the export and the copy see a still database.
    */
   writesBlocked?: boolean;
+  /**
+   * Finishes a promise after the answer (`waitUntil`), so the answer's timing says
+   * nothing about it. Without it, answers wait: tests read the mail right away.
+   */
+  runInBackground?: (promise: Promise<unknown>) => void;
 }
 
 export interface Context extends ApiServices {

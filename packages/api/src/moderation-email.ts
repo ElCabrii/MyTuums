@@ -166,7 +166,9 @@ export async function deliverModerationEmails(context: DeliveryContext, sourceId
             return `${context.webOrigin}/appeal?token=${token}`;
           },
         });
-        await context.emailSender.send({ to: notice.email, ...email });
+        // An address change is told to the old address, on every retry too.
+        const to = content.kind === "email_changed" ? content.to : notice.email;
+        await context.emailSender.send({ to, ...email });
         sent = true;
       } catch (error) {
         retry =

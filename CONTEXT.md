@@ -88,7 +88,8 @@ to the owning context.
   runtime dependency and may import only its own files.
 - **Auth-owned user fields are written through the auth client only.**
   `packages/auth`'s database hooks enforce their user-field rules; an API
-  route writing them bypasses validation. The duplicated handle columns
+  route writing them bypasses validation. One exception: `packages/api/src/email-change.ts`
+  writes `email` and `emailVerified`, which no hook validates. The duplicated handle columns
   have one additional database invariant: the triggers in
   `packages/db/drizzle-pg/0001_triggers.sql` derive both lowercase
   values from `username` on every write, so a direct writer or a Worker version

@@ -1,6 +1,6 @@
 import { clientIpOptions } from "./client-ip.js";
 import type { AuthRateLimitStorage } from "./rate-limit-storage.js";
-import { betterAuth } from "better-auth";
+import { BASE_ERROR_CODES, betterAuth } from "better-auth";
 import { APIError, createAuthMiddleware, isAPIError } from "better-auth/api";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { admin, bearer, lastLoginMethod, oneTap, twoFactor, username } from "better-auth/plugins";
@@ -11,7 +11,7 @@ import { cancelAccountDeletionPg } from "@my-tuums/db/account-deletion";
 import { stampJoinBadgesPg } from "@my-tuums/db/stamp-join-badges";
 import type { OAuthCredentials } from "./env.js";
 import { validateDateOfBirthHook } from "./dob.js";
-import { shortenedName, validateProfileFieldsHook } from "./profile.js";
+import { shortenedName, stringFieldValue, validateProfileFieldsHook } from "./profile.js";
 import { stampLegalConsent, validateLegalAcceptanceHook } from "./legal.js";
 import { NATIVE_SESSION_SECONDS } from "./native.js";
 import { rejectBrokenText } from "./null-characters.js";
@@ -19,6 +19,7 @@ import {
   DELETION_CANCELLED_COOKIE,
   isAllowedUsernameCharset,
   isLocalePreference,
+  isPlaceholderEmail,
   normalizeUsername,
   USERNAME_CANONICAL_WRITE_MESSAGE,
   USERNAME_MAX_LENGTH,
@@ -47,6 +48,7 @@ import { createSocialProviders, refuseUnverifiedProviderSignUp } from "./social.
 type AuthUserWrite = Parameters<typeof validateDateOfBirthHook>[0] &
   Parameters<typeof validateProfileFieldsHook>[0] &
   Parameters<typeof stampLegalConsent>[0] & {
+    email?: unknown;
     username?: string | null;
     displayUsername?: string | null;
   };
@@ -432,7 +434,13 @@ export function configureAuth({
         // hook below never judges that sign-up. Judging every one here is what
         // makes a refusal say nothing about the address.
         // SAFETY: unparsed JSON; every rule reads its fields as unknown values.
-        await validateUserCreate((ctx.body ?? {}) as Parameters<typeof validateUserCreate>[0], ctx);
+        const body = (ctx.body ?? {}) as Parameters<typeof validateUserCreate>[0];
+        await validateUserCreate(body, ctx);
+        // `42@discord.invalid` belongs to Discord account 42, whose own sign-up would then be
+        // refused. Before any lookup, with the answer of any other invalid address.
+        if (isPlaceholderEmail(stringFieldValue(body.email) ?? "")) {
+          throw APIError.from("BAD_REQUEST", BASE_ERROR_CODES.INVALID_EMAIL);
+        }
         if (!ctx.request) return;
         signUpMinimum.set(
           ctx.request,
@@ -643,9 +651,14 @@ export function configureAuth({
     ],
 
     trustedOrigins: [webOrigin],
-    // Nothing here calls it, and it only has the default budget of 100 requests
-    // in 10 seconds: with a stolen session, a fast way to guess the password.
-    disabledPaths: ["/verify-password"],
+    disabledPaths: [
+      // Nothing here calls it, and it only has the default budget of 100 requests
+      // in 10 seconds: with a stolen session, a fast way to guess the password.
+      "/verify-password",
+      // packages/api/src/email-change.ts owns this. Better Auth's link still works
+      // after a password reset, on a plain GET, and leaves a new address unconfirmed.
+      "/change-email",
+    ],
     advanced: {
       // One query instead of two for each session, account and email lookup.
       database: { joins: true },

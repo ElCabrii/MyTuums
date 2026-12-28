@@ -76,10 +76,10 @@ Status values: TODO | IN PROGRESS | DONE | BLOCKED (with one-line reason) | REJE
 - **Refused provider sign-ins** (auth): the refused link from Settings (#534) is
   not verified end to end, because no local stack has a synthetic OAuth provider.
   A refused Google One Tap sign-in stays silent on screen (owner decision pending).
-- **No way to change an account's email address** (feature, needs the owner):
-  `user.changeEmail` is off, so an account whose provider sent no address (a
-  phone-only Discord account) keeps a placeholder: no password reset, and no
-  moderation or new-login email.
+- **An account's email address can be changed** (feature, DONE 2026-12-28, pending
+  owner approval): Settings → Account, confirmed by emailed links
+  ([docs/security.md](../docs/security.md#email-address-change)). An account whose
+  provider sent no address can now add one.
 - **`user.banned` is nullable**, which is why two spellings of "not banned" exist
   (plan 020). NOT NULL needs a migration and the owner's approval.
 - **Lower-confidence items from run 3** (investigate first): a push

@@ -63,6 +63,16 @@ app's build from the same origin.
   switch. Closing the browser's passkey prompt is not an error: the client passes
   on WebAuthn's own codes, which `isPasskeyPromptDismissed` reads.
 
+- **An emailed address-change link does nothing until the person clicks.**
+  `/settings/email` (`src/components/email-confirm-page.tsx`) reads `token` and
+  `step=approve` once from `window.location`, removes them from the address bar, names
+  the signed-in `@handle` and waits for Approve or Confirm. Approve appears only once
+  `approvalLinkCheckAtom` has read the new address, which the page shows. Signed out, the server page
+  gate sends the person through `/login` and back with the query kept, so the path is
+  not in `isSignedOutPath`. The confirmation skips the auth client, so its atom calls
+  `refreshSession()`. `src/components/settings/email-section.tsx` asks for the change and
+  never shows a placeholder address (`isPlaceholderEmail`).
+
 - **Account deletion lives in Settings → Account.** `delete-account-section.tsx`
   is the danger-zone card and its dialog (typed handle, or the email before a
   handle exists); `src/atoms/account-deletion.ts` holds the state, the one write and

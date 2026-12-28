@@ -696,6 +696,26 @@ describe("account privacy for signed-out callers", () => {
     expect(known.status).toBe(status);
   });
 
+  // Anyone knowing a Discord id could otherwise take its placeholder first, and that
+  // person's own Discord sign-up would be refused as "account not linked".
+  it.each(["42@discord.invalid", "42@twitch.invalid", "42@Discord.INVALID"])(
+    "refuses a sign-up with %s, whether or not that account exists",
+    async (email) => {
+      const stored = eq(user.email, email.toLowerCase());
+      const refused = await post(unlimited, "/sign-up/email", signUpBody({ email }).body);
+      expect(refused).toMatchObject({ status: 400, cookies: [] });
+      expect(JSON.parse(refused.body)).toEqual({
+        code: "INVALID_EMAIL",
+        message: "Invalid email",
+      });
+      await expect(db.select().from(user).where(stored)).resolves.toEqual([]);
+
+      await db.insert(user).values({ id: randomUUID(), name: "", email: email.toLowerCase() });
+      expect(await post(unlimited, "/sign-up/email", signUpBody({ email }).body)).toEqual(refused);
+      await db.delete(user).where(stored);
+    },
+  );
+
   it("a return link with a broken character answers the same for every address", async () => {
     const emails = [(await signUpUnverified()).email, (await signUp()).email, "nobody@example.com"];
     for (const [path, field] of [
@@ -947,6 +967,14 @@ describe("emailed one-time codes", () => {
 
     const who = await auth.api.getSession({ headers: session.headers });
     expect(who?.user.email).toBe(email);
+  });
+});
+
+describe("email address change", () => {
+  it("is not served by Better Auth: packages/api owns it", async () => {
+    const { headers } = await signUp();
+    const response = await postSignedIn("/change-email", headers, { newEmail: "a@example.com" });
+    expect(response.status).toBe(404);
   });
 });
 

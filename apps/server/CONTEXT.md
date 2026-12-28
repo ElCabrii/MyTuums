@@ -54,7 +54,7 @@ tests and the maintenance CLIs.
 ## Invariants
 
 - `Authorization: Bearer` (a native app's token) is accepted only where
-  `bearerAllowed` says: `/api/v1/*` except `POST /api/v1/native/authorizations`,
+  `bearerAllowed` says: `/api/v1/*` except `COOKIE_ONLY_REST_PATHS` (code issue and the email address change),
   `/media/*`, and `get-session` and `sign-out`. No `/api/auth` response carries
   `set-auth-token` (Better Auth's bearer plugin adds it; `withoutAuthToken`
   strips it and its `Access-Control-Expose-Headers` entry).

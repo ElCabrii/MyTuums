@@ -13,6 +13,7 @@ import { localizeAuthError, localizeOAuthError, SESSION_NOT_FRESH } from "@/lib/
 import { ErrorBanner } from "@/components/error-banner";
 import { Button } from "@/components/ui/button";
 import { useSignInAgain } from "@/hooks/use-sign-in-again";
+import { EmailSection } from "@/components/settings/email-section";
 import { HandleSection } from "@/components/settings/handle-section";
 import { PasswordSection } from "@/components/settings/password-section";
 import { PreferencesSection } from "@/components/settings/preferences-section";
@@ -132,10 +133,7 @@ export function AccountSettingsPage() {
         )}
         <TabsContent value="account" keepMounted={opened.includes("account")} className="space-y-5">
           <h2 className="font-semibold">{m.settings_account_intro()}</h2>
-          <div className="bg-muted/40 rounded-2xl border p-4">
-            <p className="text-muted-foreground text-xs">{m.auth_field_email()}</p>
-            <p className="mt-1 text-sm font-medium break-all">{viewer.email}</p>
-          </div>
+          <EmailSection />
           <HandleSection />
           <LinkedAccountsSection />
           <SignOutSection />
