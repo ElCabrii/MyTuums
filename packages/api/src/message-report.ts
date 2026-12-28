@@ -1,8 +1,9 @@
-import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { PgDatabase } from "@my-tuums/db";
 import { message, messageAttachment, report, user, video } from "@my-tuums/db/schema";
 import { messageAttachmentsSelection } from "./message-media.js";
+import { textIn } from "./sql.js";
 
 /**
  * The frozen evidence copy a message report stores, and the reads a resolved
@@ -77,16 +78,23 @@ export async function buildMessageReportSnapshot(
   };
 }
 
-/** Evidence is immutable, but an already captured video's processing can finish later. */
-export async function refreshMessageReportVideos(
-  db: Pick<PgDatabase, "select">,
-  snapshot: MessageReportSnapshot,
-): Promise<MessageReportSnapshot> {
-  if (snapshot.version !== 2) return snapshot;
-  const ids = snapshot.messages.flatMap((entry) =>
-    entry.attachments.filter((item) => item.kind === "video").map((item) => item.id),
+/**
+ * Evidence is immutable, but an already captured video's processing can finish
+ * later. Takes every snapshot of a case at once: one lookup, however many reports.
+ */
+export async function refreshMessageReportVideos<
+  Evidence extends { snapshot: MessageReportSnapshot },
+>(db: Pick<PgDatabase, "select">, evidence: Evidence[]): Promise<Evidence[]> {
+  const ids = new Set(
+    evidence.flatMap(({ snapshot }) =>
+      snapshot.version === 2
+        ? snapshot.messages.flatMap((entry) =>
+            entry.attachments.filter((item) => item.kind === "video").map((item) => item.id),
+          )
+        : [],
+    ),
   );
-  if (ids.length === 0) return snapshot;
+  if (ids.size === 0) return evidence;
   const rows = await db
     .select({
       id: messageAttachment.id,
@@ -97,11 +105,12 @@ export async function refreshMessageReportVideos(
     })
     .from(messageAttachment)
     .innerJoin(video, eq(video.id, messageAttachment.videoId))
-    .where(inArray(messageAttachment.id, ids));
+    .where(textIn(messageAttachment.id, [...ids]));
   const byId = new Map(rows.map((row) => [row.id, row]));
-  return {
-    ...snapshot,
-    messages: snapshot.messages.map((entry) => ({
+  return evidence.map((item) => {
+    const { snapshot } = item;
+    if (snapshot.version !== 2) return item;
+    const messages = snapshot.messages.map((entry) => ({
       ...entry,
       attachments: entry.attachments.map((attachment) => {
         if (attachment.kind !== "video") return attachment;
@@ -120,8 +129,9 @@ export async function refreshMessageReportVideos(
               : null,
         };
       }),
-    })),
-  };
+    }));
+    return { ...item, snapshot: { ...snapshot, messages } };
+  });
 }
 
 /**

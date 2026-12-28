@@ -148,22 +148,35 @@ export async function listModerationQueue(
 
   const reportGroups = await runSql<ReportGroupRow>(
     db,
+    // The reasons are read after the limit, for the page's cases only and through
+    // `report_target_idx`: collecting them for every open report spilled to disk.
     sql`
-      select ${report.targetType} as target_type,
-             ${report.targetId} as target_id,
-             max(${report.createdAt}) as newest_at,
-             count(*) as report_count,
-             jsonb_agg(${report.reason}) as reasons
-      from ${report}
-      where ${report.resolvedAt} is null ${notAboutViewer} ${reportSideExclusion}
-      group by ${report.targetType}, ${report.targetId}
-      ${
-        decoded
-          ? sql`having (max(${report.createdAt}), ${report.targetId}) < (${sql.param(decoded.createdAt, report.createdAt)}, ${sql.param(decoded.id, report.targetId)})`
-          : sql``
-      }
-      order by newest_at desc, ${report.targetId} desc
-      limit ${limit + 1}`,
+      with report_cases as (
+        select ${report.targetType} as target_type,
+               ${report.targetId} as target_id,
+               max(${report.createdAt}) as newest_at,
+               count(*) as report_count
+        from ${report}
+        where ${report.resolvedAt} is null ${notAboutViewer} ${reportSideExclusion}
+        group by ${report.targetType}, ${report.targetId}
+        ${
+          decoded
+            ? sql`having (max(${report.createdAt}), ${report.targetId}) < (${sql.param(decoded.createdAt, report.createdAt)}, ${sql.param(decoded.id, report.targetId)})`
+            : sql``
+        }
+        order by newest_at desc, ${report.targetId} desc
+        limit ${limit + 1}
+      )
+      select report_cases.*,
+             array(
+               select ${report.reason} from ${report}
+               where ${report.targetType} = report_cases.target_type
+                 and ${report.targetId} = report_cases.target_id
+                 and ${report.resolvedAt} is null
+               group by ${report.reason}
+               order by min(${report.createdAt}), ${report.reason}
+             ) as reasons
+      from report_cases`,
   );
 
   const openAppeals = await runSql<OpenAppealRow>(
@@ -210,7 +223,7 @@ export async function listModerationQueue(
       targetId: group.target_id,
       newestAt: new Date(group.newest_at),
       reportCount: group.report_count,
-      reasons: [...new Set(group.reasons)],
+      reasons: group.reasons,
       appeals: [],
     });
   }
@@ -487,10 +500,7 @@ export async function getModerationCase(
       for (const row of reports) {
         const snapshot = parseStoredMessageReportSnapshot(row.snapshotJson);
         if (snapshot) {
-          evidence.push({
-            reporterId: row.reporterId,
-            snapshot: await refreshMessageReportVideos(db, snapshot),
-          });
+          evidence.push({ reporterId: row.reporterId, snapshot });
         }
       }
       return {
@@ -499,7 +509,7 @@ export async function getModerationCase(
         sender: row?.sender ?? null,
         senderBanned: row?.senderBanned ?? false,
         senderBanExpires: row?.senderBanExpires ?? null,
-        evidence,
+        evidence: await refreshMessageReportVideos(db, evidence),
       };
     } else if (args.targetType === "post") {
       const [targetPost] = await db
