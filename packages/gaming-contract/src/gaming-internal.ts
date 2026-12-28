@@ -121,6 +121,8 @@ export const gamingInternalContract = {
       q: z.string().min(1).max(100).optional(),
       matchedOnly: z.boolean().optional(),
       minPlaytimeMinutes: z.int().nonnegative().optional(),
+      /** Since 1.5.0. This one game, or none. An older service ignores it, so check the answer. */
+      appId: z.int().positive().optional(),
       cursor: cursorSchema.optional(),
       limit: pageLimit,
     }),

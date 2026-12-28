@@ -1,5 +1,4 @@
 import { useEffect, useId, useState, type ReactNode } from "react";
-import { Link } from "@tanstack/react-router";
 import { useAtomValue } from "jotai";
 import { ChevronDown, Loader2, RefreshCw } from "lucide-react";
 import { GAMING_LINKS_PER_PROVIDER } from "@my-tuums/api/constants";
@@ -15,6 +14,7 @@ import {
 import { viewerHandleAtom } from "@/atoms/session";
 import { InfoTip } from "@/components/info-tip";
 import { LoadErrorAlert } from "@/components/load-error-alert";
+import { PrivacyPolicyLink } from "@/components/privacy-policy-link";
 import { RiotGames } from "@/components/riot-account-card";
 import { RiotDisclaimer } from "@/components/riot-disclaimer";
 import { ResponsiveDialogContent } from "@/components/responsive-dialog-content";
@@ -269,19 +269,6 @@ function LinkDialog({
 }
 
 /** In a new tab, so what was ticked or changed here is not lost. */
-function PrivacyPolicyLink() {
-  return (
-    <Link
-      to="/privacy"
-      target="_blank"
-      rel="noopener noreferrer"
-      className="text-link font-medium hover:underline"
-    >
-      {m.legal_privacy_policy()}
-    </Link>
-  );
-}
-
 /** Seconds left before the next refresh, counted down while there are any. */
 function useCooldown() {
   const [until, setUntil] = useState(0);

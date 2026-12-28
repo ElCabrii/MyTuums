@@ -70,7 +70,7 @@ describe("SteamLibrary", () => {
     );
     // Unmatched: a named placeholder tile, and no page to link to.
     expect(screen.queryByRole("link", { name: /Obscure Demo/ })).toBeNull();
-    expect(screen.getByRole("img", { name: "Obscure Demo" }).tagName).toBe("DIV");
+    expect(screen.getByRole("img", { name: "Obscure Demo" }).tagName).toBe("SPAN");
     expect(screen.getByText(m.steam_never_played())).toBeInTheDocument();
 
     const sources = [...container.querySelectorAll("img")].flatMap((image) => [

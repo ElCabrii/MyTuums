@@ -5,7 +5,15 @@ import { HTTPException } from "hono/http-exception";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { NULL_CHARACTER_MESSAGE } from "@my-tuums/auth/rules";
-import { auth, closeDb, db, webOrigin, appealToken, matchCardToken } from "../testing/runtime.js";
+import {
+  auth,
+  closeDb,
+  db,
+  webOrigin,
+  appealToken,
+  matchCardToken,
+  steamGameCardToken,
+} from "../testing/runtime.js";
 import {
   createTestUser,
   freshSessionFor,
@@ -85,6 +93,7 @@ function services(): ApiServices {
     webOrigin,
     appealToken,
     matchCardToken,
+    steamGameCardToken,
     rateLimiter,
     storage: testStorage,
     videoUploads: null,

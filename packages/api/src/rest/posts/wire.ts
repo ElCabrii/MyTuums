@@ -4,6 +4,7 @@ import type { PostAttachment } from "../../post-media.js";
 import type { createPost } from "../../post-service.js";
 import type { getThread, listPosts, RankingMetadata } from "../../posts.js";
 import { wirePostMatchCard } from "../match-card.js";
+import { wirePostSteamGameCard } from "../steam-game-card.js";
 import { wireUserCard } from "../user-card.js";
 
 export function wireAttachment(attachment: PostAttachment) {
@@ -55,6 +56,7 @@ function wirePostFields(item: ReadPost | CreatedPost) {
     quotedPostId: item.quotedPostId,
     attachments: item.attachments.map(wireAttachment),
     matchCard: wireStoredMatchCard(item.matchCard),
+    steamGameCard: item.steamGameCard && wirePostSteamGameCard(item.steamGameCard),
     author: wireUserCard(item.author),
     likeCount: item.likeCount,
     replyCount: item.replyCount,
@@ -90,6 +92,8 @@ export function wirePost(item: ReadPost) {
           removedReason: item.quoted.removedReason,
           attachments: item.quoted.attachments.map(wireAttachment),
           matchCard: wireStoredMatchCard(item.quoted.matchCard),
+          steamGameCard:
+            item.quoted.steamGameCard && wirePostSteamGameCard(item.quoted.steamGameCard),
           author: wireUserCard(item.quoted.author),
         }
       : null,

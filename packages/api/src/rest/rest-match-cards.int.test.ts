@@ -1,4 +1,4 @@
-import { eq, sql } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import {
   notification,
@@ -8,15 +8,21 @@ import {
   user,
   userGamingAccount,
 } from "@my-tuums/db/schema";
-import { z } from "zod";
-import { base64Url } from "../native-auth.js";
 import { api } from "../testing/api.js";
 import { fakeGaming, matchCardFixture } from "../testing/gaming.js";
 import { contextFor, createTestUser, truncateAll, type TestUser } from "../testing/harness.js";
-import { formRequest, jsonRequest, restRequest } from "../testing/rest.js";
+import {
+  cardScene,
+  create,
+  created,
+  lockWaiters,
+  reason,
+  seedLink,
+  type Json,
+} from "../testing/post-cards.js";
+import { jsonRequest, restRequest } from "../testing/rest.js";
 import { appealToken, closeDb, db, local, matchCardToken } from "../testing/runtime.js";
 import { matchCardTokenSchema } from "./gaming/contract.js";
-import { createPostResultSchema } from "./posts/contract.js";
 
 /**
  * A Riot match in a post: who may put one there, that creating the post never
@@ -34,24 +40,7 @@ const PNG = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
   "base64",
 );
-const errorSchema = z.object({
-  error: z.object({ details: z.looseObject({ reason: z.string() }).optional() }),
-});
-
-type Settings = Partial<typeof userGamingAccount.$inferInsert>;
-async function seedLink(owner: TestUser, settings: Settings = {}) {
-  const linkId = base64Url(crypto.getRandomValues(new Uint8Array(12)));
-  await db.insert(userGamingAccount).values({
-    linkId,
-    userId: owner.id,
-    provider: "riot",
-    displayName: "Faker#KR1",
-    consentedAt: new Date(),
-    consentVersion: "test",
-    ...settings,
-  });
-  return linkId;
-}
+const riot = { provider: "riot", displayName: "Faker#KR1" } as const;
 
 const mint = (account: TestUser, linkId: string, answers: Parameters<typeof fakeGaming>[0] = {}) =>
   restRequest(
@@ -66,30 +55,12 @@ async function tokenFor(account: TestUser, linkId: string) {
   return matchCardTokenSchema.parse(await response.json());
 }
 
-/** Creates a post with a Gaming that must not be asked anything. */
-async function create(account: TestUser, fields: Record<string, string | File>) {
-  const { service, calls } = fakeGaming();
-  const response = await restRequest("/api/v1/posts", formRequest(fields), account, {
-    gaming: service,
-  });
-  expect(calls).toEqual([]);
-  return response;
-}
-async function created(account: TestUser, fields: Record<string, string | File>) {
-  const response = await create(account, fields);
-  expect(response.status).toBe(200);
-  return createPostResultSchema.parse(await response.json());
-}
-async function reason(response: Response) {
-  const { error } = errorSchema.parse(await response.json());
-  return { status: response.status, reason: error.details?.reason };
-}
 const INVALID = { status: 400, reason: "MATCH_CARD_INVALID" };
 
 describe("a match card's token", () => {
   it("is given for a match of the caller's own, active Riot link only", async () => {
     const [owner, stranger] = await Promise.all([createTestUser(), createTestUser()]);
-    const linkId = await seedLink(owner);
+    const linkId = await seedLink(owner, riot);
     const before = Date.now();
     const { token, expiresAt, matchCard } = await tokenFor(owner, linkId);
     expect(matchCard).toMatchObject({
@@ -109,7 +80,7 @@ describe("a match card's token", () => {
 
   it("is refused when Gaming has no such match, no answer, or not the contract's shape", async () => {
     const owner = await createTestUser();
-    const linkId = await seedLink(owner);
+    const linkId = await seedLink(owner, riot);
     const missing = await mint(owner, linkId, {
       getMatchCard: () => Promise.resolve({ ok: false, error: { code: "NOT_FOUND" } }),
     });
@@ -134,7 +105,7 @@ describe("a match card's token", () => {
 describe("creating a post with a match", () => {
   it("stores the signed card without asking Gaming, and answers with it", async () => {
     const author = await createTestUser();
-    const linkId = await seedLink(author);
+    const linkId = await seedLink(author, riot);
     const { token, matchCard } = await tokenFor(author, linkId);
     const made = await created(author, { content: "second place", matchCardToken: token });
     expect(made.matchCard).toEqual(matchCard);
@@ -152,8 +123,8 @@ describe("creating a post with a match", () => {
 
   it("refuses a token that is expired, changed, or somebody else's", async () => {
     const [author, stranger] = await Promise.all([createTestUser(), createTestUser()]);
-    const linkId = await seedLink(author);
-    await seedLink(stranger);
+    const linkId = await seedLink(author, riot);
+    await seedLink(stranger, riot);
     const { token, matchCard } = await tokenFor(author, linkId);
     const { card, ...rest } = matchCard;
     if (rest.version !== 1) throw new Error("unexpected version");
@@ -196,7 +167,7 @@ describe("creating a post with a match", () => {
 
   it("refuses the match, and the post with it, once the link is gone or paused", async () => {
     const author = await createTestUser();
-    const linkId = await seedLink(author);
+    const linkId = await seedLink(author, riot);
     const { token } = await tokenFor(author, linkId);
     const attempt = async () =>
       reason(await create(author, { content: "hi", matchCardToken: token }));
@@ -214,30 +185,21 @@ describe("creating a post with a match", () => {
     await db.delete(userGamingAccount);
     expect(await attempt()).toEqual(INVALID);
     // The same account linked again is a new link, with a new consent.
-    await seedLink(author);
+    await seedLink(author, riot);
     expect(await attempt()).toEqual(INVALID);
     expect(await db.select().from(post)).toEqual([]);
   });
 
   it("lets an unlink in progress win over the post", async () => {
     const author = await createTestUser();
-    const linkId = await seedLink(author);
+    const linkId = await seedLink(author, riot);
     const { token } = await tokenFor(author, linkId);
     const unlinking = await local.connect();
     try {
       await unlinking.query("begin");
       await unlinking.query("delete from user_gaming_account where link_id = $1", [linkId]);
       const posting = create(author, { content: "hi", matchCardToken: token });
-      await expect
-        .poll(
-          async () =>
-            (
-              await db.execute(sql`select 1 from pg_stat_activity
-                where datname = current_database() and wait_event_type = 'Lock'`)
-            ).rows.length,
-          { interval: 10, timeout: 5_000 },
-        )
-        .toBe(1);
+      await lockWaiters(1);
       await unlinking.query("commit");
       expect(await reason(await posting)).toEqual(INVALID);
     } finally {
@@ -249,7 +211,7 @@ describe("creating a post with a match", () => {
 
   it("refuses a match older than the thirteen months a card may last", async () => {
     const author = await createTestUser();
-    const linkId = await seedLink(author);
+    const linkId = await seedLink(author, riot);
     const startedAt = new Date(Date.now() - 400 * 86_400_000).toISOString();
     const card = matchCardFixture({ startedAt });
     const { token } = await matchCardToken.sign({
@@ -269,7 +231,7 @@ describe("creating a post with a match", () => {
 
   it("needs a text or an image beside the match, also after an edit", async () => {
     const author = await createTestUser();
-    const linkId = await seedLink(author);
+    const linkId = await seedLink(author, riot);
     const { token } = await tokenFor(author, linkId);
     expect((await create(author, { content: "", matchCardToken: token })).status).toBe(400);
     const videoId = crypto.randomUUID();
@@ -295,63 +257,17 @@ describe("creating a post with a match", () => {
   });
 });
 
-type Json = string | number | boolean | null | Json[] | { [key: string]: Json };
-
-const jsonSchema: z.ZodType<Json> = z.json();
-
-/** The `matchCard` of every copy of this post in an answer, however deep. */
-function cardsOf(postId: string, value: Json): Json[] {
-  if (Array.isArray(value)) return value.flatMap((item) => cardsOf(postId, item));
-  const { data: fields } = z.record(z.string(), jsonSchema).safeParse(value);
-  if (!fields) return [];
-  const own = fields.id === postId && "attachments" in fields ? [fields.matchCard] : [];
-  return [...own, ...Object.values(fields).flatMap((item) => cardsOf(postId, item))];
-}
-
 describe("where a post's match is shown", () => {
-  /** A post with a match that replies to one, is quoted by another, and is bookmarked. */
   async function scene() {
-    const [author, reader] = await Promise.all([createTestUser(), createTestUser()]);
-    const linkId = await seedLink(author);
-    const { token, matchCard } = await tokenFor(author, linkId);
-    const parent = await created(reader, { content: "how did it go?" });
-    const top = await created(author, { content: "zenith alone", matchCardToken: token });
-    const reply = await created(author, {
-      content: "zenith reply",
-      parentId: parent.id,
-      matchCardToken: token,
+    let linkId = "";
+    let matchCard: Json = null;
+    const made = await cardScene("matchCard", async (author) => {
+      linkId = await seedLink(author, riot);
+      const granted = await tokenFor(author, linkId);
+      matchCard = granted.matchCard;
+      return granted.token;
     });
-    const quote = await created(reader, { content: "look", quotedPostId: top.id });
-    for (const { id } of [top, reply]) {
-      await api.post.bookmark(contextFor(reader), { postId: id });
-    }
-    await api.post.repost(contextFor(reader), { postId: top.id });
-    const surfaces: [string, string, RequestInit?][] = [
-      [top.id, `/api/v1/posts/${top.id}`],
-      [reply.id, `/api/v1/posts/${reply.id}`],
-      [reply.id, `/api/v1/posts/${parent.id}/replies`],
-      [top.id, `/api/v1/posts/${quote.id}`],
-      [top.id, "/api/v1/feeds/global"],
-      [top.id, "/api/v1/feeds/global/snapshots", jsonRequest("POST", {})],
-      [top.id, `/api/v1/users/${author.id}/posts`],
-      [reply.id, `/api/v1/users/${author.id}/posts?kind=replies`],
-      [top.id, `/api/v1/users/${reader.id}/posts?kind=shares`],
-      [top.id, "/api/v1/me/bookmarks"],
-      [top.id, "/api/v1/search/posts?q=zenith"],
-    ];
-    /** What each surface shows a reader and the author, by path. */
-    const shown = async () => {
-      const found: { path: string; cards: Json[] }[] = [];
-      for (const account of [reader, author]) {
-        for (const [postId, path, init] of surfaces) {
-          const response = await restRequest(path, init, account);
-          expect([200, 404], path).toContain(response.status);
-          found.push({ path, cards: cardsOf(postId, jsonSchema.parse(await response.json())) });
-        }
-      }
-      return found;
-    };
-    return { author, reader, linkId, top, reply, matchCard, shown };
+    return { ...made, linkId, matchCard };
   }
 
   it("shows it on every surface, and nothing of the link", async () => {
@@ -417,7 +333,7 @@ describe("where a post's match is shown", () => {
 
   it("still shows the post when this release cannot read the card's version", async () => {
     const author = await createTestUser();
-    const linkId = await seedLink(author);
+    const linkId = await seedLink(author, riot);
     const made = await created(author, { content: "from the future" });
     await db.insert(postMatchCard).values({
       postId: made.id,

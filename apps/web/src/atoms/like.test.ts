@@ -49,6 +49,7 @@ function makePost(overrides: Partial<Post> & { id: string }): Post {
     quotedPrivate: false,
     attachments: [],
     matchCard: null,
+    steamGameCard: null,
     ...overrides,
   };
 }

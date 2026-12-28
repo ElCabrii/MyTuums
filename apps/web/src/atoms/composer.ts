@@ -8,7 +8,7 @@ import type { CreatePostBody } from "@/api/generated/model";
 import { postListQueryKeyPrefix } from "@/lib/query-definitions";
 import { store } from "@/lib/store";
 import { isStillAuthor, viewerIdAtom } from "@/atoms/session";
-import { clearMatchDraft, publishPost } from "@/atoms/match-draft";
+import { clearPostCardDraft, publishPost } from "@/atoms/post-card-draft";
 import { clearVideoDraft } from "@/atoms/video-upload";
 
 const STORAGE_KEY = "my-tuums.composer-draft";
@@ -120,7 +120,7 @@ export const createPostAtom = atomWithMutation<
       if (isStillAuthor(get, authorId)) {
         clearComposerAttachments();
         clearVideoDraft("post");
-        clearMatchDraft("post");
+        clearPostCardDraft("post");
         clearComposerPrivacy();
       }
       // A new post belongs at the top of every feed it qualifies for, and

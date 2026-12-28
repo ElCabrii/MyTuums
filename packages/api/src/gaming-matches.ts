@@ -8,7 +8,7 @@ import {
   type GamingAccountRow,
 } from "./gaming-accounts.js";
 import type { GamingClient } from "./gaming-client.js";
-import { activeRiotLink, type MatchCardTokenSigner } from "./match-card.js";
+import { activeGamingLink, type MatchCardTokenSigner } from "./match-card.js";
 
 /**
  * Riot matches read live from Gaming. Core decides who may see what before Gaming
@@ -112,7 +112,7 @@ export async function createMatchCardToken(
   signer: MatchCardTokenSigner,
   { userId, linkId, matchId }: { userId: string; linkId: string; matchId: string },
 ) {
-  const [link] = await activeRiotLink(db, { userId, linkId });
+  const [link] = await activeGamingLink(db, "riot", { userId, linkId });
   if (!link) throw noSuchLink();
   const found = await gaming.call("getMatchCard", { linkId, matchId });
   if (!found.ok) {

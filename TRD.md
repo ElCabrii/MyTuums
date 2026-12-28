@@ -73,9 +73,9 @@ See CONTEXT.md and docs/architecture.md for detailed boundaries.
   linked gaming accounts. The app and jobs Workers call the private MyTuums-Gaming service over an
   optional Service Binding (`GAMING_API`), outside any transaction and with a timeout per method. No other
   route calls it, `POST /api/v1/posts` included. In an outage profiles list the accounts without their data, the
-  match lists and both gaming answers of a game's page answer 200 with `status: "unavailable"`, and the Steam library and `match-cards` answer 503.
+  match lists and both gaming answers of a game's page answer 200 with `status: "unavailable"`, and the Steam library, `match-cards` and `steam-game-cards` answer 503.
   Steam and Riot link through the same two routes (`link-attempts`, `link-completions`), each with its own consent.
-  Core vendors Contract `1.4.0` (`packages/gaming-contract`): Riot in `beginLink` and `linkAccount`, an account's
+  Core vendors Contract `1.5.0` (`packages/gaming-contract`): Riot in `beginLink` and `linkAccount`, an account's
   `games[]`, `endedLinkIds` in `reconcileLinks`, and `listRecentMatches`, `getMatchCard` (with `matchStartedAt`) and
   `getSharedMatches`. Core uses all of it; a Gaming without the last three counts as an outage.
   Since `1.2.0` it also holds Steam achievements, as two counts per game and never which ones: `syncAchievements` in
@@ -88,11 +88,18 @@ playtimeMinutes, achievements, ranks }] }`. A Gaming without it counts as an out
   caller follows who have the game and chose to appear on game pages, `{ status, items: [{ user, playtimeMinutes,
 achievements }], total, totalIsCapped }`, at most 12, most played first, with their MyTuums card and never a Steam name or
   link ID. `PATCH` takes `showOnGamePages` (Steam only, otherwise 400), and the owner's list answers it.
+  Since `1.5.0` `getSteamLibrary` takes an `appId` and answers that game alone, for a game in a post. An older Gaming
+  ignores it, so Core checks the `appId` of the answer.
 - A match in a post: `POST /api/v1/me/gaming-accounts/{linkId}/match-cards` with `{ matchId }` fetches the card and
   answers `{ token, expiresAt, matchCard }`. The token is HMAC-SHA256 over the user, the link, the card and an expiry
   ten minutes later, signed with `APPEAL_TOKEN_SECRET` under the purpose `match-card`. `POST /api/v1/posts` takes it as
   `matchCardToken`, beside a text or images and never with a video. Every answer that holds a post has
   `matchCard: { version, game, matchId, matchStartedAt, card } | null`.
+- A Steam game in a post: `POST /api/v1/me/gaming-accounts/{linkId}/steam-game-cards` with `{ appId }` answers
+  `{ token, expiresAt, steamGameCard }` in the same way, under the purpose `steam-game-card`. `POST /api/v1/posts` takes
+  it as `steamGameCardToken`, under the same rules, and never with a `matchCardToken`. Every answer that holds a post has
+  `steamGameCard: { appId, name, playtimeMinutes, achievements: { unlocked, total } | null, capturedAt, game: { slug,
+coverMediaPath } | null } | null`; `game` is read live from the catalog.
 - `/api/auth/*`: Better Auth HTTP endpoints except `/api/auth/admin/*` and `/api/auth/verify-password` (404).
   A bearer token is accepted only on `get-session` and `sign-out` here, on `/api/v1/*` (except `POST /native/authorizations`)
   and on `/media/*`; everywhere else it is refused with 403.
@@ -153,6 +160,15 @@ opt-out in Gaming, the account purge), when its post is deleted or becomes a tom
 Workflow. The post stays. A moderator's removal, which can be undone, keeps it but hides
 it. Only the transaction that publishes a post writes the table, after it has locked the
 link and found it the author's, Riot's and not paused.
+
+`post_steam_game_card` (migration `0022_post_steam_game_card`) holds the Steam game a post
+shows, at most one per post: `post_id` (key), `link_id`, `app_id`, `name`, `igdb_id`,
+`playtime_minutes`, `achievements_unlocked` and `achievements_total` (both or neither),
+`captured_at`, `consent_version` and `created_at`. It goes with its link and its post like a
+match card, but has no age limit. Turning achievements off erases both counts on every card of
+that link in the same transaction (trigger on `achievements_consented_at`); a `BEFORE UPDATE`
+trigger refuses any other change. The publishing transaction locks the link `FOR SHARE`, so that
+no card can be missed.
 
 Enforce ownership, uniqueness and transactional invariants in
 Postgres. Cleanup obligations survive deletion of their owners.
@@ -219,6 +235,14 @@ Playwright HTTP and browser journeys against isolated resources.
 Follow TESTING_STRATEGY.md. Verify UI changes in a browser.
 
 ## Decisions log
+
+2026-12-28 — A Steam game shown in a post is a copy in Core, `post_steam_game_card` (migration `0022`), kept as long as its post and its link (pending owner approval) — a copy keeps every feed independent of Gaming. No 13 months: those come from what the stats site promises for Riot matches, and the Steam texts say "as long as the account is linked" — rejected: widening `post_match_card` (its prune, its check and its refusal of every update are Riot's rules), a call to Gaming at each read.
+
+2026-12-28 — Turning achievements off erases the counts on posted Steam cards in the same transaction, and nothing else can change a card (pending owner approval) — the accepted text promises that the counts are deleted (GDPR Art. 7(3) and 17). The insert holds the link `FOR SHARE`: under `FOR KEY SHARE`, as for Riot, a post published at that moment kept them — rejected: deleting the card, hiding the counts at read time while they stay stored.
+
+2026-12-28 — Adding a Steam game to a post is a consent for that post, with its text in view in the picker and its version on the card (pending owner approval) — the link's consent covers the profile and the owner's own view only. The link's visibility and `showLibrary` do not matter, as for Riot, and the text says so. The Steam name is never copied. Nobody is asked again and `LEGAL_VERSION` stays — rejected: a switch in Settings (consent far from the act), requiring a shared library.
+
+2026-12-28 — The Steam card's token is signed like the match card's, with the purpose `steam-game-card`, and a post shows one card at most (pending owner approval) — `createPost` calls Gaming for neither — rejected: a new secret, both cards in one post.
 
 2026-12-27 — `/games/{slug}` shows a signed-in reader the people they follow who own the game and chose to appear there (owner approved) — the consent texts of `0.13.0` and `0.14.0` promise that game pages show Steam data only to its owner, so appearing to others is a consent of its own (GDPR Art. 6(1)(a) and 7): a Steam-only switch, off by default, whose date and version are the setting, as for achievements (migration `0021`). Nobody is asked again and `LEGAL_VERSION` stays. Core resolves accepted follows, blocks, bans, closed accounts, link visibility and that consent before it sends at most 200 link IDs to `getGameData` (contract `1.4.0`), so Gaming never learns who follows whom. One line per person, for their most played account, with their MyTuums identity and never their Steam name. A viewer-only route, so the public game route stays free of Gaming calls; an outage answers `200 { status: "unavailable" }` and the section is absent. Deploy MyTuums-Gaming with contract `1.4.0` first — rejected: relying on `showLibrary` (contradicts the accepted text), a new `consent_version` (a stale tab would record a text it never showed), 500 links (Gaming's query then scans a whole table), a field on `GET /games/{slug}`, pagination.
 

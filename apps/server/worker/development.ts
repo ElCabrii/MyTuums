@@ -5,6 +5,7 @@ import { createAuthRateLimitStorage } from "@my-tuums/auth/rate-limit-storage";
 import {
   createAppealTokenSigner,
   createMatchCardTokenSigner,
+  createSteamGameCardTokenSigner,
   createR2Storage,
 } from "@my-tuums/api/cloudflare-app";
 import { createDistributedRateLimiter } from "@my-tuums/api/distributed-rate-limit";
@@ -63,6 +64,7 @@ async function application(env: DevelopmentEnv) {
     messageNotifier: createMessageNotifier(env.MESSAGE_HUB),
     appealToken: createAppealTokenSigner(secret),
     matchCardToken: createMatchCardTokenSigner(secret),
+    steamGameCardToken: createSteamGameCardTokenSigner(secret),
     linkTransport: createWorkerLinkTransport(env.LINK_FETCHER),
     videoWorkflow: null,
     stream: null,

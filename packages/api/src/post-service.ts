@@ -3,6 +3,7 @@ import type { z } from "zod";
 import { POST_ATTACHMENT_MAX_BYTES, POST_ATTACHMENT_MAX_TOTAL_BYTES } from "./constants.js";
 import type { ApiServices, SessionUser } from "./context.js";
 import { AppError } from "./errors.js";
+import { catalogGames } from "./gaming-accounts.js";
 import { matchCardRefused } from "./match-card.js";
 import { acceptPostImage, type ImageRejection } from "./post-image.js";
 import type { createPostInput } from "./post-input.js";
@@ -17,6 +18,7 @@ import {
 import { deletePost } from "./post-mutations.js";
 import { publishPost, resolvePostTarget } from "./post-publication.js";
 import { requireStorage } from "./profile-media.js";
+import { steamGameCardRefused } from "./steam-game-card.js";
 import { accountPrivacyDefault } from "./users.js";
 import { requireVideoUploads, videoAction } from "./videos.js";
 
@@ -68,7 +70,10 @@ async function readPostAttachments(files: readonly File[]): Promise<PostAttachme
 }
 
 export async function createPost(
-  services: Pick<ApiServices, "db" | "storage" | "videoUploads" | "matchCardToken">,
+  services: Pick<
+    ApiServices,
+    "db" | "storage" | "videoUploads" | "matchCardToken" | "steamGameCardToken"
+  >,
   author: SessionUser,
   input: z.output<typeof createPostInput>,
 ) {
@@ -80,6 +85,10 @@ export async function createPost(
     ? await services.matchCardToken.verify(input.matchCardToken, author.id)
     : null;
   if (input.matchCardToken && !matchCard) throw matchCardRefused();
+  const steamGame = input.steamGameCardToken
+    ? await services.steamGameCardToken.verify(input.steamGameCardToken, author.id)
+    : null;
+  if (input.steamGameCardToken && !steamGame) throw steamGameCardRefused();
   // Hidden targets look nonexistent; removed ones stay replyable/quotable. Publication
   // refuses them under its own locks, so asking first only spares a useless upload.
   const uploads = input.attachments.length > 0 || Boolean(input.videoId);
@@ -145,8 +154,13 @@ export async function createPost(
       ...responseDefaults,
       attachments: [],
       matchCard: null,
+      steamGameCard: null,
     };
   }
+
+  // Before publication, so that a failed read cannot answer an error for a published post.
+  const igdbId = steamGame?.steamGameCard.igdbId ?? null;
+  const game = igdbId === null ? null : ((await catalogGames(db, [igdbId])).get(igdbId) ?? null);
 
   if (storage) {
     await beginPostMediaUpload(
@@ -172,6 +186,7 @@ export async function createPost(
     attachments: postAttachmentRows(prepared),
     imageUpload: storage !== null,
     matchCard,
+    steamGameCard: steamGame,
   });
 
   return {
@@ -189,6 +204,7 @@ export async function createPost(
       }),
     ),
     matchCard: matchCard?.matchCard ?? null,
+    steamGameCard: steamGame && { ...steamGame.steamGameCard, game },
   };
 }
 

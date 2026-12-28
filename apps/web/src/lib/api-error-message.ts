@@ -44,6 +44,7 @@ export const knownApiMessages = new Map<string, () => string>([
     () => m.gaming_error_unavailable(),
   ],
   ["This match can no longer be posted. Choose it again.", () => m.composer_match_dropped()],
+  ["This game can no longer be posted. Choose it again.", () => m.composer_steam_dropped()],
   // Appeals
   ["This appeal link is invalid or has expired.", () => m.api_error_appeal_expired()],
   ["This appeal link is no longer valid.", () => m.api_error_appeal_expired()],

@@ -45,6 +45,7 @@ import {
 import { keysetPage } from "./pagination.js";
 import { containsHashtag, containsText } from "./search-text.js";
 import { runSql, textIn } from "./sql.js";
+import { postSteamGameCardSelection, type PostSteamGameCard } from "./steam-game-card.js";
 import { viewerIsFollowing } from "./users.js";
 import {
   invisibleAuthor,
@@ -104,6 +105,7 @@ export interface QuotedPreview {
   removedReason: string | null;
   attachments: PostAttachment[];
   matchCard: PostMatchCard | null;
+  steamGameCard: PostSteamGameCard | null;
   author: PreviewAuthor;
 }
 
@@ -177,6 +179,7 @@ function quotedPreview(viewerId: string | null): SQL<QuotedPreview | null> {
       end,
       'attachments', ${postAttachmentsSelection(false, quotedAttachmentOwner)},
       'matchCard', ${postMatchCardSelection(quotedAttachmentOwner)},
+      'steamGameCard', ${postSteamGameCardSelection(quotedAttachmentOwner)},
       'author', ${previewAuthor(quotedAuthor)}
     )
     from ${post} as quoted_post
@@ -260,6 +263,7 @@ export const postSelection = (viewerId: string | null) => ({
   quotedPrivate: quotedPrivateFlag(viewerId),
   attachments: postAttachments,
   matchCard: postMatchCardSelection(),
+  steamGameCard: postSteamGameCardSelection(),
   // The thread queries left-join `user`: an account tombstone has no author,
   // and its card is the blank one `unavailable` posts already carry. Plain SQL
   // fields, not columns, so Drizzle never collapses the object to null.
@@ -606,6 +610,7 @@ async function feedEventPage(
         quoted: null,
         attachments: [],
         matchCard: null,
+        steamGameCard: null,
         author: { id: "", name: "", username: null, displayUsername: null, image: null },
         likeCount: 0,
         replyCount: 0,

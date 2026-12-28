@@ -208,6 +208,9 @@ and nothing can bring erased content back.
 - **A Riot match shown in a post**: deleted 13 months after the match, however new the
   post is; the post stays. It goes at once when the post is deleted or the account it
   came from is unlinked. That is why a match needs a text or an image beside it.
+- **A Steam game shown in a post**: kept as long as the post and the link, even if the library
+  becomes private on Steam. Turning Achievements off deletes its achievement counts at once
+  and leaves the game and its play time.
 - **An expired login** (with its IP address and browser): deleted 12 months after
   it expired. Logging out deletes a login at once.
 
@@ -693,12 +696,12 @@ Achievements are the number each game has and the number the owner unlocked, nev
 Their switch says before Save what saving agrees to, because it is a consent of its own.
 Whoever may browse the library then sees the counts. They start to arrive after a
 couple of minutes, as the message after Save says, and a large library takes longer. Turning them off hides them at once and
-deletes them within minutes.
+deletes them within minutes, and at once from the games in the owner's posts.
 
 The owner can ask for a sync, which Gaming allows every 15 minutes, and can unlink at any
 time: the synced data is then deleted, and an account linked again starts with its settings off, "Show on game pages" included. A library that stays private on Steam is deleted after
-7 days, or 8 if Steam cannot be read; the link and the Steam name stay until the unlink. Unlinking a Riot account also removes
-its matches from the owner's posts. A ban or a pending account deletion pauses
+7 days, or 8 if Steam cannot be read; the link and the Steam name stay until the unlink. Unlinking also removes the
+account's matches or games from the owner's posts. A ban or a pending account deletion pauses
 syncing, and the account purge unlinks. If Gaming is down, profiles still list the
 linked accounts, without their data.
 
@@ -740,6 +743,12 @@ Someone with a linked Riot account can add one of their own matches to a post, a
 quote, beside a text or images and never beside a video. The post and its quotes show the
 champion or the traits, the result and the main numbers. If the match can no longer be
 posted, it leaves the composer and the text stays.
+
+Someone with a linked Steam account can add one of its games in the same way, in place of a match.
+The list says in full, above the games, what choosing one agrees to: a copy of its name, the play time and,
+if Achievements is on, the number unlocked, for everyone who can see the post, even when the account
+or its library is hidden. The Steam name never shows. The card links to the game's page when MyTuums
+has one, uses its cover or a local placeholder, and says when the numbers were read. Without either number it says "In library".
 
 Settings, its Riot linking dialog, the matches dialog, the composer's match picker and the legal notice carry Riot's
 disclaimer.

@@ -10,6 +10,7 @@ import { toast } from "sonner";
 import {
   completeGamingLink,
   createMatchCard,
+  createSteamGameCard,
   refreshGamingAccount,
   removeGamingAccount,
   startGamingLink,
@@ -18,6 +19,7 @@ import {
 import type {
   CompleteGamingLinkBody,
   CreateMatchCard201,
+  CreateSteamGameCard201,
   GetUserGaming200,
   ListGamingAccounts200,
   RefreshGamingAccount202,
@@ -148,6 +150,12 @@ function dropOwnGameData(queryClient: QueryClient): void {
   refetchProfiles(queryClient);
 }
 
+/** Open feeds and threads: a post's match, game or achievement counts are gone. */
+function refetchPosts(queryClient: QueryClient): void {
+  void queryClient.invalidateQueries({ queryKey: postListQueryKeyPrefix });
+  void queryClient.invalidateQueries({ queryKey: threadQueryKeyPrefix });
+}
+
 function setAccounts(
   queryClient: QueryClient,
   update: (accounts: GamingAccount[]) => GamingAccount[],
@@ -210,6 +218,8 @@ export const updateGamingAccountAtom = atomWithMutation<
         accounts.map((account) => (account.linkId === saved.linkId ? saved : account)),
       );
       dropOwnGameData(queryClient);
+      // The counts on its games in posts went with the setting.
+      if (before?.syncAchievements && !saved.syncAchievements) refetchPosts(queryClient);
     },
   };
 });
@@ -228,9 +238,8 @@ export const removeGamingAccountAtom = atomWithMutation<
         accounts.filter((account) => account.linkId !== linkId),
       );
       dropOwnGameData(queryClient);
-      // The matches this account had in posts went with it.
-      void queryClient.invalidateQueries({ queryKey: postListQueryKeyPrefix });
-      void queryClient.invalidateQueries({ queryKey: threadQueryKeyPrefix });
+      // The matches or games this account had in posts went with it.
+      refetchPosts(queryClient);
     },
   };
 });
@@ -257,6 +266,15 @@ export const createMatchCardAtom = atomWithMutation<
   Error
 >(() => ({
   mutationFn: ({ linkId, matchId }) => createMatchCard(linkId, { matchId }),
+}));
+
+/** The same for one game of an own Steam account. */
+export const createSteamGameCardAtom = atomWithMutation<
+  CreateSteamGameCard201,
+  { linkId: string; appId: number },
+  Error
+>(() => ({
+  mutationFn: ({ linkId, appId }) => createSteamGameCard(linkId, { appId }),
 }));
 
 /** Sweeps the viewer-relative families at sign-out — see the module doc. */

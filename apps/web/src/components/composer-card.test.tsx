@@ -4,50 +4,63 @@ import userEvent from "@testing-library/user-event";
 import { RestApiError } from "@/api/rest-client";
 import { composerDraftAtom } from "@/atoms/composer";
 import {
-  clearMatchDrafts,
-  matchDraftAtomFamily,
+  clearPostCardDrafts,
+  postCardDraftAtomFamily,
   publishPost,
-  type MatchDraft,
-} from "@/atoms/match-draft";
+  type PostCardDraft,
+} from "@/atoms/post-card-draft";
 import { videoDraftAtomFamily } from "@/atoms/video-upload";
 import { PostComposer } from "@/components/post-composer";
 import { queryClient } from "@/lib/query-client";
 import { store } from "@/lib/store";
 import { m } from "@/paraglide/messages.js";
 import { lolMatch, postMatch } from "@/test/match-fixtures";
+import { steamGame } from "@/test/steam-fixtures";
 import { installPostRest, postRest } from "@/test/post-rest";
 import { renderWithProviders } from "@/test/render";
 
 /** What the gaming routes answer in this file, and what they were asked. */
-let provider: "steam" | "riot";
+let accounts: { linkId: string; provider: "steam" | "riot"; displayName: string }[];
+let asked: string[];
 let mint: () => Promise<object>;
 let minted: { url: string; body: RequestInit["body"] }[];
 
 installPostRest((url, { method, body }) => {
-  if (url.endsWith("/me/gaming-accounts"))
-    return Promise.resolve({ items: [{ linkId: "link-1", provider, displayName: "Faker#KR1" }] });
+  if (url.endsWith("/me/gaming-accounts")) return Promise.resolve({ items: accounts });
   if (url.includes("/me/gaming-accounts/matches"))
     return Promise.resolve({
       status: "ok",
       items: [{ linkId: "link-1", card: lolMatch() }],
       nextCursor: null,
     });
-  if (method === "POST" && url.endsWith("/match-cards")) {
+  if (url.includes("/steam-library")) {
+    asked.push(url);
+    return Promise.resolve({
+      items: [{ ...steamGame(), playtime2wMinutes: 0, lastPlayedAt: null }],
+      nextCursor: null,
+      sync: { status: "ok", lastSyncedAt: null, nextRefreshAt: null },
+    });
+  }
+  if (method === "POST" && /\/(match|steam-game)-cards$/.test(url)) {
     minted.push({ url, body });
     return mint();
   }
   return Promise.resolve({ items: [] });
 });
 
-const refused = () =>
+const RIOT = { linkId: "link-1", provider: "riot", displayName: "Faker#KR1" } as const;
+const STEAM = { linkId: "link-2", provider: "steam", displayName: "Gordon" } as const;
+
+const refused = (subject = "match", reason = "MATCH_CARD_INVALID") =>
   new RestApiError(400, {
     code: "BAD_REQUEST",
-    message: "This match can no longer be posted. Choose it again.",
-    details: { reason: "MATCH_CARD_INVALID" },
+    message: `This ${subject} can no longer be posted. Choose it again.`,
+    details: { reason },
   });
 
 beforeEach(() => {
-  provider = "riot";
+  accounts = [RIOT];
+  asked = [];
   minted = [];
   mint = () =>
     Promise.resolve({
@@ -62,7 +75,7 @@ beforeEach(() => {
 // The app's own store, which publishing clears the draft through.
 afterEach(() => {
   act(() => {
-    clearMatchDrafts();
+    clearPostCardDrafts();
     store.set(composerDraftAtom, "");
     store.set(videoDraftAtomFamily("post"), null);
   });
@@ -83,7 +96,7 @@ async function chooseMatch(user: ReturnType<typeof userEvent.setup>) {
 
 describe("a match in the composer", () => {
   it("is offered only to someone who linked a Riot account", async () => {
-    provider = "steam";
+    accounts = [STEAM];
     await renderComposer();
     await waitFor(() =>
       expect(queryClient.getQueryData(["/api/v1/me/gaming-accounts"])).toBeDefined(),
@@ -179,33 +192,33 @@ describe("a match in the composer", () => {
     expect(screen.getByRole("textbox")).toHaveValue("Still here");
   });
 
-  const draftOf = (token: string): MatchDraft => ({
+  const draftOf = (token: string): PostCardDraft => ({
     linkId: "link-1",
     token,
     matchCard: postMatch(lolMatch()),
   });
   it.each([
-    ["removed", null, () => store.set(matchDraftAtomFamily("post"), null)],
+    ["removed", null, () => store.set(postCardDraftAtomFamily("post"), null)],
     [
       "replaced",
       "token-other",
-      () => store.set(matchDraftAtomFamily("post"), draftOf("token-other")),
+      () => store.set(postCardDraftAtomFamily("post"), draftOf("token-other")),
     ],
     [
       "dropped by a sign-out, with the next person's in its place",
       "token-other",
       () => {
-        clearMatchDrafts();
-        store.set(matchDraftAtomFamily("post"), draftOf("token-other"));
+        clearPostCardDrafts();
+        store.set(postCardDraftAtomFamily("post"), draftOf("token-other"));
       },
     ],
   ])("is not renewed over one that was %s meanwhile", async (_name, left, change) => {
     const publish = () => publishPost("post", { content: "Slow", matchCardToken: "token-old" });
-    const current = () => store.get(matchDraftAtomFamily("post"))?.token ?? null;
+    const current = () => store.get(postCardDraftAtomFamily("post"))?.token ?? null;
 
     // While the new token is on its way, whether it arrives or not.
     for (const renewed of [{ ...draftOf("token-new"), expiresAt: "" }, null]) {
-      store.set(matchDraftAtomFamily("post"), draftOf("token-old"));
+      store.set(postCardDraftAtomFamily("post"), draftOf("token-old"));
       postRest.create.mockClear();
       postRest.create.mockRejectedValueOnce(refused());
       let answer = () => {};
@@ -225,7 +238,7 @@ describe("a match in the composer", () => {
     }
 
     // While the post itself was on its way: no token is asked for.
-    store.set(matchDraftAtomFamily("post"), draftOf("token-old"));
+    store.set(postCardDraftAtomFamily("post"), draftOf("token-old"));
     minted = [];
     postRest.create.mockImplementationOnce(() => {
       change();
@@ -234,5 +247,78 @@ describe("a match in the composer", () => {
     await expect(publish()).rejects.toThrow(RestApiError);
     expect(minted).toEqual([]);
     expect(current()).toBe(left);
+  });
+});
+
+describe("a Steam game in the composer", () => {
+  const addGame = () => screen.findByRole("button", { name: m.composer_steam_add() });
+  const mintGame = () =>
+    Promise.resolve({
+      token: `token-${minted.length}`,
+      expiresAt: "2026-12-26T00:10:00.000Z",
+      steamGameCard: steamGame(),
+    });
+  const sentGameTokens = () =>
+    postRest.create.mock.calls.map(([{ body }]) => body["steamGameCardToken"]);
+
+  async function chooseGame(user: ReturnType<typeof userEvent.setup>) {
+    await user.click(await addGame());
+    const dialog = await screen.findByRole("dialog", { name: m.composer_steam_add() });
+    const row = await within(dialog).findByRole("button", { name: /Half-Life/ });
+    // The consent this choice is: in view, and read out with the row.
+    expect(within(dialog).getByText(m.composer_steam_consent(), { exact: false })).toBeVisible();
+    expect(within(dialog).getByRole("link", { name: m.legal_privacy_policy() })).toBeVisible();
+    expect(row).toHaveAccessibleDescription(
+      `${m.composer_steam_consent()} ${m.legal_privacy_policy()}`,
+    );
+    await user.click(row);
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  }
+
+  it("is offered only to someone who linked a Steam account", async () => {
+    await renderComposer();
+    await addMatch();
+    expect(screen.queryByRole("button", { name: m.composer_steam_add() })).toBeNull();
+  });
+
+  it("asks which account only when there are several, and lists its latest games", async () => {
+    accounts = [STEAM, { ...STEAM, linkId: "link-3", displayName: "Alyx" }];
+    await renderComposer();
+    const user = userEvent.setup();
+    await user.click(await addGame());
+    const account = await screen.findByRole("combobox", { name: m.composer_steam_account() });
+    await screen.findByRole("button", { name: /Half-Life/ });
+    await user.click(account);
+    await user.click(await screen.findByRole("option", { name: "Alyx" }));
+    await waitFor(() => expect(asked).toHaveLength(2));
+    for (const [index, linkId] of ["link-2", "link-3"].entries()) {
+      expect(asked[index]).toContain(`linkId=${linkId}&sort=recent`);
+    }
+  });
+
+  it("takes the place of a match, travels as a token, and is renewed once when refused", async () => {
+    accounts = [RIOT, STEAM];
+    postRest.create.mockRejectedValueOnce(refused("game", "STEAM_GAME_CARD_INVALID"));
+    await renderComposer();
+    const user = userEvent.setup();
+    await chooseMatch(user);
+    mint = mintGame;
+    await chooseGame(user);
+    expect(screen.queryByText("Wukong")).toBeNull();
+    // A link would change the page behind the draft.
+    expect(screen.queryByRole("link", { name: "Half-Life" })).toBeNull();
+    expect(screen.getByText(m.composer_steam_needs_body())).toBeInTheDocument();
+
+    await user.type(screen.getByRole("textbox"), "Again");
+    await user.click(publishButton());
+    await waitFor(() => expect(screen.queryByText("Half-Life")).toBeNull());
+    expect(sentGameTokens()).toEqual(["token-2", "token-3"]);
+    expect(sentTokens()).toEqual([undefined, undefined]);
+    expect(minted.slice(1)).toEqual(
+      Array.from({ length: 2 }, () => ({
+        url: "/api/v1/me/gaming-accounts/link-2/steam-game-cards",
+        body: JSON.stringify({ appId: 70 }),
+      })),
+    );
   });
 });

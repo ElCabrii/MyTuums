@@ -5,6 +5,7 @@ import { isWritesBlocked } from "@my-tuums/api/maintenance";
 import {
   createAppealTokenSigner,
   createMatchCardTokenSigner,
+  createSteamGameCardTokenSigner,
   createR2Storage,
   createStreamService,
   type ApiServices,
@@ -103,6 +104,7 @@ async function application(env: PgApplicationEnv) {
     appealToken: createAppealTokenSigner(config.APPEAL_TOKEN_SECRET),
     // The same secret: each token names its purpose, so neither passes for the other.
     matchCardToken: createMatchCardTokenSigner(config.APPEAL_TOKEN_SECRET),
+    steamGameCardToken: createSteamGameCardTokenSigner(config.APPEAL_TOKEN_SECRET),
     gaming: env.GAMING_API,
     webPushPublicKey: config.WEB_PUSH_PUBLIC_KEY,
     messageHub: env.MESSAGE_HUB,

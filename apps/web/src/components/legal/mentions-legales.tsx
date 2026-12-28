@@ -62,6 +62,7 @@ export function MentionsLegales() {
         {m.legal_notice_s4_p2_after()}
       </p>
       <RiotDisclaimer />
+      <p>{m.legal_notice_steam()}</p>
 
       <h2>{m.legal_notice_s5_title()}</h2>
       <p>

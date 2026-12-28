@@ -4,6 +4,7 @@ import type { PgDatabase } from "@my-tuums/db";
 import { post, postAttachment, user } from "@my-tuums/db/schema";
 import { insertPostMatchCard } from "./match-card.js";
 import { claimPostMediaUpload } from "./post-media-upload.js";
+import { insertPostSteamGameCard } from "./steam-game-card.js";
 import { withTransactionRetry, type PgTx } from "./transactions.js";
 import { invisibleAuthorOf, privatePostHiddenOf } from "./visibility.js";
 
@@ -37,6 +38,7 @@ export interface PublishPostArgs {
   attachments: PublishAttachment[];
   imageUpload?: boolean;
   matchCard?: Parameters<typeof insertPostMatchCard>[2] | null;
+  steamGameCard?: Parameters<typeof insertPostSteamGameCard>[2] | null;
 }
 
 export interface CreatedPost {
@@ -207,6 +209,7 @@ export async function publishPost(db: PgDatabase, args: PublishPostArgs): Promis
 
       const created = await insertPostRows(tx, args, notices);
       if (args.matchCard) await insertPostMatchCard(tx, args.postId, args.matchCard);
+      if (args.steamGameCard) await insertPostSteamGameCard(tx, args.postId, args.steamGameCard);
       return created;
     }),
   );

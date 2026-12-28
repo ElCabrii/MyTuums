@@ -10,7 +10,11 @@ import type { GamingAccount } from "@/atoms/gaming";
 import { sessionAtom } from "@/atoms/session";
 import { GamingAccounts } from "@/components/settings/gaming-accounts";
 import { RIOT_DISCLAIMER } from "@/components/riot-disclaimer";
-import { gamingAccountsQueryOptions } from "@/lib/query-definitions";
+import {
+  gamingAccountsQueryOptions,
+  postListQueryKeyPrefix,
+  threadQueryKeyPrefix,
+} from "@/lib/query-definitions";
 import { m } from "@/paraglide/messages.js";
 import { setTestSession, signedInSession } from "@/test/auth-fixture";
 import { createTestQueryClient } from "@/test/factories";
@@ -362,6 +366,30 @@ describe("GamingAccounts", () => {
       m.settings_gaming_saved(),
       m.settings_gaming_saved(),
     ]);
+  });
+
+  it("asks for posts again only when achievements are turned off, which erases their counts", async () => {
+    const queryClient = createTestQueryClient();
+    const keys = [
+      [...postListQueryKeyPrefix, { limit: 20 }],
+      [...threadQueryKeyPrefix, "post-1"],
+    ];
+    for (const key of keys) queryClient.setQueryData(key, {});
+    const stale = () => keys.map((key) => queryClient.getQueryState(key)?.isInvalidated);
+    await renderSection([account()], queryClient);
+    const user = userEvent.setup();
+    await user.click(rowButton(m.settings_linked_manage(), "Gordon"));
+    const save = screen.getByRole("button", { name: m.common_save() });
+    for (const syncAchievements of [true, false]) {
+      expect(stale()).toEqual([false, false]);
+      rest.mockResolvedValue(account({ syncAchievements }));
+      await user.click(
+        screen.getByRole("switch", { name: m.settings_gaming_achievements_label() }),
+      );
+      await user.click(save);
+      await waitFor(() => expect(save).toBeDisabled());
+    }
+    expect(stale()).toEqual([true, true]);
   });
 
   it("counts down a refused refresh on the row that asked", async () => {

@@ -536,7 +536,7 @@ To follow one failure, search its `x-request-id` response header as `requestId`.
   repaired by the check itself and appears in no count. An `outdated` that returns every day is a
   revision above two billion, which Core does not follow.
   `ended` counts the links that people ended in Gaming, by an opt-out: they are deleted here with
-  their posted match cards. That is normal and stays at `info`.
+  the match cards or Steam games they posted. That is normal and stays at `info`.
 - `unavailable`: Gaming gave no answer in four tries of one step, over about four minutes. An outage
   while listing unlinks nothing; one while checking settings keeps what was done so far. The
   next day starts over. `unbound`: there is no `GAMING_API` binding.
@@ -740,6 +740,13 @@ links to 200. Deploy Gaming first again: it changes nothing for an older Core. I
 back to `1.3.0`, up to 10 links still work. Above that the section is missing, and `gaming_call_failed` logs
 `outcome = invalid_argument` with `method = getGameData`. If Core rolls back to `0.14.0`, the
 columns stay unused and nobody is shown; the consents hold when it returns.
+
+A Steam game in a post needs contract `1.5.0`, which adds `appId` to `getSteamLibrary`. Deploy Gaming first: it
+changes nothing for an older Core. If Core ships first, or Gaming rolls back to `1.4.0`, adding a game usually answers 404
+"No such game"; posts, feeds and games already posted are unaffected. If Core rolls back to `0.15.0`, the cards are
+not shown but stay stored, and migration `0022`'s triggers still erase them on an unlink, a deletion or achievements turned
+off, because they live in the database. On preview, check with a real Steam account: post a game MyTuums has a page for and
+one it has not, open the post signed out, turn achievements off, unlink.
 
 ### Stopping the permanent erasures
 

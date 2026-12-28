@@ -117,9 +117,9 @@ export function clearViewerState(queryClient: QueryClient): void {
 
   sweepFamily(
     "match_draft",
-    () => import("@/atoms/match-draft"),
-    ({ clearMatchDrafts }) => {
-      clearMatchDrafts();
+    () => import("@/atoms/post-card-draft"),
+    ({ clearPostCardDrafts }) => {
+      clearPostCardDrafts();
     },
   );
   sweepFamily(

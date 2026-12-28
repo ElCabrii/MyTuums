@@ -3,6 +3,7 @@ import type { Context as HonoContext, MiddlewareHandler } from "hono";
 import { AppError } from "../../errors.js";
 import {
   completeGamingLink,
+  createSteamGameCardToken,
   listGamingAccounts,
   readFollowedGamePlayers,
   readOwnGameData,
@@ -24,9 +25,11 @@ import {
 import { RATE_LIMITS } from "../../rate-limit.js";
 import { wirePostMatchCard } from "../match-card.js";
 import { memberGates, type RestEnv } from "../middleware.js";
+import { wirePostSteamGameCard } from "../steam-game-card.js";
 import {
   completeGamingLinkRoute,
   createMatchCardRoute,
+  createSteamGameCardRoute,
   followedGamePlayersRoute,
   listGamingAccountsRoute,
   ownGameDataRoute,
@@ -192,6 +195,25 @@ export function registerGamingRoutes(app: OpenAPIHono<RestEnv>) {
     );
     return c.json(
       { token, expiresAt: expiresAt.toISOString(), matchCard: wirePostMatchCard(matchCard) },
+      201,
+    );
+  });
+
+  app.openapi({ ...createSteamGameCardRoute, middleware: protectedRead }, async (c) => {
+    const { db, gaming, userId } = caller(c);
+    const { steamGameCard, token, expiresAt } = await createSteamGameCardToken(
+      db,
+      gaming,
+      c.get("services").steamGameCardToken,
+      { userId, linkId: c.req.valid("param").linkId, appId: c.req.valid("json").appId },
+    );
+    c.header("Cache-Control", "private, no-store");
+    return c.json(
+      {
+        token,
+        expiresAt: expiresAt.toISOString(),
+        steamGameCard: wirePostSteamGameCard(steamGameCard),
+      },
       201,
     );
   });

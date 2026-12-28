@@ -365,6 +365,66 @@
               "card"
             ]
           },
+          "steamGameCard": {
+            "type": "object",
+            "nullable": true,
+            "properties": {
+              "appId": {
+                "type": "integer"
+              },
+              "name": {
+                "type": "string"
+              },
+              "playtimeMinutes": {
+                "type": "integer"
+              },
+              "achievements": {
+                "type": "object",
+                "nullable": true,
+                "properties": {
+                  "unlocked": {
+                    "type": "integer"
+                  },
+                  "total": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "unlocked",
+                  "total"
+                ]
+              },
+              "capturedAt": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "game": {
+                "type": "object",
+                "nullable": true,
+                "properties": {
+                  "slug": {
+                    "type": "string"
+                  },
+                  "coverMediaPath": {
+                    "type": "string",
+                    "nullable": true
+                  }
+                },
+                "required": [
+                  "slug",
+                  "coverMediaPath"
+                ]
+              }
+            },
+            "required": [
+              "appId",
+              "name",
+              "playtimeMinutes",
+              "achievements",
+              "capturedAt",
+              "game"
+            ]
+          },
           "author": {
             "type": "object",
             "properties": {
@@ -632,6 +692,66 @@
                   "card"
                 ]
               },
+              "steamGameCard": {
+                "type": "object",
+                "nullable": true,
+                "properties": {
+                  "appId": {
+                    "type": "integer"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "playtimeMinutes": {
+                    "type": "integer"
+                  },
+                  "achievements": {
+                    "type": "object",
+                    "nullable": true,
+                    "properties": {
+                      "unlocked": {
+                        "type": "integer"
+                      },
+                      "total": {
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "unlocked",
+                      "total"
+                    ]
+                  },
+                  "capturedAt": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "game": {
+                    "type": "object",
+                    "nullable": true,
+                    "properties": {
+                      "slug": {
+                        "type": "string"
+                      },
+                      "coverMediaPath": {
+                        "type": "string",
+                        "nullable": true
+                      }
+                    },
+                    "required": [
+                      "slug",
+                      "coverMediaPath"
+                    ]
+                  }
+                },
+                "required": [
+                  "appId",
+                  "name",
+                  "playtimeMinutes",
+                  "achievements",
+                  "capturedAt",
+                  "game"
+                ]
+              },
               "author": {
                 "type": "object",
                 "properties": {
@@ -672,6 +792,7 @@
               "removedReason",
               "attachments",
               "matchCard",
+              "steamGameCard",
               "author"
             ]
           },
@@ -694,6 +815,7 @@
           "quotedPostId",
           "attachments",
           "matchCard",
+          "steamGameCard",
           "author",
           "likeCount",
           "replyCount",
@@ -1031,6 +1153,66 @@
               "card"
             ]
           },
+          "steamGameCard": {
+            "type": "object",
+            "nullable": true,
+            "properties": {
+              "appId": {
+                "type": "integer"
+              },
+              "name": {
+                "type": "string"
+              },
+              "playtimeMinutes": {
+                "type": "integer"
+              },
+              "achievements": {
+                "type": "object",
+                "nullable": true,
+                "properties": {
+                  "unlocked": {
+                    "type": "integer"
+                  },
+                  "total": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "unlocked",
+                  "total"
+                ]
+              },
+              "capturedAt": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "game": {
+                "type": "object",
+                "nullable": true,
+                "properties": {
+                  "slug": {
+                    "type": "string"
+                  },
+                  "coverMediaPath": {
+                    "type": "string",
+                    "nullable": true
+                  }
+                },
+                "required": [
+                  "slug",
+                  "coverMediaPath"
+                ]
+              }
+            },
+            "required": [
+              "appId",
+              "name",
+              "playtimeMinutes",
+              "achievements",
+              "capturedAt",
+              "game"
+            ]
+          },
           "author": {
             "type": "object",
             "properties": {
@@ -1298,6 +1480,66 @@
                   "card"
                 ]
               },
+              "steamGameCard": {
+                "type": "object",
+                "nullable": true,
+                "properties": {
+                  "appId": {
+                    "type": "integer"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "playtimeMinutes": {
+                    "type": "integer"
+                  },
+                  "achievements": {
+                    "type": "object",
+                    "nullable": true,
+                    "properties": {
+                      "unlocked": {
+                        "type": "integer"
+                      },
+                      "total": {
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "unlocked",
+                      "total"
+                    ]
+                  },
+                  "capturedAt": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "game": {
+                    "type": "object",
+                    "nullable": true,
+                    "properties": {
+                      "slug": {
+                        "type": "string"
+                      },
+                      "coverMediaPath": {
+                        "type": "string",
+                        "nullable": true
+                      }
+                    },
+                    "required": [
+                      "slug",
+                      "coverMediaPath"
+                    ]
+                  }
+                },
+                "required": [
+                  "appId",
+                  "name",
+                  "playtimeMinutes",
+                  "achievements",
+                  "capturedAt",
+                  "game"
+                ]
+              },
               "author": {
                 "type": "object",
                 "properties": {
@@ -1338,6 +1580,7 @@
               "removedReason",
               "attachments",
               "matchCard",
+              "steamGameCard",
               "author"
             ]
           },
@@ -1364,6 +1607,7 @@
           "quotedPostId",
           "attachments",
           "matchCard",
+          "steamGameCard",
           "author",
           "likeCount",
           "replyCount",
@@ -1523,6 +1767,66 @@
               "card"
             ]
           },
+          "steamGameCard": {
+            "type": "object",
+            "nullable": true,
+            "properties": {
+              "appId": {
+                "type": "integer"
+              },
+              "name": {
+                "type": "string"
+              },
+              "playtimeMinutes": {
+                "type": "integer"
+              },
+              "achievements": {
+                "type": "object",
+                "nullable": true,
+                "properties": {
+                  "unlocked": {
+                    "type": "integer"
+                  },
+                  "total": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "unlocked",
+                  "total"
+                ]
+              },
+              "capturedAt": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "game": {
+                "type": "object",
+                "nullable": true,
+                "properties": {
+                  "slug": {
+                    "type": "string"
+                  },
+                  "coverMediaPath": {
+                    "type": "string",
+                    "nullable": true
+                  }
+                },
+                "required": [
+                  "slug",
+                  "coverMediaPath"
+                ]
+              }
+            },
+            "required": [
+              "appId",
+              "name",
+              "playtimeMinutes",
+              "achievements",
+              "capturedAt",
+              "game"
+            ]
+          },
           "author": {
             "type": "object",
             "properties": {
@@ -1600,6 +1904,7 @@
           "quotedPostId",
           "attachments",
           "matchCard",
+          "steamGameCard",
           "author",
           "likeCount",
           "replyCount",
@@ -1756,6 +2061,66 @@
               "card"
             ]
           },
+          "steamGameCard": {
+            "type": "object",
+            "nullable": true,
+            "properties": {
+              "appId": {
+                "type": "integer"
+              },
+              "name": {
+                "type": "string"
+              },
+              "playtimeMinutes": {
+                "type": "integer"
+              },
+              "achievements": {
+                "type": "object",
+                "nullable": true,
+                "properties": {
+                  "unlocked": {
+                    "type": "integer"
+                  },
+                  "total": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "unlocked",
+                  "total"
+                ]
+              },
+              "capturedAt": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "game": {
+                "type": "object",
+                "nullable": true,
+                "properties": {
+                  "slug": {
+                    "type": "string"
+                  },
+                  "coverMediaPath": {
+                    "type": "string",
+                    "nullable": true
+                  }
+                },
+                "required": [
+                  "slug",
+                  "coverMediaPath"
+                ]
+              }
+            },
+            "required": [
+              "appId",
+              "name",
+              "playtimeMinutes",
+              "achievements",
+              "capturedAt",
+              "game"
+            ]
+          },
           "author": {
             "type": "object",
             "properties": {
@@ -1823,6 +2188,7 @@
           "quotedPostId",
           "attachments",
           "matchCard",
+          "steamGameCard",
           "author",
           "likeCount",
           "replyCount",
@@ -4331,6 +4697,66 @@
                               "card"
                             ]
                           },
+                          "steamGameCard": {
+                            "type": "object",
+                            "nullable": true,
+                            "properties": {
+                              "appId": {
+                                "type": "integer"
+                              },
+                              "name": {
+                                "type": "string"
+                              },
+                              "playtimeMinutes": {
+                                "type": "integer"
+                              },
+                              "achievements": {
+                                "type": "object",
+                                "nullable": true,
+                                "properties": {
+                                  "unlocked": {
+                                    "type": "integer"
+                                  },
+                                  "total": {
+                                    "type": "integer"
+                                  }
+                                },
+                                "required": [
+                                  "unlocked",
+                                  "total"
+                                ]
+                              },
+                              "capturedAt": {
+                                "type": "string",
+                                "format": "date-time"
+                              },
+                              "game": {
+                                "type": "object",
+                                "nullable": true,
+                                "properties": {
+                                  "slug": {
+                                    "type": "string"
+                                  },
+                                  "coverMediaPath": {
+                                    "type": "string",
+                                    "nullable": true
+                                  }
+                                },
+                                "required": [
+                                  "slug",
+                                  "coverMediaPath"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "appId",
+                              "name",
+                              "playtimeMinutes",
+                              "achievements",
+                              "capturedAt",
+                              "game"
+                            ]
+                          },
                           "author": {
                             "type": "object",
                             "properties": {
@@ -4564,6 +4990,66 @@
                                   "card"
                                 ]
                               },
+                              "steamGameCard": {
+                                "type": "object",
+                                "nullable": true,
+                                "properties": {
+                                  "appId": {
+                                    "type": "integer"
+                                  },
+                                  "name": {
+                                    "type": "string"
+                                  },
+                                  "playtimeMinutes": {
+                                    "type": "integer"
+                                  },
+                                  "achievements": {
+                                    "type": "object",
+                                    "nullable": true,
+                                    "properties": {
+                                      "unlocked": {
+                                        "type": "integer"
+                                      },
+                                      "total": {
+                                        "type": "integer"
+                                      }
+                                    },
+                                    "required": [
+                                      "unlocked",
+                                      "total"
+                                    ]
+                                  },
+                                  "capturedAt": {
+                                    "type": "string",
+                                    "format": "date-time"
+                                  },
+                                  "game": {
+                                    "type": "object",
+                                    "nullable": true,
+                                    "properties": {
+                                      "slug": {
+                                        "type": "string"
+                                      },
+                                      "coverMediaPath": {
+                                        "type": "string",
+                                        "nullable": true
+                                      }
+                                    },
+                                    "required": [
+                                      "slug",
+                                      "coverMediaPath"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "appId",
+                                  "name",
+                                  "playtimeMinutes",
+                                  "achievements",
+                                  "capturedAt",
+                                  "game"
+                                ]
+                              },
                               "author": {
                                 "type": "object",
                                 "properties": {
@@ -4604,6 +5090,7 @@
                               "removedReason",
                               "attachments",
                               "matchCard",
+                              "steamGameCard",
                               "author"
                             ]
                           },
@@ -4626,6 +5113,7 @@
                           "quotedPostId",
                           "attachments",
                           "matchCard",
+                          "steamGameCard",
                           "author",
                           "likeCount",
                           "replyCount",
@@ -14443,6 +14931,10 @@
                     "type": "boolean"
                   },
                   "matchCardToken": {
+                    "type": "string",
+                    "maxLength": 16384
+                  },
+                  "steamGameCardToken": {
                     "type": "string",
                     "maxLength": 16384
                   }
@@ -37411,6 +37903,409 @@
           },
           "404": {
             "description": "No such linked Riot account, or no such match",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "BAD_REQUEST",
+                            "UNAUTHORIZED",
+                            "FORBIDDEN",
+                            "NOT_FOUND",
+                            "CONFLICT",
+                            "PRECONDITION_FAILED",
+                            "TOO_MANY_REQUESTS",
+                            "PAYLOAD_TOO_LARGE",
+                            "NOT_IMPLEMENTED",
+                            "SERVICE_UNAVAILABLE",
+                            "INTERNAL_SERVER_ERROR"
+                          ]
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "nullable": true
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "BAD_REQUEST",
+                            "UNAUTHORIZED",
+                            "FORBIDDEN",
+                            "NOT_FOUND",
+                            "CONFLICT",
+                            "PRECONDITION_FAILED",
+                            "TOO_MANY_REQUESTS",
+                            "PAYLOAD_TOO_LARGE",
+                            "NOT_IMPLEMENTED",
+                            "SERVICE_UNAVAILABLE",
+                            "INTERNAL_SERVER_ERROR"
+                          ]
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "nullable": true
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Gaming is unavailable (`GAMING_UNAVAILABLE`), or writes are paused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "BAD_REQUEST",
+                            "UNAUTHORIZED",
+                            "FORBIDDEN",
+                            "NOT_FOUND",
+                            "CONFLICT",
+                            "PRECONDITION_FAILED",
+                            "TOO_MANY_REQUESTS",
+                            "PAYLOAD_TOO_LARGE",
+                            "NOT_IMPLEMENTED",
+                            "SERVICE_UNAVAILABLE",
+                            "INTERNAL_SERVER_ERROR"
+                          ]
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "nullable": true
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/me/gaming-accounts/{linkId}/steam-game-cards": {
+      "post": {
+        "operationId": "createSteamGameCard",
+        "summary": "Get one of the signed-in user's Steam games ready to post",
+        "description": "Choosing a game is the owner's consent to show it, its play time and, while `syncAchievements` is on, its achievement counts to everyone who can see the post, so show the consent text before this call. Answers the card and a signed token for `createPost`, valid for ten minutes. Nothing is stored until the post is created.",
+        "tags": [
+          "gaming"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "required": true,
+            "name": "linkId",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "appId": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 2147483647
+                  }
+                },
+                "required": [
+                  "appId"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The card and its token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "token": {
+                      "type": "string"
+                    },
+                    "expiresAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "steamGameCard": {
+                      "type": "object",
+                      "properties": {
+                        "appId": {
+                          "type": "integer"
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "playtimeMinutes": {
+                          "type": "integer"
+                        },
+                        "achievements": {
+                          "type": "object",
+                          "nullable": true,
+                          "properties": {
+                            "unlocked": {
+                              "type": "integer"
+                            },
+                            "total": {
+                              "type": "integer"
+                            }
+                          },
+                          "required": [
+                            "unlocked",
+                            "total"
+                          ]
+                        },
+                        "capturedAt": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "game": {
+                          "type": "object",
+                          "nullable": true,
+                          "properties": {
+                            "slug": {
+                              "type": "string"
+                            },
+                            "coverMediaPath": {
+                              "type": "string",
+                              "nullable": true
+                            }
+                          },
+                          "required": [
+                            "slug",
+                            "coverMediaPath"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "appId",
+                        "name",
+                        "playtimeMinutes",
+                        "achievements",
+                        "capturedAt",
+                        "game"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "token",
+                    "expiresAt",
+                    "steamGameCard"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed input (including a NUL character)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "BAD_REQUEST",
+                            "UNAUTHORIZED",
+                            "FORBIDDEN",
+                            "NOT_FOUND",
+                            "CONFLICT",
+                            "PRECONDITION_FAILED",
+                            "TOO_MANY_REQUESTS",
+                            "PAYLOAD_TOO_LARGE",
+                            "NOT_IMPLEMENTED",
+                            "SERVICE_UNAVAILABLE",
+                            "INTERNAL_SERVER_ERROR"
+                          ]
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "nullable": true
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "BAD_REQUEST",
+                            "UNAUTHORIZED",
+                            "FORBIDDEN",
+                            "NOT_FOUND",
+                            "CONFLICT",
+                            "PRECONDITION_FAILED",
+                            "TOO_MANY_REQUESTS",
+                            "PAYLOAD_TOO_LARGE",
+                            "NOT_IMPLEMENTED",
+                            "SERVICE_UNAVAILABLE",
+                            "INTERNAL_SERVER_ERROR"
+                          ]
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "nullable": true
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Cross-origin write refused, consent/onboarding/ban outstanding, or the account is being deleted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "BAD_REQUEST",
+                            "UNAUTHORIZED",
+                            "FORBIDDEN",
+                            "NOT_FOUND",
+                            "CONFLICT",
+                            "PRECONDITION_FAILED",
+                            "TOO_MANY_REQUESTS",
+                            "PAYLOAD_TOO_LARGE",
+                            "NOT_IMPLEMENTED",
+                            "SERVICE_UNAVAILABLE",
+                            "INTERNAL_SERVER_ERROR"
+                          ]
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "nullable": true
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such linked Steam account, or no such game in its library",
             "content": {
               "application/json": {
                 "schema": {

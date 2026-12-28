@@ -29,6 +29,8 @@ export const createPostFields = {
   isPrivate: z.boolean().optional(),
   /** From `createMatchCardToken`: the match to show under the post. */
   matchCardToken: z.string().max(MATCH_CARD_TOKEN_MAX_LENGTH).optional(),
+  /** From `createSteamGameCardToken`: the Steam game to show instead of a match. */
+  steamGameCardToken: z.string().max(MATCH_CARD_TOKEN_MAX_LENGTH).optional(),
 };
 export const createPostInput = z.object(createPostFields);
 
@@ -40,10 +42,11 @@ export function checkPostCreate(
     attachments,
     videoId,
     matchCardToken,
+    steamGameCardToken,
   }: z.output<typeof createPostInput>,
   ctx: z.RefinementCtx,
 ) {
-  // A match card alone is not a post: unlinking deletes the card and would leave nothing.
+  // A card alone is not a post: unlinking deletes the card and would leave nothing.
   if (!content && !attachments.length && !videoId) {
     ctx.addIssue({ code: "custom", message: "Post cannot be empty.", path: ["content"] });
   }
@@ -68,6 +71,21 @@ export function checkPostCreate(
       code: "custom",
       message: "A post with a video cannot show a match.",
       path: ["matchCardToken"],
+    });
+  }
+  // The same wait would keep achievement counts after they were turned off.
+  if (videoId && steamGameCardToken) {
+    ctx.addIssue({
+      code: "custom",
+      message: "A post with a video cannot show a game.",
+      path: ["steamGameCardToken"],
+    });
+  }
+  if (matchCardToken && steamGameCardToken) {
+    ctx.addIssue({
+      code: "custom",
+      message: "A post can show a match or a game, not both.",
+      path: ["steamGameCardToken"],
     });
   }
 }

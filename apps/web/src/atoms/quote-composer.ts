@@ -6,7 +6,7 @@ import type { CreatePostBody } from "@/api/generated/model";
 import { postListQueryKeyPrefix } from "@/lib/query-definitions";
 import { store } from "@/lib/store";
 import { isStillAuthor, viewerIdAtom } from "@/atoms/session";
-import { clearMatchDraft, publishPost } from "@/atoms/match-draft";
+import { clearPostCardDraft, publishPost } from "@/atoms/post-card-draft";
 import { clearVideoDraft } from "@/atoms/video-upload";
 import type { ComposerAttachment } from "./composer.js";
 
@@ -58,7 +58,7 @@ export const createQuoteAtom = atomWithMutation<
         store.set(quoteDraftAtom, "");
         store.set(quoteAttachmentsAtom, []);
         clearVideoDraft("quote-composer");
-        clearMatchDraft("quote-composer");
+        clearPostCardDraft("quote-composer");
         store.set(quoteDialogAtom, null);
       }
 
