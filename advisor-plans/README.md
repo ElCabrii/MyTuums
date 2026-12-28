@@ -2,8 +2,8 @@
 
 Written by the `improve` skill. Separate from `plans/`, which holds the backend
 migration plans. Plans 001–025 are all done; the work that is left is under
-"Findings not yet planned", checked against the code on 2026-12-26 (release
-0.12.0, `f15a9ed9`). Each executor of a new plan: read it fully before starting,
+"Findings not yet planned", checked against the code on 2026-12-28 (release
+0.17.0, `73818e3f`). Each executor of a new plan: read it fully before starting,
 honour its STOP conditions, and update its row when done.
 
 | Run | Date       | Audited commit                             | Effort   | Focus                         | Plans   |
@@ -46,51 +46,61 @@ Status values: TODO | IN PROGRESS | DONE | BLOCKED (with one-line reason) | REJE
 
 ## Findings not yet planned (real — each waits for something)
 
-- **Inbox and count queries that scale with history** (perf, M–L, unmeasured).
-  Measure at realistic row counts before any change. Unread counts are a
-  `count(*)` per conversation from the read cursor on
-  (`unreadMessages` in `packages/api/src/messages.ts`); like, repost and reply
-  counts are a `count(*)` per post (`packages/api/src/posts.ts`); a moderation
-  case loads every report unpaginated (`packages/api/src/moderation-queue.ts`).
-  The inbox preview no longer reads whole conversations: it takes the newest
-  message through `message_conversation_created_idx`.
+- **Post search reads every top-level post when little or nothing matches**
+  (perf, S–M, needs a migration; `searchPosts` in `packages/api/src/search.ts`).
+  Measured on 2026-12-28 on Postgres 18 with about 57,000 top-level posts (100,000
+  posts in all): 135–210 ms, growing with the table. A `pg_trgm` index brings it
+  under 1 ms, but only together with `CREATE STATISTICS` on the same expression:
+  with the index alone, common words got about 35 times slower. Waits for the
+  owner's approval and a check that PlanetScale allows `pg_trgm`. Tracked with the
+  smaller performance follow-ups in issue #574. The same run measured the older
+  worries: unread messages (0.06 ms for a typical user, 7 ms with 16,501 unread),
+  a page of posts with its like, repost and reply counts (1.3–3.6 ms), and a
+  moderation case with 1,000 reports, which is unpaginated but takes 0.8 ms in the
+  database; its cost is the 314 KB answer. #580 (open) proposes faster
+  moderation-queue and message-report video queries.
 - **Push delivery sends at most 25 alerts a minute across all users** (perf, S,
   unmeasured; `packages/api/src/push-delivery.ts`). One busy person can no longer
   delay the others, and a burst on one browser is one alert. What is left is the
   total, and that a notice older than a day is dropped: raise the batch when
   the delivery summary shows it full.
-- **Tests that compare a route with the service it calls** (tests, S): the "REST
-  equals the service" blocks of `rest-search.int.test.ts`,
-  `rest-notifications.int.test.ts` and `rest-users.int.test.ts`. Assert the
-  expected values instead.
-- **Tests that wait on time** (tests, S–M): two race tests in
-  `moderation.regressions.int.test.ts` sleep 200 ms instead of waiting for the
-  lock, and `videos.safety.int.test.ts` asserts that a save beats a cleanup in at
-  least one of six rounds.
-- **Two web tests time out under machine load** (tests, S, investigate):
-  `profile-edit-dialog.test.tsx` and `settings.account.test.tsx` hit their
-  5-second timeout when several suites run at once and pass alone.
-- **Two likes crossing one badge limit at once** (tests, S): no test covers it
-  (`packages/api/src/post-reactions.ts`), as `follows.concurrent.int.test.ts`
-  does for follows.
+- **Web tests can still time out on a very busy machine** (tests, S, investigate).
+  With the four-worker cap, one of two full runs at a load above 20 on 16 cores
+  still failed four tests, among them `composer-pending.test.tsx` and
+  `gaming-callback-page.test.tsx`; the other run passed.
 - **Refused provider sign-ins** (auth): the refused link from Settings (#534) is
   not verified end to end, because no local stack has a synthetic OAuth provider.
   A refused Google One Tap sign-in stays silent on screen (owner decision pending).
-- **An account's email address can be changed** (feature, DONE 2026-12-28, pending
-  owner approval): Settings → Account, confirmed by emailed links
-  ([docs/security.md](../docs/security.md#email-address-change)). An account whose
-  provider sent no address can now add one.
 - **`user.banned` is nullable**, which is why two spellings of "not banned" exist
   (plan 020). NOT NULL needs a migration and the owner's approval.
-- **Lower-confidence items from run 3** (investigate first): a push
-  subscription still bound to another account's live session refuses
-  re-subscribe (`subscribePush` in `packages/api/src/push.ts`); the games-sync
-  lease and its Workflow step timeout are both 30 minutes
-  (`packages/api/src/game-catalog.ts`, `apps/jobs/src/index.ts`); IGDB covers are
-  fully buffered before the size cap and the token request carries the client
-  secret in the query string (`packages/api/src/igdb.ts`).
+- **What is left of run 3's lower-confidence items** (investigated 2026-12-28; the
+  fixes are proposed in open PRs, none merged yet). In #580: IGDB covers are fully
+  buffered before the size cap, and the token request carries the client secret in
+  the query string (`packages/api/src/igdb.ts`); the retries of a games sync
+  killed mid-run end before its 30-minute lease does, which loses that day's sync
+  (`apps/jobs/src/index.ts`). In #581: a browser whose push endpoint belongs to an
+  older login gets a 409 and should subscribe again with a new endpoint
+  (`apps/web/src/atoms/browser-push.ts`). In #579: a guard against a native
+  session token sent as a cookie.
 
 ## Done outside the numbered plans
+
+- An account's email address can be changed (0.17.0, #573): Settings → Account, confirmed by
+  emailed links ([docs/security.md](../docs/security.md#email-address-change)). An account whose
+  provider sent no address can add one.
+- Test reliability (2026-12-28), four findings of this list:
+  - The seven REST suites that compared a route with the service it calls now assert the expected
+    values.
+  - Race tests wait until a statement is blocked (`waitForBlocked` in
+    `packages/api/src/testing/locks.ts`) where the order decides the result. Short timed pauses
+    stay on purpose in `moderation.races.int.test.ts` and `videos.safety.int.test.ts`, whose
+    assertions hold in any order. The link-card save and its cleanup
+    are one test per order instead of six timed rounds; two auth tests hold the mailer instead of
+    timing the answer.
+  - Web tests run on at most four workers, because more workers slowed `profile-edit-dialog.test.tsx`
+    and `settings.account.test.tsx` past the 5-second limit; the longest of those tests is split.
+  - Two likes crossing one badge limit are covered by `post-reactions.concurrent.int.test.ts`,
+    moved out of `posts.concurrent.int.test.ts`, which already had the test.
 
 - D1 copy tooling, frozen migrations and remaining fixtures removed; the owner waived the retention gate.
 
@@ -102,6 +112,15 @@ Status values: TODO | IN PROGRESS | DONE | BLOCKED (with one-line reason) | REJE
 - Docs drift: agent docs lead with REST at `/api/v1`; finished migration plans archived — #484.
 
 ## Findings considered and rejected
+
+Run 3's lower-confidence items:
+
+- **A push subscription bound to another account's live session refuses re-subscribe**
+  (`subscribePush` in `packages/api/src/push.ts`): intended. One endpoint belongs to one login
+  session, so no login can take another's notifications. Do not weaken the server.
+- **The games-sync lease and its Workflow step timeout are both 30 minutes**: not a race. The lease
+  is taken after the step's timer starts and a retry waits at least a minute, and an old attempt
+  cannot publish, because every write checks its own run id and lease.
 
 Run 1:
 

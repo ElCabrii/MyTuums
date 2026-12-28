@@ -13,7 +13,6 @@ import {
 } from "../testing/harness.js";
 import { restRequest } from "../testing/rest.js";
 import { api } from "../testing/api.js";
-import { searchPosts, searchTypeahead, searchUsers } from "../search.js";
 import type { StagedGameRow } from "../games-sync.js";
 import { upsertGames } from "../testing/games.js";
 import { RATE_LIMITS, type RateLimiter } from "../rate-limit.js";
@@ -29,8 +28,7 @@ import {
  * The REST search surface end to end at the api boundary (plan 005, search
  * area): contract + shared middleware + handlers over the real `_test`
  * database and the real Better Auth instance. Every response is parsed
- * against its route schema and compared field for field with the search
- * service it wraps, so a dropped, added or mistyped field fails here.
+ * against its route schema and compared with the rows the test seeded.
  */
 
 // The suite's own budget: the 429 test spends it and later requests must see it spent.
@@ -44,13 +42,6 @@ async function restJson(path: string, testUser?: TestUser) {
   const response = await rest(path, testUser);
   // The response body is JSON by construction; the schemas below parse it.
   return { response, body: await response.json() };
-}
-
-/** The wire form: dates become ISO strings exactly as the REST handler writes them. */
-function wire<T>(value: T): T {
-  // SAFETY: JSON.parse returns exactly the value JSON.stringify serialised, so
-  // the generic T survives the round trip with dates written as ISO strings.
-  return JSON.parse(JSON.stringify(value)) as T;
 }
 
 function uniqueTag(): string {
@@ -166,11 +157,11 @@ describe("auth and gates", () => {
   });
 });
 
-describe("REST equals the search service", () => {
-  it("typeahead: same users, games and empty posts, schema-valid", async () => {
+describe("results", () => {
+  it("typeahead: matching users newest first, games and empty posts, schema-valid", async () => {
     const viewer = await createTestUser();
     const tag = uniqueTag();
-    await seedUsers([
+    const [alpha, beta] = await seedUsers([
       { username: `${tag}alpha`, createdAt: new Date("2026-01-01T00:00:00.000Z") },
       { username: `${tag}beta`, createdAt: new Date("2026-01-02T00:00:00.000Z") },
     ]);
@@ -186,21 +177,50 @@ describe("REST equals the search service", () => {
     const { response, body } = await restJson(`/api/v1/search/typeahead?q=${tag}`, viewer);
     expect(response.status).toBe(200);
     expect(searchTypeaheadSchema.safeParse(body).success).toBe(true);
-    expect(body).toEqual(wire(await searchTypeahead(db, { q: tag, viewerId: viewer.id })));
+    const card = (id: string, username: string, createdAt: string) => ({
+      id,
+      name: "Seed User",
+      username,
+      displayUsername: username,
+      image: null,
+      bio: null,
+      bannerImage: null,
+      createdAt,
+      isPrivate: false,
+      viewerIsFollowing: false,
+      hasRequested: false,
+    });
+    expect(body).toEqual({
+      users: [
+        card(beta.id, `${tag}beta`, "2026-01-02T00:00:00.000Z"),
+        card(alpha.id, `${tag}alpha`, "2026-01-01T00:00:00.000Z"),
+      ],
+      games: [
+        {
+          slug: `${tag}-game`,
+          hashtagKey: `${tag}game`,
+          name: `${tag} Quest`,
+          coverMediaPath: null,
+          firstReleaseYear: 2010,
+        },
+      ],
+      posts: [],
+    });
   });
 
-  it("users: same page bodies across a cursor walk, schema-valid", async () => {
+  it("users: newest first across a cursor walk, schema-valid", async () => {
     const viewer = await createTestUser();
     const tag = uniqueTag();
     const base = Date.UTC(2026, 0, 1);
-    await seedUsers(
+    const seeded = await seedUsers(
       Array.from({ length: 5 }, (_, i) => ({
         username: `${tag}${i}`,
         createdAt: new Date(base + i * 17),
       })),
     );
 
-    const seen: string[] = [];
+    const newestFirst = seeded.map(({ id }) => id).reverse();
+
     let cursor: string | undefined;
     for (let page = 0; page < 3; page += 1) {
       const query = new URLSearchParams({ q: tag, limit: "2" });
@@ -209,18 +229,15 @@ describe("REST equals the search service", () => {
       expect(response.status).toBe(200);
       expect(searchUsersPageSchema.safeParse(body).success).toBe(true);
       const parsed = searchUsersPageSchema.parse(body);
-      expect(parsed).toEqual(
-        wire(await searchUsers(db, { q: tag, limit: 2, cursor, viewerId: viewer.id })),
+      expect(parsed.items.map((item) => item.id)).toEqual(
+        newestFirst.slice(page * 2, page * 2 + 2),
       );
-      seen.push(...parsed.items.map((item) => item.id));
       cursor = parsed.nextCursor ?? undefined;
-      if (!cursor) break;
     }
-    expect(seen).toHaveLength(5);
-    expect(new Set(seen).size).toBe(5);
+    expect(cursor).toBeUndefined();
   });
 
-  it("posts: same page bodies across a cursor walk, dates as ISO, gameMentions included", async () => {
+  it("posts: newest first across a cursor walk, dates as ISO, gameMentions included", async () => {
     const author = await createTestUser();
     const tag = uniqueTag();
     const base = Date.UTC(2026, 0, 1);
@@ -232,11 +249,15 @@ describe("REST equals the search service", () => {
         name: `${tag} Quest`,
       }),
     ]);
+    const seeded = [];
     for (let i = 0; i < 5; i += 1) {
-      await seedPost(author.id, `${tag} loves #${tag}game`, new Date(base + i * 17));
+      const content = `${tag} ${i} loves #${tag}game`;
+      const createdAt = new Date(base + i * 17);
+      const { id } = await seedPost(author.id, content, createdAt);
+      seeded.push({ id, content, createdAt: createdAt.toISOString(), author: { id: author.id } });
     }
+    const newestFirst = seeded.reverse();
 
-    const seen: string[] = [];
     let cursor: string | undefined;
     for (let page = 0; page < 3; page += 1) {
       const query = new URLSearchParams({ q: tag, limit: "2" });
@@ -245,17 +266,11 @@ describe("REST equals the search service", () => {
       expect(response.status).toBe(200);
       expect(searchPostsPageSchema.safeParse(body).success).toBe(true);
       const parsed = searchPostsPageSchema.parse(body);
-      expect(parsed).toEqual(
-        wire(await searchPosts(db, { q: tag, limit: 2, cursor, viewerId: author.id })),
-      );
+      expect(parsed.items).toMatchObject(newestFirst.slice(page * 2, page * 2 + 2));
       expect(parsed.gameMentions).toEqual({ [`${tag}game`]: `${tag}-game` });
-      expect(parsed.items.every((item) => item.createdAt.endsWith("Z"))).toBe(true);
-      seen.push(...parsed.items.map((item) => item.id));
       cursor = parsed.nextCursor ?? undefined;
-      if (!cursor) break;
     }
-    expect(seen).toHaveLength(5);
-    expect(new Set(seen).size).toBe(5);
+    expect(cursor).toBeUndefined();
   });
 });
 

@@ -15,6 +15,7 @@ import { z } from "zod";
 import { base64Url, codeChallengeOf } from "../native-auth.js";
 import { fakeGaming } from "../testing/gaming.js";
 import { createTestUser, freshSessionFor, truncateAll, type TestUser } from "../testing/harness.js";
+import { waitForBlocked } from "../testing/locks.js";
 import { jsonRequest, restRequest } from "../testing/rest.js";
 import { closeDb, db, local, testHelpers, webOrigin } from "../testing/runtime.js";
 import {
@@ -135,19 +136,6 @@ async function holdingAccount(
     holder.release();
   }
 }
-
-/** Waits until this many of this file's statements wait for a row. */
-const waiting = (count: number) =>
-  expect
-    .poll(
-      async () =>
-        (
-          await db.execute(sql`select 1 from pg_stat_activity
-            where datname = current_database() and wait_event_type = 'Lock'`)
-        ).rows.length,
-      { interval: 10, timeout: 5_000 },
-    )
-    .toBe(count);
 
 const readGaming = (
   viewer: TestUser,
@@ -388,7 +376,7 @@ describe("linking", () => {
     const { state } = await start(account, service);
     await holdingAccount(account, async (closing) => {
       const linking = complete(account, service, state);
-      await waiting(1);
+      await waitForBlocked(local.pool);
       // The login owns the attempt: ending it must not wait for the sign-in that waits for us.
       await closing.query("delete from session where user_id = $1", [account.id]);
       await closing.query("commit");
@@ -404,7 +392,7 @@ describe("linking", () => {
     const [one, two] = [await start(account, service), await start(account, service)];
     await holdingAccount(account, async (holder) => {
       const both = [one, two].map(({ state }) => complete(account, service, state));
-      await waiting(2);
+      await waitForBlocked(local.pool, 2);
       await holder.query("commit");
       const statuses = (await Promise.all(both)).map(({ status }) => status);
       expect(statuses.sort()).toEqual([200, 409]);

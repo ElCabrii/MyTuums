@@ -95,11 +95,10 @@ export const BADGE_IDS: readonly BadgeId[] = [
  *
  * The input is raw `user_badge` ids. Tiered badges upgrade rather than
  * accumulate (one row per family, raised by the crossing that earns the next
- * tier — see ./badge-stamping.ts), so selecting the family's highest stamped
- * tier is normally choosing among one; it stays the authority anyway,
- * because a rare upgrade race can transiently leave a superseded row
- * beside its replacement. Unknown ids (a row written before a catalog
- * change) are ignored rather than surfaced.
+ * tier — see ./badge-stamping.ts), and the account's row lock keeps two
+ * crossings at once from leaving two rows, so selecting the family's highest
+ * stamped tier is choosing among one. Unknown ids (a row written before a
+ * catalog change) are ignored rather than surfaced.
  */
 export function displayProfileBadges(input: { stampedBadgeIds: readonly string[] }): BadgeId[] {
   const stamped = new Set(input.stampedBadgeIds);

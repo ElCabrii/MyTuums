@@ -1,3 +1,4 @@
+import { availableParallelism } from "node:os";
 import path from "node:path";
 import react from "@vitejs/plugin-react";
 import { configDefaults, defineConfig } from "vitest/config";
@@ -79,6 +80,8 @@ export default defineConfig({
     globals: false,
     css: false,
     globalSetup: ["./src/test/compile-messages.ts"],
+    // More only slows each test: the 5 s limit is wall time, and other worktrees run suites too.
+    maxWorkers: Math.min(4, Math.max(2, availableParallelism() - 1)),
     projects: [
       {
         ...base(),

@@ -8,13 +8,14 @@ import {
   user,
   userBlock,
 } from "@my-tuums/db/schema";
-import { db, closeDb } from "./testing/runtime.js";
+import { db, closeDb, local } from "./testing/runtime.js";
 import {
   createTestUser,
   insertDuplicateNotifications,
   truncateAll,
   type TestUser,
 } from "./testing/harness.js";
+import { waitForBlocked } from "./testing/locks.js";
 import { restRequest } from "./testing/rest.js";
 import { clearNotifications, markNotificationsRead } from "./notifications.js";
 import { notificationInsert } from "./notification-writer.js";
@@ -268,25 +269,17 @@ describe("subscription refusals", () => {
 
   it("refuses an opt-in while its login is being deleted", async () => {
     const viewer = await createTestUser();
-    type Pool = {
-      connect(): Promise<{
-        query(text: string, params?: unknown[]): Promise<{ rowCount: number | null }>;
-        release(): void;
-      }>;
-    };
-    // SAFETY: drizzle's node-postgres handle keeps its pool on `$client`; the
-    // schema-derived type omits it (as in `runClientSql`).
-    const other = await (db as typeof db & { $client: Pool }).$client.connect();
+    const other = await local.connect();
     try {
       await other.query("begin");
       await other.query("delete from session where id = $1", [viewer.session.session.id]);
       const optIn = subscribeFor(viewer, "https://fcm.googleapis.com/fcm/send/logout");
       const refused = expect(optIn).rejects.toMatchObject({ code: "UNAUTHORIZED" });
-      await new Promise((resolve) => setTimeout(resolve, 200));
+      await waitForBlocked(local.pool);
       await other.query("commit");
       await refused;
     } finally {
-      other.release();
+      other.release(true);
     }
   });
 
