@@ -3,7 +3,7 @@
 Written by the `improve` skill. Separate from `plans/`, which holds the backend
 migration plans. Plans 001–025 are all done; the work that is left is under
 "Findings not yet planned", checked against the code on 2026-12-28 (release
-0.17.0, `73818e3f`). Each executor of a new plan: read it fully before starting,
+0.17.1). Each executor of a new plan: read it fully before starting,
 honour its STOP conditions, and update its row when done.
 
 | Run | Date       | Audited commit                             | Effort   | Focus                         | Plans   |
@@ -57,8 +57,8 @@ Status values: TODO | IN PROGRESS | DONE | BLOCKED (with one-line reason) | REJE
   worries: unread messages (0.06 ms for a typical user, 7 ms with 16,501 unread),
   a page of posts with its like, repost and reply counts (1.3–3.6 ms), and a
   moderation case with 1,000 reports, which is unpaginated but takes 0.8 ms in the
-  database; its cost is the 314 KB answer. #580 (open) proposes faster
-  moderation-queue and message-report video queries.
+  database; its cost is the 314 KB answer. The moderation queue and the videos of
+  message reports got faster queries in 0.17.1 (#580).
 - **Push delivery sends at most 25 alerts a minute across all users** (perf, S,
   unmeasured; `packages/api/src/push-delivery.ts`). One busy person can no longer
   delay the others, and a burst on one browser is one alert. What is left is the
@@ -73,22 +73,22 @@ Status values: TODO | IN PROGRESS | DONE | BLOCKED (with one-line reason) | REJE
   A refused Google One Tap sign-in stays silent on screen (owner decision pending).
 - **`user.banned` is nullable**, which is why two spellings of "not banned" exist
   (plan 020). NOT NULL needs a migration and the owner's approval.
-- **What is left of run 3's lower-confidence items** (investigated 2026-12-28; the
-  fixes are proposed in open PRs, none merged yet). In #580: IGDB covers are fully
-  buffered before the size cap, and the token request carries the client secret in
-  the query string (`packages/api/src/igdb.ts`); the retries of a games sync
-  killed mid-run end before its 30-minute lease does, which loses that day's sync
-  (`apps/jobs/src/index.ts`). In #581: a browser whose push endpoint belongs to an
-  older login gets a 409 and should subscribe again with a new endpoint
-  (`apps/web/src/atoms/browser-push.ts`). In #579: a guard against a native
-  session token sent as a cookie.
 
 ## Done outside the numbered plans
 
 - An account's email address can be changed (0.17.0, #573): Settings → Account, confirmed by
   emailed links ([docs/security.md](../docs/security.md#email-address-change)). An account whose
   provider sent no address can add one.
-- Test reliability (2026-12-28), four findings of this list:
+- Run 3's lower-confidence items, all shipped in 0.17.1:
+  - A native login is accepted only as a bearer token, never as a cookie, except on `get-session`
+    and `sign-out` (#579; [docs/native-auth.md](../docs/native-auth.md)).
+  - IGDB covers stop downloading at the size cap, and the token request carries the client secret
+    in its body instead of the address (#580, `packages/api/src/igdb.ts`).
+  - The retries of a games sync killed mid-run outlast its 30-minute lease, so the day's sync is
+    not lost (#580, `apps/jobs/src/index.ts`).
+  - A browser whose push endpoint belongs to an older login subscribes again with a new endpoint
+    after the 409 (#581, `apps/web/src/atoms/browser-push.ts`).
+- Test reliability (0.17.1, #582), four findings of this list:
   - The seven REST suites that compared a route with the service it calls now assert the expected
     values.
   - Race tests wait until a statement is blocked (`waitForBlocked` in
