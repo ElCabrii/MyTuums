@@ -8,6 +8,7 @@ import { mediaPathFor } from "./image.js";
 import { inviteToGroup, leaveGroup, removeGroupMember, renameGroup } from "./message-groups.js";
 import { canViewMessageMedia } from "./message-media.js";
 import { getMessageThread, sendMessage } from "./messages.js";
+import { waitForBlocked } from "./testing/locks.js";
 
 /** The holes the security review of messages found, one test each. */
 
@@ -144,16 +145,7 @@ it("refuses a member whose departure commits while the action waits", async () =
       );
       const refused = expect(act(id), name).rejects.toMatchObject({ code: "NOT_FOUND" });
       // The action must be waiting on the departure's lock before it commits.
-      await expect
-        .poll(
-          () =>
-            rows(
-              `select 1 from pg_stat_activity
-               where datname = current_database() and wait_event_type = 'Lock'`,
-            ),
-          { timeout: 10_000, interval: 5, message: name },
-        )
-        .toHaveLength(1);
+      await waitForBlocked(pgDb.pool);
       await other.query("commit");
       await refused;
     } finally {

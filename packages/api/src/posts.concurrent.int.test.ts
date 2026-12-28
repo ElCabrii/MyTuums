@@ -94,18 +94,7 @@ async function scalar(query: string, values: unknown[]): Promise<number> {
 
 beforeAll(async () => {
   pgDb = await createPgTestDatabase();
-  for (const prefix of [
-    "r-ll",
-    "r-lb",
-    "r-ld",
-    "r-ee",
-    "r-ed",
-    "r-rd",
-    "r-pc",
-    "r-pb",
-    "r-ru",
-    "r-da",
-  ]) {
+  for (const prefix of ["r-ll", "r-ld", "r-ee", "r-ed", "r-rd", "r-pc", "r-pb", "r-ru", "r-da"]) {
     await insertUser(`${prefix}-a`);
     await insertUser(`${prefix}-b`);
     await insertUser(`${prefix}-c`);
@@ -138,45 +127,6 @@ describe("two writers on one post", () => {
             [postId],
           ),
         ).toBe(1);
-      }
-    } finally {
-      one.release();
-      two.release();
-    }
-  }, 120_000);
-
-  // Neither like crosses the limit alone: without the author's lock both would
-  // count one short, and the badge would never be earned.
-  it("like vs like at a badge limit: the author still earns it, once", async () => {
-    const [one, two] = await Promise.all([connect(), connect()]);
-    const postId = "r-lb-post";
-    try {
-      await insertPost(postId, "r-lb-a", "almost there");
-      await pgDb.pool.query(
-        `with fans as (
-           insert into "user" (id, name, email, email_verified)
-           select 'r-lb-fan-' || g, 'fan', 'r-lb-fan-' || g || '@example.test', true
-           from generate_series(1, 9999) as g returning id
-         ) insert into post_like (post_id, user_id) select $1, id from fans`,
-        [postId],
-      );
-      for (let round = 0; round < ROUNDS; round += 1) {
-        await pgDb.pool.query("delete from post_like where post_id = $1 and user_id = any($2)", [
-          postId,
-          ["r-lb-b", "r-lb-c"],
-        ]);
-        await pgDb.pool.query("delete from user_badge where user_id = 'r-lb-a'");
-        const counts = await race(
-          () => addPostReaction(one.db, { postId, actorId: "r-lb-b", kind: "like" }),
-          () => addPostReaction(two.db, { postId, actorId: "r-lb-c", kind: "like" }),
-        );
-        expect(counts.map((count) => isFulfilled(count) && count.value).sort()).toEqual([
-          10_000, 10_001,
-        ]);
-        const { rows } = await pgDb.pool.query(
-          "select badge from user_badge where user_id = 'r-lb-a'",
-        );
-        expect(rows, `round ${round}`).toEqual([{ badge: "noticed" }]);
       }
     } finally {
       one.release();

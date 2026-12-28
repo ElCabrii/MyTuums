@@ -12,6 +12,7 @@ import { openAppeal } from "./appeal-intake.js";
 import { reviewAppeal } from "./appeal-review.js";
 import { cleanupModerationEmails } from "./moderation-email.js";
 import { reportContent } from "./moderation.js";
+import { waitForBlocked } from "./testing/locks.js";
 
 const signer = createAppealTokenSigner("moderation-regression-secret-32-chars");
 let pgDb: PgTestDatabase;
@@ -295,13 +296,11 @@ describe("report writer deletion", () => {
           return { ok: false as const, code };
         },
       );
-      await new Promise((resolve) => setTimeout(resolve, 200));
+      await waitForBlocked(pgDb.pool);
       await other.query("commit");
-      const result = await pending;
-      expect(result.ok).toBe(false);
-      if (!result.ok) expect(result.code).not.toBeUndefined();
+      expect(await pending).toEqual({ ok: false, code: "UNAUTHORIZED" });
     } finally {
-      other.release();
+      other.release(true);
     }
   });
 });
@@ -337,17 +336,14 @@ describe("appeal intake target lock", () => {
           return { ok: false as const, code };
         },
       );
-      await new Promise((resolve) => setTimeout(resolve, 200));
+      await waitForBlocked(pgDb.pool);
       await other.query("commit");
-      const result = await pending;
-      if (result.ok) {
-        const [row] = await db.select().from(pg.user).where(eq(pg.user.id, target));
-        expect(row?.banned).toBe(true);
-      } else {
-        expect(result.code).not.toBeUndefined();
-      }
+      expect(await pending).toEqual({ ok: false, code: "BAD_REQUEST" });
+      expect(await db.select().from(pg.appeal).where(eq(pg.appeal.actionId, action.id))).toEqual(
+        [],
+      );
     } finally {
-      other.release();
+      other.release(true);
     }
   });
 });

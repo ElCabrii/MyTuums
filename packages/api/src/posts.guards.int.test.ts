@@ -7,6 +7,7 @@ import { beginPostMediaUpload } from "./post-media-upload.js";
 import { publishPost } from "./post-publication.js";
 import { addPostBookmark } from "./post-reactions.js";
 import { listPosts } from "./posts.js";
+import { waitForBlocked } from "./testing/locks.js";
 
 /**
  * The write and cursor boundaries that must answer a clean domain error rather
@@ -35,17 +36,6 @@ interface EventCursorPayload {
 
 function cursor(payload: EventCursorPayload): string {
   return Buffer.from(JSON.stringify(payload)).toString("base64url");
-}
-
-async function waitForBlocked() {
-  for (let i = 0; i < 200; i += 1) {
-    const { rows } = await pgDb.pool.query(
-      "select 1 from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'",
-    );
-    if (rows.length > 0) return;
-    await new Promise((resolve) => setTimeout(resolve, 10));
-  }
-  throw new Error("nothing waited");
 }
 
 beforeAll(async () => {
@@ -81,7 +71,7 @@ describe("bookmark boundaries", () => {
       await other.query("delete from post where id = $1", [target]);
       const saving = addPostBookmark(db, target, viewer);
       const refused = expect(saving).rejects.toMatchObject({ code: "NOT_FOUND" });
-      await waitForBlocked();
+      await waitForBlocked(pgDb.pool);
       await other.query("commit");
       await refused;
     } finally {

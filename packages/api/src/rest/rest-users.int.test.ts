@@ -1,32 +1,14 @@
-import { user } from "@my-tuums/db/schema";
+import { LEGAL_VERSION } from "@my-tuums/auth/rules";
+import { follow, followRequest, user } from "@my-tuums/db/schema";
 import { eq } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { z } from "zod";
 import { closeDb, db, webOrigin } from "../testing/runtime.js";
-import {
-  createTestUser,
-  setUserBan,
-  testStorage,
-  truncateAll,
-  type TestUser,
-} from "../testing/harness.js";
+import { createTestUser, setUserBan, truncateAll, type TestUser } from "../testing/harness.js";
 import { restRequest } from "../testing/rest.js";
 import { blockUser } from "../moderation.js";
-import {
-  followUser,
-  unfollowUser,
-  cancelFollowRequest,
-  rejectFollowRequest,
-} from "../follow-lifecycle.js";
-import {
-  listFollowRequests,
-  getProfileByUsername,
-  acceptRequestAndReport,
-  listFollowers,
-  listFollowing,
-} from "../users.js";
-import { replaceProfileMedia, removeProfileMedia } from "../profile-media.js";
+import { followUser } from "../follow-lifecycle.js";
 import { RATE_LIMITS, type RateLimiter } from "../rate-limit.js";
 import { createRateLimiter } from "../testing/rate-limiter.js";
 import type { ApiServices } from "../context.js";
@@ -48,9 +30,8 @@ import {
  * The REST account, users and follow surface end to end at the api boundary
  * (plan 005, account/users area): the contract, the shared middleware and the
  * handlers over the real `_test` database and Better Auth instance. Every
- * response is parsed against its route schema and compared with the
- * service call it mirrors, so a dropped, added or mistyped field fails
- * here — and a private field leaking onto a public route fails with it.
+ * response is parsed against its route schema and compared with what the test
+ * seeded — and a private field leaking onto a public route fails with it.
  */
 
 // The suite's own budget: the 429 test spends it and later requests must see it spent.
@@ -91,19 +72,54 @@ async function sendJson<T = unknown>(
   return { response, body: (await response.json()) as T };
 }
 
-/** The JSON wire form: dates become ISO strings exactly as the REST handlers write them. */
-function wire<T>(value: T): T {
-  // SAFETY: JSON.parse returns exactly the value JSON.stringify serialised, so
-  // the generic T survives the round trip with dates written as ISO strings.
-  return JSON.parse(JSON.stringify(value)) as T;
+/** The public card of an account with nothing on its profile. */
+function publicCard({ session }: TestUser) {
+  const { id, name, username, createdAt } = session.user;
+  return {
+    id,
+    name,
+    username,
+    displayUsername: username,
+    image: null,
+    bio: null,
+    bannerImage: null,
+    createdAt: createdAt.toISOString(),
+    isPrivate: false,
+  };
 }
 
-/** Everything but `userId`, so two pairs of accounts can be compared. */
-function withoutUserId<T extends { userId: string }>(value: T): Omit<T, "userId"> {
-  const copy: Partial<T> = { ...value };
-  delete copy.userId;
-  // SAFETY: deleting the one required key leaves exactly Omit<T, "userId">.
-  return copy as Omit<T, "userId">;
+/** Every page of a list, two rows at a time. */
+async function walk<Item>(
+  path: string,
+  account: TestUser,
+  schema: z.ZodType<{ items: Item[]; nextCursor: string | null }>,
+): Promise<Item[][]> {
+  const pages: Item[][] = [];
+  let cursor: string | null = null;
+  do {
+    const query = new URLSearchParams({ limit: "2", ...(cursor && { cursor }) });
+    const { response, body } = await sendJson(`${path}?${query.toString()}`, {}, account);
+    expect(response.status, path).toBe(200);
+    const page = schema.parse(body);
+    pages.push(page.items);
+    cursor = page.nextCursor;
+  } while (cursor);
+  return pages;
+}
+
+/** Five accounts a second apart, oldest first, and the pages a newest-first walk shows. */
+async function fiveInOrder() {
+  const people = await Promise.all(
+    Array.from({ length: 5 }, async (_, index) => ({
+      id: (await createTestUser()).id,
+      createdAt: new Date(Date.UTC(2026, 0, 1, 0, 0, index)),
+    })),
+  );
+  const newestFirst = people.map(({ id, createdAt }) => [id, createdAt.toISOString()]).reverse();
+  return {
+    people,
+    pages: [newestFirst.slice(0, 2), newestFirst.slice(2, 4), newestFirst.slice(4)],
+  };
 }
 
 /**
@@ -216,52 +232,41 @@ describe("auth and gates", () => {
   });
 });
 
-describe("REST equals the service layer", () => {
-  it("me: the same session user the service returns, private fields included", async () => {
+describe("accounts and follows", () => {
+  it("me: the whole session user, private fields included", async () => {
     const member = await createTestUser({ name: "Alice Example" });
 
     const { response, body } = await sendJson<object>("/api/v1/me", {}, member);
     expect(response.status).toBe(200);
 
-    const parsed = meSchema.parse(body);
-    expect(parsed).toEqual(wire(member.session.user));
-    expect(Object.keys(body).sort()).toEqual(
-      [
-        "id",
-        "name",
-        "email",
-        "emailVerified",
-        "image",
-        "createdAt",
-        "updatedAt",
-        "username",
-        "displayUsername",
-        "role",
-        "banned",
-        "banReason",
-        "banExpires",
-        "twoFactorEnabled",
-        "lastLoginMethod",
-        "dateOfBirth",
-        "bio",
-        "bannerImage",
-        "imageOriginal",
-        "bannerImageOriginal",
-        "themePreference",
-        "localePreference",
-        "legalAcceptedAt",
-        "legalVersion",
-        "isPrivate",
-      ].sort(),
-    );
-    expect(parsed.email).toBe(member.session.user.email);
-    expect(parsed.createdAt).toBe(member.session.user.createdAt.toISOString());
+    meSchema.parse(body);
+    const { email, updatedAt, legalAcceptedAt } = member.session.user;
+    expect(body).toEqual({
+      ...publicCard(member),
+      name: "Alice Example",
+      email,
+      emailVerified: true,
+      updatedAt: updatedAt.toISOString(),
+      role: "user",
+      banned: false,
+      banReason: null,
+      banExpires: null,
+      twoFactorEnabled: false,
+      lastLoginMethod: null,
+      dateOfBirth: "1995-01-01T00:00:00.000Z",
+      imageOriginal: null,
+      bannerImageOriginal: null,
+      themePreference: null,
+      localePreference: null,
+      legalAcceptedAt: legalAcceptedAt?.toISOString(),
+      legalVersion: LEGAL_VERSION,
+    });
 
     const signedOut = await sendJson("/api/v1/me");
     expect(signedOut.response.status).toBe(401);
   });
 
-  it("profile: the same projection the service returns", async () => {
+  it("profile: the public card, the counts and the viewer's own state", async () => {
     const target = await createTestUser({ username: "profiletarget", name: "Target" });
     const viewer = await createTestUser();
     await followUser(db, viewer.id, target.id);
@@ -272,126 +277,79 @@ describe("REST equals the service layer", () => {
       viewer,
     );
     expect(response.status).toBe(200);
-    expect(profileSchema.parse(body)).toEqual(
-      wire(
-        await getProfileByUsername(viewer.context.db, {
-          username: target.session.user.username!,
-          viewerId: viewer.id,
-        }),
-      ),
-    );
+    expect(profileSchema.parse(body)).toEqual({
+      ...publicCard(target),
+      name: "Target",
+      username: "profiletarget",
+      followerCount: 1,
+      followingCount: 0,
+      viewerIsFollowing: true,
+      hasRequested: false,
+      suspended: false,
+      badges: [],
+    });
   });
 
-  it("upload: multipart replaces the slot and equals the service result", async () => {
-    const [restUser, serviceUser] = await Promise.all([createTestUser(), createTestUser()]);
-
-    const rest = await sendJson(
+  it("upload: multipart replaces the slot under the caller's own media path", async () => {
+    const member = await createTestUser();
+    const { response, body } = await sendJson(
       "/api/v1/me/images/avatar",
       { method: "PUT", form: imageForm() },
-      restUser,
+      member,
     );
-    expect(rest.response.status).toBe(200);
-    const restResult = profileImageResultSchema.parse(rest.body);
+    expect(response.status).toBe(200);
+    const result = profileImageResultSchema.parse(body);
 
-    const original = pngFile("original.png");
-    const display = pngFile("display.png");
-    const service = await replaceProfileMedia(serviceUser.context.db, testStorage, serviceUser.id, {
-      kind: "avatar",
-      displayBytes: new Uint8Array(await display.arrayBuffer()),
-      displayType: "image/png",
-      originalBytes: new Uint8Array(await original.arrayBuffer()),
-      originalType: "image/png",
-    });
-
-    // Media paths embed the owner id and a fresh uuid; normalise both sides.
-    const normalize = (url: string, userId: string) =>
-      url
-        .replace(userId, "<user>")
-        .replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/, "<id>");
-    expect({
-      kind: restResult.kind,
-      url: normalize(restResult.url, restUser.id),
-      originalUrl: normalize(restResult.originalUrl, restUser.id),
-    }).toEqual({
-      kind: service.kind,
-      url: normalize(service.url, serviceUser.id),
-      originalUrl: normalize(service.originalUrl, serviceUser.id),
-    });
+    const uuid = "[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}";
+    expect(result.kind).toBe("avatar");
+    expect(result.url).toMatch(new RegExp(`^/media/avatars/${member.id}/${uuid}\\.png$`));
+    expect(result.originalUrl).toBe(result.url.replace(/\.png$/, ".orig.png"));
 
     const [row] = await db
       .select({ image: user.image, imageOriginal: user.imageOriginal })
       .from(user)
-      .where(eq(user.id, restUser.id));
-    expect(row).toEqual({ image: restResult.url, imageOriginal: restResult.originalUrl });
+      .where(eq(user.id, member.id));
+    expect(row).toEqual({ image: result.url, imageOriginal: result.originalUrl });
   });
 
-  it("remove: the same cleared slot the service returns", async () => {
-    const [restUser, serviceUser] = await Promise.all([createTestUser(), createTestUser()]);
-    await sendJson("/api/v1/me/images/avatar", { method: "PUT", form: imageForm() }, restUser);
-    const original = pngFile();
-    const display = pngFile();
-    await replaceProfileMedia(serviceUser.context.db, testStorage, serviceUser.id, {
-      kind: "avatar",
-      displayBytes: new Uint8Array(await display.arrayBuffer()),
-      displayType: "image/png",
-      originalBytes: new Uint8Array(await original.arrayBuffer()),
-      originalType: "image/png",
-    });
+  it("remove: clears the slot", async () => {
+    const member = await createTestUser();
+    await sendJson("/api/v1/me/images/avatar", { method: "PUT", form: imageForm() }, member);
 
-    const rest = await sendJson("/api/v1/me/images/avatar", { method: "DELETE" }, restUser);
+    const rest = await sendJson("/api/v1/me/images/avatar", { method: "DELETE" }, member);
     expect(rest.response.status).toBe(200);
-    expect(profileImageRemoveResultSchema.parse(rest.body)).toEqual(
-      wire(await removeProfileMedia(serviceUser.context.db, testStorage, serviceUser.id, "avatar")),
-    );
     expect(profileImageRemoveResultSchema.parse(rest.body)).toEqual({ kind: "avatar", url: null });
+    const [row] = await db
+      .select({ image: user.image, imageOriginal: user.imageOriginal })
+      .from(user)
+      .where(eq(user.id, member.id));
+    expect(row).toEqual({ image: null, imageOriginal: null });
   });
 
-  it("follow and unfollow a public account: the same result as the service", async () => {
-    const [restActor, restTarget, serviceActor, serviceTarget] = await Promise.all([
-      createTestUser(),
-      createTestUser(),
-      createTestUser(),
-      createTestUser(),
-    ]);
-
-    const restFollow = await sendJson(
-      `/api/v1/users/${restTarget.id}/follow`,
-      { method: "PUT" },
-      restActor,
-    );
-    expect(restFollow.response.status).toBe(200);
-    const restFollowed = followResultSchema.parse(restFollow.body);
-    expect(restFollowed.userId).toBe(restTarget.id);
-    expect(withoutUserId(restFollowed)).toEqual(
-      withoutUserId(
-        wire(await followUser(serviceActor.context.db, serviceActor.id, serviceTarget.id)),
-      ),
-    );
-
-    const restUnfollow = await sendJson(
-      `/api/v1/users/${restTarget.id}/follow`,
-      { method: "DELETE" },
-      restActor,
-    );
-    expect(restUnfollow.response.status).toBe(200);
-    const restUnfollowed = followResultSchema.parse(restUnfollow.body);
-    expect(restUnfollowed.userId).toBe(restTarget.id);
-    expect(withoutUserId(restUnfollowed)).toEqual(
-      withoutUserId(
-        wire(await unfollowUser(serviceActor.context.db, serviceActor.id, serviceTarget.id)),
-      ),
-    );
+  it("follows and unfollows a public account", async () => {
+    const [actor, target] = await Promise.all([createTestUser(), createTestUser()]);
+    for (const [method, followerCount, viewerIsFollowing] of [
+      ["PUT", 1, true],
+      ["DELETE", 0, false],
+    ] as const) {
+      const { response, body } = await sendJson(
+        `/api/v1/users/${target.id}/follow`,
+        { method },
+        actor,
+      );
+      expect(response.status).toBe(200);
+      expect(followResultSchema.parse(body), method).toEqual({
+        userId: target.id,
+        followerCount,
+        viewerIsFollowing,
+        requested: false,
+      });
+    }
   });
 
-  it("a private account becomes a request, then cancel, accept and reject match the service", async () => {
-    const [requester, target, serviceRequester, serviceTarget] = await Promise.all([
-      createTestUser(),
-      createTestUser(),
-      createTestUser(),
-      createTestUser(),
-    ]);
+  it("a private account becomes a request, which is cancelled, accepted or rejected", async () => {
+    const [requester, target] = await Promise.all([createTestUser(), createTestUser()]);
     await db.update(user).set({ isPrivate: true }).where(eq(user.id, target.id));
-    await db.update(user).set({ isPrivate: true }).where(eq(user.id, serviceTarget.id));
 
     const restRequest = await sendJson(
       `/api/v1/users/${target.id}/follow`,
@@ -404,11 +362,6 @@ describe("REST equals the service layer", () => {
       viewerIsFollowing: false,
       requested: true,
     });
-    expect(withoutUserId(followResultSchema.parse(restRequest.body))).toEqual(
-      withoutUserId(
-        wire(await followUser(serviceRequester.context.db, serviceRequester.id, serviceTarget.id)),
-      ),
-    );
 
     const restCancel = await sendJson(
       `/api/v1/users/${target.id}/follow-request`,
@@ -419,21 +372,9 @@ describe("REST equals the service layer", () => {
       userId: target.id,
       cancelled: true,
     });
-    expect(withoutUserId(followCancelResultSchema.parse(restCancel.body))).toEqual(
-      withoutUserId(
-        wire(
-          await cancelFollowRequest(
-            serviceRequester.context.db,
-            serviceRequester.id,
-            serviceTarget.id,
-          ),
-        ),
-      ),
-    );
 
     // Request again, then accept on the target.
     await sendJson(`/api/v1/users/${target.id}/follow`, { method: "PUT" }, requester);
-    await followUser(serviceRequester.context.db, serviceRequester.id, serviceTarget.id);
 
     const restAccept = await sendJson(
       `/api/v1/me/follow-requests/${requester.id}/accept`,
@@ -445,26 +386,10 @@ describe("REST equals the service layer", () => {
       followerCount: 1,
       viewerIsFollowing: false,
     });
-    expect(withoutUserId(followAcceptResultSchema.parse(restAccept.body))).toEqual(
-      withoutUserId(
-        wire(
-          await acceptRequestAndReport(serviceTarget.context.db, {
-            requesterId: serviceRequester.id,
-            targetId: serviceTarget.id,
-          }),
-        ),
-      ),
-    );
 
     // A fresh pending request the target rejects.
     const restRejectRequester = await createTestUser();
-    const serviceRejectRequester = await createTestUser();
     await sendJson(`/api/v1/users/${target.id}/follow`, { method: "PUT" }, restRejectRequester);
-    await followUser(
-      serviceRejectRequester.context.db,
-      serviceRejectRequester.id,
-      serviceTarget.id,
-    );
 
     const restReject = await sendJson(
       `/api/v1/me/follow-requests/${restRejectRequester.id}`,
@@ -475,111 +400,69 @@ describe("REST equals the service layer", () => {
       userId: restRejectRequester.id,
       rejected: true,
     });
-    expect(withoutUserId(followRejectResultSchema.parse(restReject.body))).toEqual(
-      withoutUserId(
-        wire(
-          await rejectFollowRequest(
-            serviceTarget.context.db,
-            serviceTarget.id,
-            serviceRejectRequester.id,
-          ),
-        ),
-      ),
-    );
   });
 
-  it("followers and following: the same pages across a cursor walk", async () => {
+  it("followers and following: newest first across a cursor walk", async () => {
     const hub = await createTestUser({ username: "followhub" });
-    const fan = await createTestUser({ username: "followfan" });
-    const followers = await Promise.all(Array.from({ length: 5 }, () => createTestUser()));
-    const followed = await Promise.all(Array.from({ length: 5 }, () => createTestUser()));
-    for (const follower of followers) await followUser(db, follower.id, hub.id);
-    for (const target of followed) await followUser(db, fan.id, target.id);
-
     const viewer = await createTestUser();
+    const [followers, following] = [await fiveInOrder(), await fiveInOrder()];
+    await db.insert(follow).values([
+      ...followers.people.map(({ id, createdAt }) => ({
+        followerId: id,
+        followingId: hub.id,
+        createdAt,
+      })),
+      ...following.people.map(({ id, createdAt }) => ({
+        followerId: hub.id,
+        followingId: id,
+        createdAt,
+      })),
+    ]);
 
-    for (const [side, username] of [
-      ["followers", hub.session.user.username!],
-      ["following", fan.session.user.username!],
-    ] as const) {
-      let cursor: string | undefined;
-      let pages = 0;
-      do {
-        const query = new URLSearchParams({ limit: "2" });
-        if (cursor) query.set("cursor", cursor);
-        const rest = await sendJson(
-          `/api/v1/users/${username}/${side}?${query.toString()}`,
-          {},
-          viewer,
-        );
-        expect(rest.response.status, `${side} ${cursor ?? "first"}`).toBe(200);
-        const parsed = followListPageSchema.parse(rest.body);
-        const service =
-          side === "followers"
-            ? await listFollowers(viewer.context.db, {
-                username: username,
-                cursor: cursor,
-                limit: 2,
-                viewerId: viewer.id,
-              })
-            : await listFollowing(viewer.context.db, {
-                username: username,
-                cursor: cursor,
-                limit: 2,
-                viewerId: viewer.id,
-              });
-        expect(parsed, `${side} ${cursor ?? "first"}`).toEqual(wire(service));
-        cursor = parsed.nextCursor ?? undefined;
-        pages += 1;
-      } while (cursor);
-      expect(pages, side).toBeGreaterThan(1);
+    for (const [side, { pages }] of Object.entries({ followers, following })) {
+      const walked = await walk(`/api/v1/users/followhub/${side}`, viewer, followListPageSchema);
+      expect(
+        walked.map((page) => page.map(({ id, followedAt }) => [id, followedAt])),
+        side,
+      ).toEqual(pages);
     }
   });
 
-  it("follow requests: the same inbox pages across a cursor walk", async () => {
+  it("follow requests: newest first across a cursor walk", async () => {
     const hub = await createTestUser({ username: "requesthub" });
     await db.update(user).set({ isPrivate: true }).where(eq(user.id, hub.id));
-    const requesters = await Promise.all(Array.from({ length: 5 }, () => createTestUser()));
-    for (const requester of requesters) await followUser(db, requester.id, hub.id);
+    const { people, pages } = await fiveInOrder();
+    await db
+      .insert(followRequest)
+      .values(
+        people.map(({ id, createdAt }) => ({ requesterId: id, targetId: hub.id, createdAt })),
+      );
 
-    let cursor: string | undefined;
-    let pages = 0;
-    do {
-      const query = new URLSearchParams({ limit: "2" });
-      if (cursor) query.set("cursor", cursor);
-      const rest = await sendJson(`/api/v1/me/follow-requests?${query.toString()}`, {}, hub);
-      expect(rest.response.status).toBe(200);
-      const parsed = followRequestPageSchema.parse(rest.body);
-      const service = await listFollowRequests(hub.context.db, {
-        viewerId: hub.id,
-        cursor: cursor,
-        limit: 2,
-      });
-      expect(parsed).toEqual(wire(service));
-      cursor = parsed.nextCursor ?? undefined;
-      pages += 1;
-    } while (cursor);
-    expect(pages).toBeGreaterThan(1);
+    const walked = await walk("/api/v1/me/follow-requests", hub, followRequestPageSchema);
+    expect(walked.map((page) => page.map(({ id, requestedAt }) => [id, requestedAt]))).toEqual(
+      pages,
+    );
   });
 });
 
 describe("privacy and visibility", () => {
-  it("a private account is locked for a non-follower exactly as the service serves it", async () => {
+  it("a private account is locked for a non-follower", async () => {
     const target = await createTestUser({ username: "privateaccount" });
     const viewer = await createTestUser();
     await db.update(user).set({ isPrivate: true }).where(eq(user.id, target.id));
     await followUser(db, viewer.id, target.id); // a request, not an edge
 
     const profile = await sendJson(`/api/v1/users/${target.session.user.username!}`, {}, viewer);
-    expect(profileSchema.parse(profile.body).isPrivate).toBe(true);
-    expect(profileSchema.parse(profile.body)).toEqual(
-      wire(
-        await getProfileByUsername(viewer.context.db, {
-          username: target.session.user.username!,
-          viewerId: viewer.id,
-        }),
-      ),
-    );
+    expect(profileSchema.parse(profile.body)).toEqual({
+      ...publicCard(target),
+      isPrivate: true,
+      followerCount: 0,
+      followingCount: 0,
+      viewerIsFollowing: false,
+      hasRequested: true,
+      suspended: false,
+      badges: [],
+    });
 
     for (const side of ["followers", "following"] as const) {
       const rest = await sendJson(
@@ -587,22 +470,11 @@ describe("privacy and visibility", () => {
         {},
         viewer,
       );
-      const service =
-        side === "followers"
-          ? await listFollowers(viewer.context.db, {
-              username: target.session.user.username!,
-              viewerId: viewer.id,
-            })
-          : await listFollowing(viewer.context.db, {
-              username: target.session.user.username!,
-              viewerId: viewer.id,
-            });
-      expect(followListPageSchema.parse(rest.body)).toEqual(wire(service));
-      expect(followListPageSchema.parse(rest.body).items).toEqual([]);
+      expect(followListPageSchema.parse(rest.body), side).toEqual({ items: [], nextCursor: null });
     }
   });
 
-  it("a blocked pair is NOT_FOUND on the profile and the graph, exactly as the service", async () => {
+  it("a blocked pair is NOT_FOUND on the profile and the graph", async () => {
     const target = await createTestUser({ username: "blockedtarget" });
     const viewer = await createTestUser();
     await blockUser(db, viewer.id, target.id);
@@ -610,12 +482,6 @@ describe("privacy and visibility", () => {
     const profile = await sendJson(`/api/v1/users/${target.session.user.username!}`, {}, viewer);
     expect(profile.response.status).toBe(404);
     expect(restErrorSchema.parse(profile.body).error.code).toBe("NOT_FOUND");
-    await expect(
-      getProfileByUsername(viewer.context.db, {
-        username: target.session.user.username!,
-        viewerId: viewer.id,
-      }),
-    ).rejects.toMatchObject({ code: "NOT_FOUND" });
 
     const followers = await sendJson(
       `/api/v1/users/${target.session.user.username!}/followers`,
@@ -624,15 +490,9 @@ describe("privacy and visibility", () => {
     );
     expect(followers.response.status).toBe(404);
     expect(restErrorSchema.parse(followers.body).error.code).toBe("NOT_FOUND");
-    await expect(
-      listFollowers(viewer.context.db, {
-        username: target.session.user.username!,
-        viewerId: viewer.id,
-      }),
-    ).rejects.toMatchObject({ code: "NOT_FOUND" });
   });
 
-  it("a banned account resolves to the same stub the service serves", async () => {
+  it("a banned account resolves to a stub that shows only its handle", async () => {
     const target = await createTestUser({ username: "bannedtarget", name: "Banned Person" });
     await db.update(user).set({ bio: "hidden", isPrivate: true }).where(eq(user.id, target.id));
     await setUserBan(target.id, { reason: "test", expiresAt: null });
@@ -640,23 +500,17 @@ describe("privacy and visibility", () => {
 
     const rest = await sendJson(`/api/v1/users/${target.session.user.username!}`, {}, viewer);
     expect(rest.response.status).toBe(200);
-    const stub = profileSchema.parse(rest.body);
-    expect(stub).toEqual(
-      wire(
-        await getProfileByUsername(viewer.context.db, {
-          username: target.session.user.username!,
-          viewerId: viewer.id,
-        }),
-      ),
-    );
-    expect(stub.suspended).toBe(true);
-    expect(stub.name).toBe(target.session.user.username);
-    expect(stub.image).toBeNull();
-    expect(stub.bio).toBeNull();
-    expect(stub.bannerImage).toBeNull();
-    expect(stub.followerCount).toBe(0);
-    expect(stub.followingCount).toBe(0);
-    expect(stub.badges).toEqual([]);
+    expect(profileSchema.parse(rest.body)).toEqual({
+      ...publicCard(target),
+      name: "bannedtarget",
+      isPrivate: true,
+      followerCount: 0,
+      followingCount: 0,
+      viewerIsFollowing: false,
+      hasRequested: false,
+      suspended: true,
+      badges: [],
+    });
   });
 
   it("never leaks a private field on the profile or the list endpoints", async () => {
@@ -707,10 +561,7 @@ describe("privacy and visibility", () => {
       await sendJson<{ items: object[] }>("/api/v1/me/follow-requests", {}, requestHub)
     ).body;
     const requestPage = followRequestPageSchema.parse(requestPageRaw);
-    // The service's own row shape is the reference the wire projection mirrors.
-    expect(requestPage.items[0].id).toBe(
-      (await listFollowRequests(db, { viewerId: requestHub.id })).items[0].id,
-    );
+    expect(requestPage.items[0].id).toBe(requester.id);
 
     const publicKeys = [
       "id",

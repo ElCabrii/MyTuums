@@ -11,15 +11,8 @@ import {
 import { api } from "../testing/api.js";
 import { fakeGaming, matchCardFixture } from "../testing/gaming.js";
 import { contextFor, createTestUser, truncateAll, type TestUser } from "../testing/harness.js";
-import {
-  cardScene,
-  create,
-  created,
-  lockWaiters,
-  reason,
-  seedLink,
-  type Json,
-} from "../testing/post-cards.js";
+import { waitForBlocked } from "../testing/locks.js";
+import { cardScene, create, created, reason, seedLink, type Json } from "../testing/post-cards.js";
 import { jsonRequest, restRequest } from "../testing/rest.js";
 import { appealToken, closeDb, db, local, matchCardToken } from "../testing/runtime.js";
 import { matchCardTokenSchema } from "./gaming/contract.js";
@@ -199,7 +192,7 @@ describe("creating a post with a match", () => {
       await unlinking.query("begin");
       await unlinking.query("delete from user_gaming_account where link_id = $1", [linkId]);
       const posting = create(author, { content: "hi", matchCardToken: token });
-      await lockWaiters(1);
+      await waitForBlocked(local.pool);
       await unlinking.query("commit");
       expect(await reason(await posting)).toEqual(INVALID);
     } finally {

@@ -9,6 +9,7 @@ import type { RateLimiter } from "../rate-limit.js";
 import {
   contextFor,
   createTestUser,
+  nextMillisecond,
   recordedMessageEvents,
   setUserBan,
   testStorageObjects,
@@ -43,12 +44,6 @@ const PNG = Buffer.from(
 const png = (name = "photo.png") => new File([PNG], name, { type: "image/png" });
 const WEBM = new Uint8Array([0x1a, 0x45, 0xdf, 0xa3, 0x01, 0x02, 0x03, 0x04]);
 const voice = () => new File([WEBM], "note.webm", { type: "audio/webm" });
-
-/** What a service result looks like once it has crossed the wire. */
-function wire<T>(value: T): T {
-  // SAFETY: the results compared here hold only JSON-safe fields besides Date.
-  return JSON.parse(JSON.stringify(value)) as T;
-}
 
 function form(fields: Record<string, string | File | File[]>) {
   const data = new FormData();
@@ -121,6 +116,7 @@ it("sends text, images and a voice note over multipart, and reads the conversati
   );
   expect(text).toMatchObject({ body: "hi", senderId: sender.id, attachments: [] });
   const conversationId = text.conversationId;
+  await nextMillisecond();
 
   const photos = await success(
     send(sender, {
@@ -140,18 +136,27 @@ it("sends text, images and a voice note over multipart, and reads the conversati
 
   // A direct conversation's id alone is not a group: the send must name the recipient.
   await failure(send(sender, { conversationId, body: "x" }), 404, "NOT_FOUND");
+  await nextMillisecond();
   const voiceNote = await success(
     send(sender, { recipientId: recipient.id, voice: voice(), voiceDurationMs: "4200" }),
     sentMessageSchema,
   );
   expect(voiceNote.attachments[0]).toMatchObject({ kind: "voice", durationMs: 4200 });
 
-  const viewer = contextFor(recipient);
   const thread = await success(
     restRequest(`${root}/conversations/${conversationId}/messages?limit=2`, {}, recipient),
     threadPageSchema,
   );
-  expect(thread).toEqual(wire(await api.message.thread(viewer, { conversationId, limit: 2 })));
+  expect(thread).toMatchObject({
+    conversationId,
+    hidden: false,
+    group: null,
+    user: { id: sender.id },
+    items: [
+      { id: voiceNote.id, senderId: sender.id, body: "", attachments: voiceNote.attachments },
+      { id: photos.id, senderId: sender.id, body: "two photos", attachments: photos.attachments },
+    ],
+  });
   expect(thread.nextCursor).not.toBeNull();
   const next = await success(
     restRequest(
@@ -161,11 +166,24 @@ it("sends text, images and a voice note over multipart, and reads the conversati
     ),
     threadPageSchema,
   );
-  expect(next.items.length).toBeGreaterThan(0);
+  expect(next.items.map(({ id, body }) => ({ id, body }))).toEqual([{ id: text.id, body: "hi" }]);
+  expect(next.nextCursor).toBeNull();
 
   expect(
     await success(restRequest(`${root}/conversations`, {}, recipient), conversationPageSchema),
-  ).toEqual(wire(await api.message.conversations(viewer)));
+  ).toMatchObject({
+    items: [
+      {
+        conversationId,
+        unreadCount: 3,
+        lastReadAt: null,
+        user: { id: sender.id },
+        group: null,
+        lastMessage: { conversationId, senderId: sender.id, body: "", mediaKind: "voice" },
+      },
+    ],
+    nextCursor: null,
+  });
   expect(
     await success(restRequest(`${root}/messages/unread-count`, {}, recipient), unreadCountSchema),
   ).toEqual({ unreadCount: 3, requestCount: 0 });
@@ -174,7 +192,7 @@ it("sends text, images and a voice note over multipart, and reads the conversati
       restRequest(`${root}/users/${sender.id}/conversation`, {}, recipient),
       conversationWithUserSchema,
     ),
-  ).toEqual(wire(await api.message.conversationWith(viewer, { userId: sender.id })));
+  ).toMatchObject({ conversationId, hidden: false, user: { id: sender.id } });
   expect(await db.select().from(messageAttachment)).toHaveLength(3);
 });
 
@@ -334,8 +352,17 @@ it("answers the message actions and publishes their events", async () => {
     restRequest(`${root}/message-requests`, {}, recipient),
     messageRequestPageSchema,
   );
-  expect(requests).toEqual(wire(await api.message.requests(contextFor(recipient))));
-  expect(requests.items).toHaveLength(1);
+  expect(requests).toMatchObject({
+    items: [
+      {
+        conversationId: first.conversationId,
+        user: { id: stranger.id },
+        group: null,
+        lastMessage: { senderId: stranger.id, body: "may I?" },
+      },
+    ],
+    nextCursor: null,
+  });
 
   recordedMessageEvents.length = 0;
   await success(

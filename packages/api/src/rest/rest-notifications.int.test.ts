@@ -7,6 +7,7 @@ import { closeDb, db } from "../testing/runtime.js";
 import {
   contextFor,
   createTestUser,
+  nextMillisecond,
   seedPosts,
   setUserBan,
   truncateAll,
@@ -14,14 +15,6 @@ import {
 } from "../testing/harness.js";
 import { restRequest } from "../testing/rest.js";
 import { api } from "../testing/api.js";
-import {
-  clearNotifications,
-  deleteNotification,
-  listNotifications,
-  markNotificationsRead,
-  unreadNotificationCount,
-} from "../notifications.js";
-import { pushStatus, subscribePush, unsubscribePush } from "../push.js";
 import { RATE_LIMITS, type RateLimiter } from "../rate-limit.js";
 import { createRateLimiter } from "../testing/rate-limiter.js";
 import type { ApiServices } from "../context.js";
@@ -41,8 +34,8 @@ import {
  * The REST notifications and push surface end to end at the api boundary
  * (plan 005, notifications area): the contract, the shared middleware and the
  * handlers over the real `_test` database and Better Auth instance. Every
- * response is parsed against its route schema and compared with the service
- * function the handler calls, so a dropped, added or mistyped field fails here.
+ * response is parsed against its route schema and compared with the rows the
+ * test seeded.
  */
 
 const PUBLIC_KEY = `B${"a".repeat(86)}`;
@@ -85,20 +78,16 @@ async function sendJson(path: string, options: SendOptions = {}, testUser?: Test
   return { response, body: await response.json() };
 }
 
-/** The JSON wire form: dates become ISO strings exactly as the REST handler writes them. */
-function wire<T>(value: T): T {
-  // SAFETY: JSON.parse returns exactly the value JSON.stringify serialised, so
-  // the generic T survives the round trip with dates written as ISO strings.
-  return JSON.parse(JSON.stringify(value)) as T;
-}
-
-/** One notification row for `recipient` per post, likened by a fresh account. */
+/** One like of `recipient`'s own posts per notification, each by a fresh account, oldest first. */
 async function seedNotifications(recipient: TestUser, count: number) {
-  const posts = await seedPosts(recipient.id, count);
-  for (const post of posts) {
+  const likes = [];
+  for (const { id: postId } of await seedPosts(recipient.id, count)) {
     const liker = await createTestUser();
-    await api.post.like(contextFor(liker), { postId: post.id });
+    await nextMillisecond();
+    await api.post.like(contextFor(liker), { postId });
+    likes.push({ type: "like", read: false, postId, actor: { id: liker.id }, action: null });
   }
+  return likes;
 }
 
 /** Every write route, with a body where the route validates one. */
@@ -182,148 +171,105 @@ describe("auth and gates", () => {
   });
 });
 
-describe("REST equals the service functions", () => {
-  it("list: same page bodies across a cursor walk, dates as ISO", async () => {
-    const viewer = await createTestUser();
-    await seedNotifications(viewer, 5);
+describe("reads and writes", () => {
+  const list = async (viewer: TestUser, query = "") => {
+    const { response, body } = await sendJson(`/api/v1/notifications${query}`, {}, viewer);
+    expect(response.status).toBe(200);
+    return notificationsPageSchema.parse(body);
+  };
+  const unread = async (viewer: TestUser) => {
+    const { response, body } = await sendJson("/api/v1/notifications/unread-count", {}, viewer);
+    expect(response.status).toBe(200);
+    notificationUnreadCountSchema.parse(body);
+    return body;
+  };
 
-    const seen: string[] = [];
+  it("lists newest first across a cursor walk, dates as ISO", async () => {
+    const viewer = await createTestUser();
+    const newestFirst = (await seedNotifications(viewer, 5)).reverse();
+
     let cursor: string | undefined;
     for (let page = 0; page < 3; page += 1) {
       const query = new URLSearchParams({ limit: "2" });
       if (cursor) query.set("cursor", cursor);
-      const { response, body } = await sendJson(
-        `/api/v1/notifications?${query.toString()}`,
-        {},
-        viewer,
-      );
-      expect(response.status).toBe(200);
-      expect(notificationsPageSchema.safeParse(body).success).toBe(true);
-      const parsed = notificationsPageSchema.parse(body);
-      expect(parsed).toEqual(
-        wire(await listNotifications(db, { viewerId: viewer.id, limit: 2, cursor })),
-      );
+      const parsed = await list(viewer, `?${query.toString()}`);
+      expect(parsed.items).toMatchObject(newestFirst.slice(page * 2, page * 2 + 2));
       expect(parsed.items.every((item) => item.createdAt.endsWith("Z"))).toBe(true);
-      seen.push(...parsed.items.map((item) => item.id));
       cursor = parsed.nextCursor ?? undefined;
-      if (!cursor) break;
     }
-    expect(seen).toHaveLength(5);
-    expect(new Set(seen).size).toBe(5);
+    expect(cursor).toBeUndefined();
   });
 
-  it("unread-count: same damped count as the service", async () => {
+  it("counts the unread rows, and marking them read brings the count to 0", async () => {
     const viewer = await createTestUser();
     await seedNotifications(viewer, 2);
+    expect(await unread(viewer)).toEqual({ unreadCount: 2 });
 
-    const { response, body } = await sendJson("/api/v1/notifications/unread-count", {}, viewer);
-    expect(response.status).toBe(200);
-    expect(notificationUnreadCountSchema.parse(body)).toEqual(
-      wire(await unreadNotificationCount(db, viewer.id)),
-    );
-  });
-
-  it("markRead: same result as the service on an identically seeded inbox", async () => {
-    const first = await createTestUser();
-    const second = await createTestUser();
-    await seedNotifications(first, 1);
-    await seedNotifications(second, 1);
-
-    const service = await markNotificationsRead(db, first.id);
     const { response, body } = await sendJson(
       "/api/v1/notifications/read",
       { method: "PUT" },
-      second,
+      viewer,
     );
     expect(response.status).toBe(200);
-    expect(notificationMarkReadResultSchema.parse(body)).toEqual(wire(service));
-    expect(
-      notificationUnreadCountSchema.parse(
-        (await sendJson("/api/v1/notifications/unread-count", {}, second)).body,
-      ).unreadCount,
-    ).toBe(0);
+    expect(notificationMarkReadResultSchema.parse(body)).toEqual({ read: 2 });
+    expect(await unread(viewer)).toEqual({ unreadCount: 0 });
   });
 
-  it("delete: same result shape as the service for the caller's own row", async () => {
-    const first = await createTestUser();
-    const second = await createTestUser();
-    await seedNotifications(first, 1);
-    await seedNotifications(second, 1);
+  it("deletes the caller's own row and leaves the other", async () => {
+    const viewer = await createTestUser();
+    const [older] = await seedNotifications(viewer, 2);
+    const [{ id }] = (await list(viewer)).items;
 
-    const firstItem = (await listNotifications(db, { viewerId: first.id, limit: 20 })).items[0];
-    const secondItem = (await listNotifications(db, { viewerId: second.id, limit: 20 })).items[0];
-    const service = await deleteNotification(db, first.id, firstItem.id);
     const { response, body } = await sendJson(
-      `/api/v1/notifications/${secondItem.id}`,
+      `/api/v1/notifications/${id}`,
       { method: "DELETE" },
-      second,
+      viewer,
     );
     expect(response.status).toBe(200);
-    expect(notificationDeleteResultSchema.parse(body)).toEqual({
-      success: service.success,
-      id: secondItem.id,
-    });
+    expect(notificationDeleteResultSchema.parse(body)).toEqual({ success: true, id });
+    expect((await list(viewer)).items).toMatchObject([older]);
   });
 
-  it("clearAll: same deleted count as the service", async () => {
-    const first = await createTestUser();
-    const second = await createTestUser();
-    await seedNotifications(first, 1);
-    await seedNotifications(second, 1);
+  it("clears every row of the caller, and nobody else's", async () => {
+    const [viewer, other] = [await createTestUser(), await createTestUser()];
+    await seedNotifications(viewer, 2);
+    const kept = await seedNotifications(other, 1);
 
-    const service = await clearNotifications(db, first.id);
     const { response, body } = await sendJson(
       "/api/v1/notifications",
       { method: "DELETE" },
-      second,
+      viewer,
     );
     expect(response.status).toBe(200);
-    expect(notificationClearResultSchema.parse(body)).toEqual(wire(service));
+    expect(notificationClearResultSchema.parse(body)).toEqual({ deletedCount: 2 });
+    expect((await list(viewer)).items).toEqual([]);
+    expect((await list(other)).items).toMatchObject(kept);
   });
 
-  it("push status/subscribe/unsubscribe: same bodies as the service", async () => {
-    const first = await createTestUser();
-    const second = await createTestUser();
+  it("subscribes and unsubscribes this browser, and the status follows", async () => {
+    const viewer = await createTestUser();
+    const path = "/api/v1/push/subscription";
+    const status = async () => {
+      const { response, body } = await sendJson(path, {}, viewer);
+      expect(response.status).toBe(200);
+      return pushStatusSchema.parse(body);
+    };
+    expect(await status()).toEqual({ publicKey: PUBLIC_KEY, endpoint: null });
 
-    const serviceStatus = await pushStatus(db, {
-      viewerId: first.id,
-      sessionId: first.session.session.id,
-      publicKey: PUBLIC_KEY,
-    });
-    const status = await sendJson("/api/v1/push/subscription", {}, first);
-    expect(status.response.status).toBe(200);
-    expect(pushStatusSchema.parse(status.body)).toEqual(wire(serviceStatus));
-
-    const serviceSubscribe = await subscribePush(db, {
-      userId: first.id,
-      sessionId: first.session.session.id,
-      publicKey: PUBLIC_KEY,
-      endpoint: endpointFor("first"),
-      applicationServerKey: PUBLIC_KEY,
-    });
+    const endpoint = endpointFor("mine");
     const subscribe = await sendJson(
-      "/api/v1/push/subscription",
-      {
-        method: "PUT",
-        body: { endpoint: endpointFor("second"), applicationServerKey: PUBLIC_KEY },
-      },
-      second,
+      path,
+      { method: "PUT", body: { endpoint, applicationServerKey: PUBLIC_KEY } },
+      viewer,
     );
     expect(subscribe.response.status).toBe(200);
-    expect(pushSubscribeResultSchema.parse(subscribe.body)).toEqual(wire(serviceSubscribe));
+    expect(pushSubscribeResultSchema.parse(subscribe.body)).toEqual({ enabled: true });
+    expect(await status()).toEqual({ publicKey: PUBLIC_KEY, endpoint });
 
-    const serviceSecondStatus = await pushStatus(db, {
-      viewerId: second.id,
-      sessionId: second.session.session.id,
-      publicKey: PUBLIC_KEY,
-    });
-    const secondStatus = await sendJson("/api/v1/push/subscription", {}, second);
-    expect(pushStatusSchema.parse(secondStatus.body)).toEqual(wire(serviceSecondStatus));
-
-    const serviceUnsubscribe = await unsubscribePush(db, first.session.session.id);
-    const unsubscribe = await sendJson("/api/v1/push/subscription", { method: "DELETE" }, second);
+    const unsubscribe = await sendJson(path, { method: "DELETE" }, viewer);
     expect(unsubscribe.response.status).toBe(200);
-    expect(pushUnsubscribeResultSchema.parse(unsubscribe.body)).toEqual(wire(serviceUnsubscribe));
+    expect(pushUnsubscribeResultSchema.parse(unsubscribe.body)).toEqual({ enabled: false });
+    expect(await status()).toEqual({ publicKey: PUBLIC_KEY, endpoint: null });
   });
 });
 

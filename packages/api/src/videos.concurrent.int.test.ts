@@ -17,6 +17,7 @@ import { purgeLinkCard } from "./moderation.js";
 import type { LinkFetchTransport } from "./link-card-http.js";
 import { withTransactionRetry } from "./transactions.js";
 import type { StreamService } from "./stream.js";
+import { waitForBlocked } from "./testing/locks.js";
 
 /**
  * Writes at the same time, 100 rounds each, on two real connections. Each
@@ -298,11 +299,11 @@ it("publish vs ban: a ban committed while the publisher waits refuses the post",
         await client.query("begin");
         await client.query('update "user" set banned = true where id = $1', [author]);
         const publishing = publishStreamVideo(one.db, videoId);
-        await new Promise((resolve) => setTimeout(resolve, 20));
+        await waitForBlocked(pg.pool);
         await client.query("commit");
         expect(await publishing).toBe(false);
       } finally {
-        client.release();
+        client.release(true);
       }
       expect(await count("select count(*)::int as n from post where id = $1", [postId])).toBe(0);
       expect(

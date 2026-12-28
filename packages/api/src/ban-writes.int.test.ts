@@ -15,6 +15,7 @@ import { listFollowers } from "./users.js";
 import { createVideoUploads } from "./video-uploads.js";
 import type { ObjectStorage } from "./object-storage.js";
 import type { StreamService } from "./stream.js";
+import { waitForBlocked } from "./testing/locks.js";
 
 /**
  * A ban that commits while each write is in flight.
@@ -33,8 +34,6 @@ import type { StreamService } from "./stream.js";
 const ROUNDS = 10;
 let pg: PgTestDatabase;
 let db: PgDatabase;
-
-const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 async function insertUser(id: string, options: { isPrivate?: boolean } = {}): Promise<string> {
   const username = `u${id.replaceAll("-", "").slice(0, 12)}`;
@@ -70,7 +69,8 @@ async function during<T>(
       userId,
     ]);
     const running = write();
-    await sleep(25);
+    // A write that locks nothing the ban holds finishes instead of waiting.
+    await Promise.race([Promise.allSettled([running]), waitForBlocked(pg.pool)]);
     await client.query("commit");
     return (await Promise.allSettled([running]))[0];
   } finally {

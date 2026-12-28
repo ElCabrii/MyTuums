@@ -94,6 +94,13 @@ class CookieJar {
   }
 }
 
+/** A mail provider that takes until `release` to answer. */
+function heldMailer() {
+  let release = () => {};
+  const released = new Promise<void>((resolve) => (release = resolve));
+  return { released, release: () => release() };
+}
+
 /**
  * Builds the sign-up body from the overrides, shared by every helper below so
  * the wire format (and the `as never` bridge for the typed client boundary)
@@ -732,11 +739,12 @@ describe("account privacy for signed-out callers", () => {
   it("mails the owner of an address someone signs up with again, once an hour, behind the same answer", async () => {
     const sent: OutgoingEmail[] = [];
     const background: Promise<unknown>[] = [];
+    const mailer = heldMailer();
     const slow = createRuntimeAuth({
       rateLimitEnabled: false,
       runInBackground: (promise) => background.push(promise),
       sendEmail: async (email) => {
-        await new Promise((resolve) => setTimeout(resolve, 1_500));
+        await mailer.released;
         sent.push(email);
       },
     });
@@ -744,53 +752,55 @@ describe("account privacy for signed-out callers", () => {
     await db.update(user).set({ localePreference: "fr" }).where(eq(user.email, email));
 
     for (let attempt = 0; attempt < 2; attempt++) {
-      const started = Date.now();
       const answer = await post(slow, "/sign-up/email", signUpBody({ email }).body);
       expect(answer).toEqual({
         status: 200,
         body: JSON.stringify({ token: null, user: null }),
         cookies: [],
       });
-      expect(Date.now() - started).toBeLessThan(SIGN_UP_MINIMUM_MS + 400);
+      // The mailer is still held, so the answer did not wait for it.
+      expect(sent).toEqual([]);
     }
 
+    mailer.release();
     await Promise.all(background);
     expect(sent.map(({ to, subject }) => ({ to, subject }))).toEqual([
       { to: email, subject: "Vous avez déjà un compte MyTuums" },
     ]);
     expect(sent[0]?.text).toContain("/login");
     expect(sent[0]?.text).toContain("/forgot-password");
-  });
+  }, 30_000);
 
   it("resending a verification link answers the same for every address, even when mail fails", async () => {
     const unverified = await signUpUnverified();
     const verified = await signUp();
     const background: Promise<unknown>[] = [];
     const attempted: string[] = [];
+    const mailer = heldMailer();
     const failing = createRuntimeAuth({
       rateLimitEnabled: false,
       runInBackground: (promise) => background.push(promise),
       sendEmail: async ({ to }) => {
         attempted.push(to);
-        // Longer than Better Auth's own 500 ms floor, like a provider that is retried.
-        await new Promise((resolve) => setTimeout(resolve, 1_500));
+        await mailer.released;
         throw new Error(`provider refused ${to}`);
       },
     });
     const logged = vi.spyOn(console, "error").mockImplementation(() => {});
 
     for (const email of [unverified.email, verified.email, `nobody+${randomUUID()}@example.com`]) {
-      const started = Date.now();
+      // Answers while the mailer is still held: a reply that waited for it would never come.
       const answer = await post(failing, "/send-verification-email", { email });
       expect(answer).toEqual({ status: 200, body: JSON.stringify({ status: true }), cookies: [] });
-      expect(Date.now() - started).toBeLessThan(1_200);
     }
+    expect(logged).not.toHaveBeenCalled();
 
+    mailer.release();
     await Promise.all(background);
     expect(attempted).toEqual([unverified.email]);
     expect(logged.mock.calls).toEqual([[{ event: "verification_email_failed" }]]);
     logged.mockRestore();
-  });
+  }, 30_000);
 
   it("holds every sign-up answer to one minimum time, since only a new account writes rows", async () => {
     const { email } = await signUp();
