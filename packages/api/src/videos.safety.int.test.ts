@@ -181,8 +181,8 @@ it("keeps the image of a link card being saved when its upload runs out of time"
     expect(card?.imageUrl).toBe(`/media/${[...saving.files][0]}`);
     expect(saving.files.size).toBe(1);
   } finally {
-    await gate.query("rollback");
-    gate.release();
+    await gate.query("rollback").catch(() => undefined);
+    gate.release(true);
     await saving?.resolving.catch(() => undefined);
   }
 });

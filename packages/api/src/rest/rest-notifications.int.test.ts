@@ -1,4 +1,11 @@
-import { user } from "@my-tuums/db/schema";
+import {
+  moderationAction,
+  notification,
+  notificationLastSeen,
+  post,
+  postAttachment,
+  user,
+} from "@my-tuums/db/schema";
 import { eq } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
@@ -13,7 +20,7 @@ import {
   truncateAll,
   type TestUser,
 } from "../testing/harness.js";
-import { restRequest } from "../testing/rest.js";
+import { fillProfile, restRequest } from "../testing/rest.js";
 import { api } from "../testing/api.js";
 import { RATE_LIMITS, type RateLimiter } from "../rate-limit.js";
 import { createRateLimiter } from "../testing/rate-limiter.js";
@@ -198,6 +205,118 @@ describe("reads and writes", () => {
       cursor = parsed.nextCursor ?? undefined;
     }
     expect(cursor).toBeUndefined();
+  });
+
+  it("a notification carries every field of the contract", async () => {
+    const [viewer, liker] = [await createTestUser(), await createTestUser()];
+    const { card } = await fillProfile(liker);
+    const [likedPost, deletedPost] = await seedPosts(viewer.id, 2);
+    const image = {
+      id: randomUUID(),
+      position: 1,
+      contentType: "image/png",
+      byteSize: 12,
+      width: 3,
+      height: 4,
+    };
+    const url = `/media/posts/${image.id}.png`;
+    await db.insert(postAttachment).values({ ...image, postId: likedPost.id, mediaPath: url });
+    const [{ content }] = await db
+      .update(post)
+      .set({ content: "liked" })
+      .where(eq(post.id, likedPost.id))
+      .returning();
+    const deletedAt = new Date(Date.now() - 60_000);
+    await db.update(post).set({ deletedAt }).where(eq(post.id, deletedPost.id));
+
+    // Newest first: the like is unread, the two moderation notices before it are read.
+    const [likedAt, postNoticeAt, userNoticeAt] = [1, 2, 3].map(
+      (minutes) => new Date(Date.now() - minutes * 60_000),
+    );
+    await db.insert(notificationLastSeen).values({ recipientId: viewer.id, seenAt: postNoticeAt });
+    const [postRemoved, suspended] = await db
+      .insert(moderationAction)
+      .values([
+        { action: "post_removed", targetType: "post", targetId: deletedPost.id, reason: "spam" },
+        { action: "user_suspended", targetType: "user", targetId: viewer.id, reason: "cool off" },
+      ])
+      .returning();
+    const [like, postNotice, userNotice] = await db
+      .insert(notification)
+      .values([
+        {
+          recipientId: viewer.id,
+          type: "like",
+          actorId: liker.id,
+          postId: likedPost.id,
+          createdAt: likedAt,
+        },
+        {
+          recipientId: viewer.id,
+          type: "moderation",
+          actionId: postRemoved.id,
+          createdAt: postNoticeAt,
+        },
+        {
+          recipientId: viewer.id,
+          type: "moderation",
+          actionId: suspended.id,
+          createdAt: userNoticeAt,
+        },
+      ])
+      .returning();
+
+    const notice = {
+      type: "moderation",
+      read: true,
+      postId: null,
+      postContent: null,
+      postAttachments: [],
+      actor: null,
+    };
+    expect(await list(viewer)).toEqual({
+      items: [
+        {
+          id: like.id,
+          type: "like",
+          read: false,
+          createdAt: likedAt.toISOString(),
+          postId: likedPost.id,
+          postContent: content,
+          postAttachments: [{ ...image, url }],
+          actor: card,
+          action: null,
+          targetPostDeletedAt: null,
+        },
+        {
+          ...notice,
+          id: postNotice.id,
+          createdAt: postNoticeAt.toISOString(),
+          action: {
+            code: "post_removed",
+            reason: "spam",
+            targetType: "post",
+            targetPostId: deletedPost.id,
+            targetUserId: null,
+          },
+          targetPostDeletedAt: deletedAt.toISOString(),
+        },
+        {
+          ...notice,
+          id: userNotice.id,
+          createdAt: userNoticeAt.toISOString(),
+          action: {
+            code: "user_suspended",
+            reason: "cool off",
+            targetType: "user",
+            targetPostId: null,
+            targetUserId: viewer.id,
+          },
+          targetPostDeletedAt: null,
+        },
+      ],
+      nextCursor: null,
+    });
   });
 
   it("counts the unread rows, and marking them read brings the count to 0", async () => {

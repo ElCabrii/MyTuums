@@ -74,7 +74,8 @@ async function during<T>(
     await client.query("commit");
     return (await Promise.allSettled([running]))[0];
   } finally {
-    client.release();
+    // Closes the connection: a failure above must not return an open transaction to the pool.
+    client.release(true);
   }
 }
 

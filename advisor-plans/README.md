@@ -48,15 +48,17 @@ Status values: TODO | IN PROGRESS | DONE | BLOCKED (with one-line reason) | REJE
 
 - **Post search reads every top-level post when little or nothing matches**
   (perf, S–M, needs a migration; `searchPosts` in `packages/api/src/search.ts`).
-  Measured on 2026-12-28 on Postgres 18 with 100,000 posts: 137–162 ms, growing
-  with the table. A `pg_trgm` index brings it under 1 ms, but only together with
-  `CREATE STATISTICS` on the same expression: with the index alone, common words
-  got about 35 times slower. Waits for the owner's approval and a check that
-  PlanetScale allows `pg_trgm`. The same run cleared the older worries, so leave
-  these alone: unread messages (0.06 ms for a typical user, 7 ms with 16,501
-  unread), a page of posts with its like, repost and reply counts (1.3–3.6 ms),
-  and a moderation case with 1,000 reports, which is unpaginated but takes 0.8 ms
-  in the database; its cost is the 314 KB answer.
+  Measured on 2026-12-28 on Postgres 18 with about 57,000 top-level posts (100,000
+  posts in all): 135–210 ms, growing with the table. A `pg_trgm` index brings it
+  under 1 ms, but only together with `CREATE STATISTICS` on the same expression:
+  with the index alone, common words got about 35 times slower. Waits for the
+  owner's approval and a check that PlanetScale allows `pg_trgm`. Tracked with the
+  smaller performance follow-ups in issue #574. The same run measured the older
+  worries: unread messages (0.06 ms for a typical user, 7 ms with 16,501 unread),
+  a page of posts with its like, repost and reply counts (1.3–3.6 ms), and a
+  moderation case with 1,000 reports, which is unpaginated but takes 0.8 ms in the
+  database; its cost is the 314 KB answer. #580 (open) proposes faster
+  moderation-queue and message-report video queries.
 - **Push delivery sends at most 25 alerts a minute across all users** (perf, S,
   unmeasured; `packages/api/src/push-delivery.ts`). One busy person can no longer
   delay the others, and a burst on one browser is one alert. What is left is the
@@ -71,14 +73,15 @@ Status values: TODO | IN PROGRESS | DONE | BLOCKED (with one-line reason) | REJE
   A refused Google One Tap sign-in stays silent on screen (owner decision pending).
 - **`user.banned` is nullable**, which is why two spellings of "not banned" exist
   (plan 020). NOT NULL needs a migration and the owner's approval.
-- **What is left of run 3's lower-confidence items** (investigated 2026-12-28;
-  each fix has its own PR): IGDB covers are fully buffered before the size cap,
-  and the token request carries the client secret in the query string
-  (`packages/api/src/igdb.ts`); a browser whose push endpoint belongs to an older
-  login gets a 409 and should subscribe again with a new endpoint
-  (`apps/web/src/atoms/browser-push.ts`); the retries of a games sync killed
-  mid-run end before its 30-minute lease does, which loses that day's sync
-  (`apps/jobs/src/index.ts`).
+- **What is left of run 3's lower-confidence items** (investigated 2026-12-28; the
+  fixes are proposed in open PRs, none merged yet). In #580: IGDB covers are fully
+  buffered before the size cap, and the token request carries the client secret in
+  the query string (`packages/api/src/igdb.ts`); the retries of a games sync
+  killed mid-run end before its 30-minute lease does, which loses that day's sync
+  (`apps/jobs/src/index.ts`). In #581: a browser whose push endpoint belongs to an
+  older login gets a 409 and should subscribe again with a new endpoint
+  (`apps/web/src/atoms/browser-push.ts`). In #579: a guard against a native
+  session token sent as a cookie.
 
 ## Done outside the numbered plans
 
@@ -89,7 +92,9 @@ Status values: TODO | IN PROGRESS | DONE | BLOCKED (with one-line reason) | REJE
   - The seven REST suites that compared a route with the service it calls now assert the expected
     values.
   - Race tests wait until a statement is blocked (`waitForBlocked` in
-    `packages/api/src/testing/locks.ts`) instead of sleeping; the link-card save and its cleanup
+    `packages/api/src/testing/locks.ts`) where the order decides the result. Short timed pauses
+    stay on purpose in `moderation.races.int.test.ts` and `videos.safety.int.test.ts`, whose
+    assertions hold in any order. The link-card save and its cleanup
     are one test per order instead of six timed rounds; two auth tests hold the mailer instead of
     timing the answer.
   - Web tests run on at most four workers, because more workers slowed `profile-edit-dialog.test.tsx`

@@ -6,7 +6,7 @@ import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { z } from "zod";
 import { closeDb, db, webOrigin } from "../testing/runtime.js";
 import { createTestUser, setUserBan, truncateAll, type TestUser } from "../testing/harness.js";
-import { restRequest } from "../testing/rest.js";
+import { fillProfile, restRequest } from "../testing/rest.js";
 import { blockUser } from "../moderation.js";
 import { followUser } from "../follow-lifecycle.js";
 import { RATE_LIMITS, type RateLimiter } from "../rate-limit.js";
@@ -442,6 +442,44 @@ describe("accounts and follows", () => {
     expect(walked.map((page) => page.map(({ id, requestedAt }) => [id, requestedAt]))).toEqual(
       pages,
     );
+  });
+
+  it("a follower, a followed account and a follow request carry every field of the contract", async () => {
+    const [hub, friend, requester] = [
+      await createTestUser({ username: "shapehub" }),
+      await createTestUser({ name: "Friend" }),
+      await createTestUser({ name: "Requester" }),
+    ];
+    const { profile: friendProfile } = await fillProfile(friend);
+    const { profile: requesterProfile } = await fillProfile(requester);
+    const [followerSince, followedSince, requestedAt] = [1, 2, 3].map(
+      (day) => new Date(Date.UTC(2026, 0, day)),
+    );
+    await db.insert(follow).values([
+      { followerId: friend.id, followingId: hub.id, createdAt: followerSince },
+      { followerId: hub.id, followingId: friend.id, createdAt: followedSince },
+    ]);
+    await db
+      .insert(followRequest)
+      .values({ requesterId: requester.id, targetId: hub.id, createdAt: requestedAt });
+
+    const followed = { ...friendProfile, viewerIsFollowing: true, hasRequested: false };
+    for (const [path, item] of [
+      ["users/shapehub/followers", { ...followed, followedAt: followerSince.toISOString() }],
+      ["users/shapehub/following", { ...followed, followedAt: followedSince.toISOString() }],
+      [
+        "me/follow-requests",
+        {
+          ...requesterProfile,
+          viewerIsFollowing: false,
+          hasRequested: false,
+          requestedAt: requestedAt.toISOString(),
+        },
+      ],
+    ] as const) {
+      const { body } = await sendJson(`/api/v1/${path}`, {}, hub);
+      expect(body, path).toEqual({ items: [item], nextCursor: null });
+    }
   });
 });
 

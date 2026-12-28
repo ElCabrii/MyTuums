@@ -748,27 +748,32 @@ describe("account privacy for signed-out callers", () => {
         sent.push(email);
       },
     });
-    const { email } = await signUp();
-    await db.update(user).set({ localePreference: "fr" }).where(eq(user.email, email));
+    try {
+      const { email } = await signUp();
+      await db.update(user).set({ localePreference: "fr" }).where(eq(user.email, email));
 
-    for (let attempt = 0; attempt < 2; attempt++) {
-      const answer = await post(slow, "/sign-up/email", signUpBody({ email }).body);
-      expect(answer).toEqual({
-        status: 200,
-        body: JSON.stringify({ token: null, user: null }),
-        cookies: [],
-      });
-      // The mailer is still held, so the answer did not wait for it.
-      expect(sent).toEqual([]);
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const answer = await post(slow, "/sign-up/email", signUpBody({ email }).body);
+        expect(answer).toEqual({
+          status: 200,
+          body: JSON.stringify({ token: null, user: null }),
+          cookies: [],
+        });
+        // The mailer is still held, so the answer did not wait for it.
+        expect(sent).toEqual([]);
+      }
+
+      mailer.release();
+      await Promise.all(background);
+      expect(sent.map(({ to, subject }) => ({ to, subject }))).toEqual([
+        { to: email, subject: "Vous avez déjà un compte MyTuums" },
+      ]);
+      expect(sent[0]?.text).toContain("/login");
+      expect(sent[0]?.text).toContain("/forgot-password");
+    } finally {
+      // A failure above must not leave the held send pending.
+      mailer.release();
     }
-
-    mailer.release();
-    await Promise.all(background);
-    expect(sent.map(({ to, subject }) => ({ to, subject }))).toEqual([
-      { to: email, subject: "Vous avez déjà un compte MyTuums" },
-    ]);
-    expect(sent[0]?.text).toContain("/login");
-    expect(sent[0]?.text).toContain("/forgot-password");
   }, 30_000);
 
   it("resending a verification link answers the same for every address, even when mail fails", async () => {
@@ -788,18 +793,30 @@ describe("account privacy for signed-out callers", () => {
     });
     const logged = vi.spyOn(console, "error").mockImplementation(() => {});
 
-    for (const email of [unverified.email, verified.email, `nobody+${randomUUID()}@example.com`]) {
-      // Answers while the mailer is still held: a reply that waited for it would never come.
-      const answer = await post(failing, "/send-verification-email", { email });
-      expect(answer).toEqual({ status: 200, body: JSON.stringify({ status: true }), cookies: [] });
-    }
-    expect(logged).not.toHaveBeenCalled();
+    try {
+      for (const email of [
+        unverified.email,
+        verified.email,
+        `nobody+${randomUUID()}@example.com`,
+      ]) {
+        // Answers while the mailer is still held: a reply that waited for it would never come.
+        const answer = await post(failing, "/send-verification-email", { email });
+        expect(answer).toEqual({
+          status: 200,
+          body: JSON.stringify({ status: true }),
+          cookies: [],
+        });
+      }
+      expect(logged).not.toHaveBeenCalled();
 
-    mailer.release();
-    await Promise.all(background);
-    expect(attempted).toEqual([unverified.email]);
-    expect(logged.mock.calls).toEqual([[{ event: "verification_email_failed" }]]);
-    logged.mockRestore();
+      mailer.release();
+      await Promise.all(background);
+      expect(attempted).toEqual([unverified.email]);
+      expect(logged.mock.calls).toEqual([[{ event: "verification_email_failed" }]]);
+    } finally {
+      mailer.release();
+      logged.mockRestore();
+    }
   }, 30_000);
 
   it("holds every sign-up answer to one minimum time, since only a new account writes rows", async () => {

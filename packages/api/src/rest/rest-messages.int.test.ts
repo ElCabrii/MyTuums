@@ -1,5 +1,6 @@
 import { NULL_CHARACTER_MESSAGE } from "@my-tuums/auth/rules";
-import { messageAttachment } from "@my-tuums/db/schema";
+import { conversation, message, messageAttachment, user, video } from "@my-tuums/db/schema";
+import { eq } from "drizzle-orm";
 import { beforeEach, expect, it } from "vitest";
 import type { z } from "zod";
 import { MESSAGE_VOICE_MAX_DURATION_MS } from "../constants.js";
@@ -16,7 +17,7 @@ import {
   truncateAll,
   type TestUser,
 } from "../testing/harness.js";
-import { restRequest } from "../testing/rest.js";
+import { fillProfile, restRequest } from "../testing/rest.js";
 import { db } from "../testing/runtime.js";
 import { restErrorSchema } from "./contract.js";
 import {
@@ -83,6 +84,42 @@ async function failure(
   if (message) expect(error.message).toBe(message);
 }
 
+/** What the wire shows of a stored message, read from its row and its files' rows. */
+async function storedMessage(id: string) {
+  const [row] = await db.select().from(message).where(eq(message.id, id));
+  const files = await db
+    .select()
+    .from(messageAttachment)
+    .where(eq(messageAttachment.messageId, id))
+    .orderBy(messageAttachment.position);
+  return {
+    id,
+    senderId: row.senderId,
+    body: row.body,
+    createdAt: row.createdAt.toISOString(),
+    attachments: files.map((file) => ({
+      id: file.id,
+      kind: file.kind,
+      url: file.mediaPath,
+      contentType: file.contentType,
+      byteSize: file.byteSize,
+      position: file.position,
+      width: file.width,
+      height: file.height,
+      durationMs: file.durationMs,
+      video: null,
+    })),
+  };
+}
+
+/** The same message as an item of its thread; every sender here keeps the harness's name. */
+const threadItem = async (id: string) => ({
+  ...(await storedMessage(id)),
+  senderName: "Vitest User",
+  senderDeleted: false,
+  deletedAt: null,
+});
+
 const send = (user: TestUser, fields: Record<string, string | File | File[]>) =>
   restRequest(`${root}/messages`, form(fields), user);
 
@@ -107,6 +144,7 @@ it("answers 401 to every message route when signed out", async () => {
 
 it("sends text, images and a voice note over multipart, and reads the conversation back", async () => {
   const { sender, recipient } = await followedPair();
+  const { card } = await fillProfile(sender);
 
   // Kotlin's generated client sends these empty parts for the options left out.
   const unset = { conversationId: "", images: "", voice: "", voiceDurationMs: "", videoId: "" };
@@ -142,22 +180,35 @@ it("sends text, images and a voice note over multipart, and reads the conversati
     sentMessageSchema,
   );
   expect(voiceNote.attachments[0]).toMatchObject({ kind: "voice", durationMs: 4200 });
+  for (const sent of [text, photos, voiceNote]) {
+    expect(sent).toEqual({ ...(await storedMessage(sent.id)), conversationId });
+  }
+
+  // Having read the first message only.
+  const { lastReadAt } = await success(
+    restRequest(
+      `${root}/conversations/${conversationId}/read-cursor`,
+      json("PUT", { lastSeenMessageId: text.id }),
+      recipient,
+    ),
+    readCursorSchema,
+  );
+  expect(lastReadAt).toBe(text.createdAt);
 
   const thread = await success(
     restRequest(`${root}/conversations/${conversationId}/messages?limit=2`, {}, recipient),
     threadPageSchema,
   );
-  expect(thread).toMatchObject({
+  expect(thread.nextCursor).not.toBeNull();
+  expect(thread).toEqual({
     conversationId,
+    lastReadAt,
     hidden: false,
     group: null,
-    user: { id: sender.id },
-    items: [
-      { id: voiceNote.id, senderId: sender.id, body: "", attachments: voiceNote.attachments },
-      { id: photos.id, senderId: sender.id, body: "two photos", attachments: photos.attachments },
-    ],
+    user: card,
+    items: [await threadItem(voiceNote.id), await threadItem(photos.id)],
+    nextCursor: thread.nextCursor,
   });
-  expect(thread.nextCursor).not.toBeNull();
   const next = await success(
     restRequest(
       `${root}/conversations/${conversationId}/messages?cursor=${encodeURIComponent(thread.nextCursor ?? "")}`,
@@ -171,29 +222,92 @@ it("sends text, images and a voice note over multipart, and reads the conversati
 
   expect(
     await success(restRequest(`${root}/conversations`, {}, recipient), conversationPageSchema),
-  ).toMatchObject({
+  ).toEqual({
     items: [
       {
         conversationId,
-        unreadCount: 3,
-        lastReadAt: null,
-        user: { id: sender.id },
+        lastMessageAt: voiceNote.createdAt,
+        lastReadAt,
+        unreadCount: 2,
+        user: card,
         group: null,
-        lastMessage: { conversationId, senderId: sender.id, body: "", mediaKind: "voice" },
+        lastMessage: {
+          conversationId,
+          senderId: sender.id,
+          body: "",
+          mediaKind: "voice",
+          createdAt: voiceNote.createdAt,
+        },
       },
     ],
     nextCursor: null,
   });
   expect(
     await success(restRequest(`${root}/messages/unread-count`, {}, recipient), unreadCountSchema),
-  ).toEqual({ unreadCount: 3, requestCount: 0 });
+  ).toEqual({ unreadCount: 2, requestCount: 0 });
   expect(
     await success(
       restRequest(`${root}/users/${sender.id}/conversation`, {}, recipient),
       conversationWithUserSchema,
     ),
-  ).toMatchObject({ conversationId, hidden: false, user: { id: sender.id } });
+  ).toEqual({ conversationId, hidden: false, user: card });
   expect(await db.select().from(messageAttachment)).toHaveLength(3);
+});
+
+it("a video message carries its playback fields", async () => {
+  const { sender, recipient } = await followedPair();
+  const sent = await success(
+    send(sender, { recipientId: recipient.id, body: "watch" }),
+    sentMessageSchema,
+  );
+  const videoId = crypto.randomUUID();
+  await db.insert(video).values({
+    id: videoId,
+    authorId: sender.id,
+    state: "ready",
+    byteSize: 9,
+    streamCreatorId: `test:${videoId}`,
+    streamUid: videoId,
+    playbackWidth: 640,
+    playbackHeight: 360,
+    playbackDurationSeconds: 12.5,
+    expiresAt: new Date(),
+  });
+  const folder = `/media/messages/${videoId}`;
+  await db.insert(messageAttachment).values({
+    messageId: sent.id,
+    kind: "video",
+    mediaPath: `${folder}/master.m3u8`,
+    contentType: "application/vnd.apple.mpegurl",
+    videoId,
+    byteSize: 9,
+  });
+
+  const thread = await success(
+    restRequest(`${root}/conversations/${sent.conversationId}/messages`, {}, recipient),
+    threadPageSchema,
+  );
+  const item = await threadItem(sent.id);
+  expect(thread.items).toEqual([
+    {
+      ...item,
+      attachments: [
+        {
+          ...item.attachments[0],
+          width: 640,
+          height: 360,
+          video: {
+            state: "ready",
+            duration: 12.5,
+            posterUrl: `${folder}/cover.jpg`,
+            previewUrl: `${folder}/previews.vtt`,
+            captionUrl: null,
+            captionLanguage: null,
+          },
+        },
+      ],
+    },
+  ]);
 });
 
 it("keeps the send checks and their order, all before a byte is stored", async () => {
@@ -343,6 +457,7 @@ it("counts text length in UTF-16 units", async () => {
 it("answers the message actions and publishes their events", async () => {
   const { sender, recipient } = await followedPair();
   const stranger = await createTestUser();
+  const { card } = await fillProfile(stranger);
   const first = await success(
     send(stranger, { recipientId: recipient.id, body: "may I?" }),
     sentMessageSchema,
@@ -352,13 +467,20 @@ it("answers the message actions and publishes their events", async () => {
     restRequest(`${root}/message-requests`, {}, recipient),
     messageRequestPageSchema,
   );
-  expect(requests).toMatchObject({
+  expect(requests).toEqual({
     items: [
       {
         conversationId: first.conversationId,
-        user: { id: stranger.id },
+        lastMessageAt: first.createdAt,
+        user: card,
         group: null,
-        lastMessage: { senderId: stranger.id, body: "may I?" },
+        lastMessage: {
+          conversationId: first.conversationId,
+          senderId: stranger.id,
+          body: "may I?",
+          mediaKind: null,
+          createdAt: first.createdAt,
+        },
       },
     ],
     nextCursor: null,
@@ -394,7 +516,7 @@ it("answers the message actions and publishes their events", async () => {
     restRequest(cursor, json("PUT", { lastSeenMessageId: first.id }), recipient),
     readCursorSchema,
   );
-  expect(read.advanced).toBe(true);
+  expect(read).toEqual({ lastReadAt: first.createdAt, advanced: true });
   expect(recordedMessageEvents).toEqual([
     { userId: recipient.id, event: { kind: "read", conversationId: first.conversationId } },
   ]);
@@ -425,7 +547,15 @@ it("answers the message actions and publishes their events", async () => {
     restRequest(`${root}/messages/${first.id}`, { method: "DELETE" }, stranger),
     deletedMessageSchema,
   );
-  expect(deleted.deletedAt).not.toBeNull();
+  const [{ deletedAt }] = await db.select().from(message).where(eq(message.id, first.id));
+  expect(deletedAt).not.toBeNull();
+  const tombstone = { id: first.id, deletedAt: deletedAt?.toISOString() };
+  expect(deleted).toEqual({ ...tombstone, conversationId: first.conversationId });
+  const emptied = await success(
+    restRequest(`${root}/conversations/${first.conversationId}/messages`, {}, recipient),
+    threadPageSchema,
+  );
+  expect(emptied.items).toEqual([{ ...(await threadItem(first.id)), ...tombstone, body: null }]);
   expect(new Set(recordedMessageEvents.map(({ userId }) => userId))).toEqual(
     new Set([stranger.id, recipient.id]),
   );
@@ -492,6 +622,16 @@ it("runs a group through create, invite, join, rename, remove and leave", async 
     createTestUser(),
   ]);
   const members = `${root}/groups`;
+  const cards = new Map<string, Awaited<ReturnType<typeof fillProfile>>["card"]>();
+  for (const account of [owner, invited, blockedByMember]) {
+    cards.set(account.id, (await fillProfile(account)).card);
+  }
+  // Members come in id order; the database sorts them, as its collation is its own.
+  const idOrder = await db.select({ id: user.id }).from(user).orderBy(user.id);
+  const cardsOf = (...accounts: TestUser[]) =>
+    idOrder
+      .filter(({ id }) => accounts.some((account) => account.id === id))
+      .map(({ id }) => cards.get(id));
 
   await failure(
     restRequest(members, json("POST", { name: "  ", recipientIds: [invited.id] }), owner),
@@ -522,6 +662,26 @@ it("runs a group through create, invite, join, rename, remove and leave", async 
   expect(new Set(recordedMessageEvents.map(({ userId }) => userId))).toEqual(
     new Set([owner.id, invited.id]),
   );
+
+  // An invitation is a request without a sender or a message.
+  const [{ lastMessageAt }] = await db
+    .select()
+    .from(conversation)
+    .where(eq(conversation.id, conversationId));
+  expect(
+    await success(restRequest(`${root}/message-requests`, {}, invited), messageRequestPageSchema),
+  ).toEqual({
+    items: [
+      {
+        conversationId,
+        lastMessageAt: lastMessageAt.toISOString(),
+        user: null,
+        group: { name: "Crew", members: cardsOf(owner) },
+        lastMessage: null,
+      },
+    ],
+    nextCursor: null,
+  });
 
   const group = `${members}/${conversationId}`;
   await failure(restRequest(`${group}/members/me`, json("PUT", {}), friend), 409, "CONFLICT");
@@ -563,14 +723,30 @@ it("runs a group through create, invite, join, rename, remove and leave", async 
     restRequest(group, json("PATCH", { name: "Renamed" }), invited),
     conversationRefSchema,
   );
-  const thread = await success(
-    restRequest(`${root}/conversations/${conversationId}/messages`, {}, owner),
-    threadPageSchema,
-  );
-  expect(thread.group).toMatchObject({ name: "Renamed" });
-  expect(thread.group?.members).toHaveLength(3);
+  const renamed = { name: "Renamed", members: cardsOf(owner, invited, blockedByMember) };
+  expect(
+    await success(
+      restRequest(`${root}/conversations/${conversationId}/messages`, {}, owner),
+      threadPageSchema,
+    ),
+  ).toEqual({
+    conversationId,
+    lastReadAt: null,
+    user: null,
+    group: renamed,
+    hidden: false,
+    items: [],
+    nextCursor: null,
+  });
   const sent = await success(send(owner, { conversationId, body: "welcome" }), sentMessageSchema);
   expect(sent.conversationId).toBe(conversationId);
+  const inbox = await success(
+    restRequest(`${root}/conversations`, {}, invited),
+    conversationPageSchema,
+  );
+  expect(inbox.items.map(({ user, group }) => ({ user, group }))).toEqual([
+    { user: null, group: renamed },
+  ]);
   await failure(send(friend, { conversationId, body: "let me in" }), 404, "NOT_FOUND");
   await failure(restRequest(group, json("PATCH", { name: "Nope" }), friend), 404, "NOT_FOUND");
 

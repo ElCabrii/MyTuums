@@ -1,4 +1,15 @@
-import { feedRankSnapshot, jobIntent, post, postBookmark, user, video } from "@my-tuums/db/schema";
+import {
+  feedRankSnapshot,
+  jobIntent,
+  linkCard,
+  post,
+  postAttachment,
+  postBookmark,
+  postLike,
+  postRepost,
+  user,
+  video,
+} from "@my-tuums/db/schema";
 import { eq } from "drizzle-orm";
 import { beforeEach, expect, it } from "vitest";
 import type { z } from "zod";
@@ -20,6 +31,7 @@ import {
   truncateAll,
   type TestUser,
 } from "../testing/harness.js";
+import { fillProfile } from "../testing/rest.js";
 import { auth, db, webOrigin } from "../testing/runtime.js";
 import { createVideoUploads } from "../video-uploads.js";
 import { restErrorSchema } from "./contract.js";
@@ -99,10 +111,223 @@ function png(name: string) {
   return new File([bytes], name, { type: "image/png" });
 }
 
+type Card = Awaited<ReturnType<typeof fillProfile>>["card"];
+
+/** What the wire shows of a stored post that nobody reacted to, replied to or moderated. */
+async function plainPost(id: string, author: Card) {
+  const [row] = await db.select().from(post).where(eq(post.id, id));
+  return {
+    id,
+    content: row.content,
+    removed: false,
+    deleted: false,
+    removedReason: null,
+    unavailable: false,
+    accountDeleted: false,
+    private: false,
+    createdAt: row.createdAt.toISOString(),
+    editedAt: row.editedAt?.toISOString() ?? null,
+    parentId: row.parentId,
+    quotedPostId: row.quotedPostId,
+    attachments: [],
+    matchCard: null,
+    steamGameCard: null,
+    author,
+    likeCount: 0,
+    replyCount: 0,
+    repostCount: 0,
+    viewerHasLiked: false,
+    viewerHasReposted: false,
+    viewerHasBookmarked: false,
+    repostedBy: null,
+    parent: null,
+    parentPrivate: false,
+    quoted: null,
+    quotedPrivate: false,
+  };
+}
+
+/** The preview of an intact, short parent on its reply. */
+const parentOf = ({ id, content, author }: { id: string; content: string; author: Card }) => ({
+  id,
+  excerpt: content,
+  truncated: false,
+  removed: false,
+  author,
+});
+
 beforeEach(truncateAll);
+
+it("a post carries every field of the contract in a thread, its replies, shares and bookmarks", async () => {
+  const [author, viewer, third] = [
+    await createTestUser({ name: "Author" }),
+    await createTestUser({ name: "Viewer" }),
+    await createTestUser({ name: "Third" }),
+  ];
+  const [authorCard, viewerCard, thirdCard] = [
+    (await fillProfile(author)).card,
+    (await fillProfile(viewer)).card,
+    (await fillProfile(third)).card,
+  ];
+
+  // `quoted` holds a video; `root` quotes it and holds an image; `removed` is the viewer's own;
+  // `reply` answers `root` and quotes `removed`; `nested` answers `reply`.
+  const [quoted] = await seedPosts(third.id, 1);
+  const [root] = await seedPosts(author.id, 1);
+  const [removed] = await seedPosts(viewer.id, 1);
+  const [reply] = await seedPosts(viewer.id, 1, { parentId: root.id });
+  const [nested] = await seedPosts(author.id, 1, { parentId: reply.id });
+  await db
+    .update(post)
+    .set({ quotedPostId: quoted.id, editedAt: new Date(Date.UTC(2026, 0, 2)) })
+    .where(eq(post.id, root.id));
+  await db.update(post).set({ quotedPostId: removed.id }).where(eq(post.id, reply.id));
+  await db
+    .update(post)
+    .set({ removedAt: new Date(), removedReason: "spam" })
+    .where(eq(post.id, removed.id));
+
+  const videoId = crypto.randomUUID();
+  await db.insert(video).values({
+    id: videoId,
+    authorId: third.id,
+    postId: quoted.id,
+    state: "published",
+    byteSize: 9,
+    streamCreatorId: `test:${videoId}`,
+    streamUid: videoId,
+    playbackWidth: 640,
+    playbackHeight: 360,
+    playbackDurationSeconds: 12.5,
+    playbackCaptionLanguage: "fr",
+    expiresAt: new Date(),
+  });
+  const image = {
+    id: crypto.randomUUID(),
+    position: 1,
+    contentType: "image/png",
+    byteSize: 12,
+    width: 3,
+    height: 4,
+  };
+  const clip = {
+    id: crypto.randomUUID(),
+    position: 0,
+    contentType: "application/vnd.apple.mpegurl",
+    byteSize: 9,
+    width: 640,
+    height: 360,
+  };
+  const [imageUrl, folder] = [`/media/posts/${image.id}.png`, `/media/posts/${videoId}`];
+  await db.insert(postAttachment).values([
+    { ...image, postId: root.id, mediaPath: imageUrl },
+    { ...clip, postId: quoted.id, mediaPath: `${folder}/master.m3u8`, videoId },
+  ]);
+
+  await db
+    .insert(postLike)
+    .values([author, viewer, third].map(({ id }) => ({ postId: root.id, userId: id })));
+  const [{ createdAt: repostedAt }] = await db
+    .insert(postRepost)
+    .values([viewer, third].map(({ id }) => ({ postId: root.id, userId: id })))
+    .returning();
+  const [{ createdAt: bookmarkedAt }] = await db
+    .insert(postBookmark)
+    .values({ postId: root.id, userId: viewer.id })
+    .returning();
+
+  const plainRoot = await plainPost(root.id, authorCard);
+  const wiredRoot = {
+    ...plainRoot,
+    attachments: [{ ...image, url: imageUrl }],
+    likeCount: 3,
+    replyCount: 1,
+    repostCount: 2,
+    viewerHasLiked: true,
+    viewerHasReposted: true,
+    viewerHasBookmarked: true,
+    quoted: {
+      id: quoted.id,
+      content: (await plainPost(quoted.id, thirdCard)).content,
+      removed: false,
+      deleted: false,
+      removedReason: null,
+      attachments: [
+        {
+          ...clip,
+          url: `${folder}/master.m3u8`,
+          video: {
+            duration: 12.5,
+            posterUrl: `${folder}/cover.jpg`,
+            previewUrl: `${folder}/previews.vtt`,
+            captionUrl: `${folder}/captions.vtt`,
+            captionLanguage: "fr",
+          },
+        },
+      ],
+      matchCard: null,
+      steamGameCard: null,
+      author: thirdCard,
+    },
+  };
+  // Its author reads why a post was removed, on the post and where it is quoted.
+  const tombstone = { content: null, removed: true, removedReason: "spam" };
+  const plainReply = await plainPost(reply.id, viewerCard);
+  const wiredReply = {
+    ...plainReply,
+    replyCount: 1,
+    parent: parentOf(plainRoot),
+    quoted: {
+      ...tombstone,
+      id: removed.id,
+      deleted: false,
+      attachments: [],
+      matchCard: null,
+      steamGameCard: null,
+      author: viewerCard,
+    },
+  };
+  const wiredNested = {
+    ...(await plainPost(nested.id, authorCard)),
+    parent: parentOf(plainReply),
+  };
+
+  const thread = (id: string) => success(send(`${posts}/${id}`, {}, viewer), threadSchema);
+  expect(await thread(reply.id)).toEqual({
+    post: wiredReply,
+    ancestors: [wiredRoot],
+    truncated: false,
+    gameMentions: {},
+  });
+  expect((await thread(removed.id)).post).toEqual({
+    ...(await plainPost(removed.id, viewerCard)),
+    ...tombstone,
+  });
+
+  const page = { nextCursor: null, gameMentions: {}, ranking: null };
+  expect(await success(send(`${posts}/${root.id}/replies`, {}, viewer), replyPageSchema)).toEqual({
+    ...page,
+    items: [wiredReply],
+    continuations: [{ rootPostId: reply.id, items: [wiredNested], nextCursor: null }],
+  });
+  expect(
+    await success(send(`/api/v1/users/${viewer.id}/posts?kind=shares`, {}, viewer), postPageSchema),
+  ).toEqual({
+    ...page,
+    // Their reposts, and their own quotes.
+    items: [
+      { ...wiredRoot, repostedBy: { ...viewerCard, repostedAt: repostedAt.toISOString() } },
+      wiredReply,
+    ],
+  });
+  expect(await success(send("/api/v1/me/bookmarks", {}, viewer), bookmarkedPostPageSchema)).toEqual(
+    { ...page, items: [{ ...wiredRoot, bookmarkedAt: bookmarkedAt.toISOString() }] },
+  );
+});
 
 it("keeps the signed-out inventory to thread, direct replies, continuations and cached link cards", async () => {
   const author = await createTestUser();
+  const { card } = await fillProfile(author);
   const [root] = await seedPosts(author.id, 1);
   const [reply] = await seedPosts(author.id, 1, { parentId: root.id });
   const allowed = new Set([
@@ -121,17 +346,20 @@ it("keeps the signed-out inventory to thread, direct replies, continuations and 
     await failure(send(path, { method: route.method.toUpperCase() }), 401, "UNAUTHORIZED");
   }
 
-  expect(await success(send(`${posts}/${root.id}`), threadSchema)).toMatchObject({
-    post: { id: root.id, author: { id: author.id } },
+  const wiredRoot = await plainPost(root.id, card);
+  expect(await success(send(`${posts}/${root.id}`), threadSchema)).toEqual({
+    post: { ...wiredRoot, replyCount: 1 },
     ancestors: [],
     truncated: false,
+    gameMentions: {},
   });
-  expect(await success(send(`${posts}/${root.id}/replies?limit=1`), replyPageSchema)).toMatchObject(
-    {
-      items: [{ id: reply.id, parentId: root.id }],
-      nextCursor: null,
-    },
-  );
+  expect(await success(send(`${posts}/${root.id}/replies?limit=1`), replyPageSchema)).toEqual({
+    items: [{ ...(await plainPost(reply.id, card)), parent: parentOf(wiredRoot) }],
+    nextCursor: null,
+    gameMentions: {},
+    ranking: null,
+    continuations: [],
+  });
   expect(await success(send(`${posts}/${reply.id}/replies/continuation`), postPageSchema)).toEqual({
     items: [],
     nextCursor: null,
@@ -210,6 +438,7 @@ it("preserves per-viewer hiding, nested reply pages, profile shares and bookmark
 
 it("walks one ranked snapshot by cursor, and GET never builds or changes it", async () => {
   const [viewer, author] = await Promise.all([createTestUser(), createTestUser()]);
+  const { card } = await fillProfile(author);
   const seeded = (await seedPosts(author.id, 3)).map(({ id }) => id);
   const first = await success(
     send(snapshots, json("POST", { limit: 1 }), viewer),
@@ -220,6 +449,12 @@ it("walks one ranked snapshot by cursor, and GET never builds or changes it", as
   expect(snapshotId).toBeTruthy();
   const original = await db.select().from(feedRankSnapshot);
   expect(original).toHaveLength(1);
+  expect(first.ranking).toEqual({
+    snapshotId: original[0].id,
+    expiresAt: original[0].expiresAt.toISOString(),
+    hasInterests: false,
+    suggestions: [{ ...card, viewerIsFollowing: false, hasRequested: false }],
+  });
   const originalQuery = new URLSearchParams({ limit: "1", snapshotId: snapshotId ?? "" });
   expect(
     await success(
@@ -433,12 +668,14 @@ it("only resolves a link on authenticated same-origin POST; GET reads the cache 
     send(links, json("POST", { url }), account, services),
     linkCardResultSchema,
   );
-  expect(link.card).toMatchObject({
+  const [{ fetchedAt }] = await db.select().from(linkCard);
+  expect(link.card).toEqual({
     url,
     domain: "example.test",
     title: "Article",
     description: null,
     imageUrl: null,
+    fetchedAt: fetchedAt.toISOString(),
   });
   expect(fetched).toBe(1);
   expect(

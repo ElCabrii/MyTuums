@@ -2,10 +2,14 @@ import { NULL_CHARACTER_MESSAGE } from "@my-tuums/auth/rules";
 import {
   appeal,
   linkCard,
+  message,
   moderationAction,
   post,
+  postAttachment,
+  postEdit,
   report as reportRow,
   user,
+  userBlock,
 } from "@my-tuums/db/schema";
 import { desc, eq } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
@@ -13,9 +17,12 @@ import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import type { z } from "zod";
 import type { ApiServices } from "../context.js";
 import { removePostEffect } from "../moderation-actions.js";
+import { followUser } from "../follow-lifecycle.js";
 import { RATE_LIMITS, type RateLimitPolicy, type RateLimiter } from "../rate-limit.js";
+import { api } from "../testing/api.js";
 import {
   anonContext,
+  contextFor,
   createTestUser,
   freshSessionFor,
   insertModerationAction,
@@ -28,6 +35,7 @@ import {
   truncateAll,
   type TestUser,
 } from "../testing/harness.js";
+import { fillProfile } from "../testing/rest.js";
 import { appealToken, auth, closeDb, webOrigin } from "../testing/runtime.js";
 import { restErrorSchema } from "./contract.js";
 import {
@@ -252,7 +260,16 @@ describe("opening an appeal", () => {
       send(`${appeals}/previews?postId=${postId}`, {}, author),
       appealPreviewSchema,
     );
-    expect(preview.post?.id).toBe(postId);
+    const [removed] = await anonContext.db.select().from(post).where(eq(post.id, postId));
+    expect(preview).toEqual({
+      post: {
+        id: postId,
+        content: removed.content,
+        createdAt: removed.createdAt.toISOString(),
+        removedReason: "spam",
+        attachments: [],
+      },
+    });
     await failure(
       send(`${appeals}/previews?postId=${postId}`, {}, other),
       400,
@@ -624,6 +641,7 @@ describe("the role gates", () => {
 describe("reports, blocks and the case file", () => {
   it("reports, blocks and unblocks idempotently", async () => {
     const [reporter, other] = await Promise.all([withRole("user"), withRole("user")]);
+    const { profile } = await fillProfile(other);
     const [{ id: postId }] = await seedPosts(other.id, 1);
 
     for (let repeat = 0; repeat < 2; repeat += 1) {
@@ -667,7 +685,8 @@ describe("reports, blocks and the case file", () => {
       });
     }
     const blocked = await success(send("/api/v1/me/blocks", {}, reporter), blockedUsersSchema);
-    expect(blocked.items.map((item) => item.id)).toEqual([other.id]);
+    const [{ createdAt: blockedAt }] = await anonContext.db.select().from(userBlock);
+    expect(blocked).toEqual({ items: [{ ...profile, blockedAt: blockedAt.toISOString() }] });
     for (let repeat = 0; repeat < 2; repeat += 1) {
       expect(await success(send(block, { method: "DELETE" }, reporter), blockResultSchema)).toEqual(
         {
@@ -683,6 +702,353 @@ describe("reports, blocks and the case file", () => {
       "You can't block yourself.",
     );
     await failure(send("/api/v1/me/blocks/nobody", { method: "PUT" }, reporter), 404, "NOT_FOUND");
+  });
+
+  it("a queue item, a case, an audit entry and a roster entry carry every field of the contract", async () => {
+    const { db } = anonContext;
+    const [reporter, author] = [await withRole("user"), await withRole("user")];
+    const [moderator, staff] = [await withRole("moderator"), await withRole("staff")];
+    const { card, profile } = await fillProfile(author);
+    const { card: moderatorCard } = await fillProfile(moderator);
+    const { card: staffCard } = await fillProfile(staff);
+    const at = (day: number) => new Date(Date.UTC(2026, 0, day));
+    const iso = (day: number) => at(day).toISOString();
+
+    // A reply that was edited and removed, quoting a post that was too.
+    const [parent, quoted] = await seedPosts(author.id, 2);
+    const [target] = await seedPosts(author.id, 1, { parentId: parent.id, createdAt: at(1) });
+    const removal = { removedBy: moderator.id, removedAt: at(3) };
+    await db
+      .update(post)
+      .set({ ...removal, content: "target", removedReason: "spam", quotedPostId: quoted.id })
+      .where(eq(post.id, target.id));
+    await db
+      .update(post)
+      .set({ editedAt: at(2) })
+      .where(eq(post.id, target.id));
+    await db
+      .update(post)
+      .set({ ...removal, content: "quoted", removedReason: "nsfw" })
+      .where(eq(post.id, quoted.id));
+    await db.insert(postEdit).values([
+      { postId: target.id, content: "target before", createdAt: at(2) },
+      { postId: quoted.id, content: "quoted before", createdAt: at(1) },
+    ]);
+    const image = { position: 1, contentType: "image/png", byteSize: 12, width: 3, height: 4 };
+    const [targetImage, quotedImage] = [target, quoted].map(({ id }) => ({
+      ...image,
+      id: `image-${id}`,
+      url: `/media/posts/${id}.png`,
+    }));
+    await db.insert(postAttachment).values([
+      { ...image, id: targetImage.id, postId: target.id, mediaPath: targetImage.url },
+      { ...image, id: quotedImage.id, postId: quoted.id, mediaPath: quotedImage.url },
+    ]);
+
+    // A message, reported with its copy, then deleted.
+    await followUser(db, reporter.id, author.id);
+    const sent = await api.message.send(contextFor(author), {
+      recipientId: reporter.id,
+      body: "rude",
+    });
+    await success(
+      send(
+        "/api/v1/reports",
+        json("POST", { targetType: "message", targetId: sent.id, reason: "harassment" }),
+        reporter,
+      ),
+      reportResultSchema,
+    );
+    await db
+      .update(message)
+      .set({ deletedAt: at(6) })
+      .where(eq(message.id, sent.id));
+    await db.update(reportRow).set({ createdAt: at(5) });
+
+    // The post's case also has a settled report and an open appeal; the newest of them dates it.
+    await db.insert(reportRow).values([
+      {
+        reporterId: reporter.id,
+        targetType: "post",
+        targetId: target.id,
+        reason: "nsfw",
+        snapshotText: "target copy",
+        createdAt: at(7),
+      },
+      {
+        reporterId: staff.id,
+        targetType: "post",
+        targetId: target.id,
+        reason: "spam",
+        createdAt: at(4),
+        resolvedAt: at(5),
+        resolvedBy: moderator.id,
+        resolvedOutcome: "actioned",
+        resolutionNote: "seen",
+      },
+      {
+        reporterId: reporter.id,
+        targetType: "user",
+        targetId: author.id,
+        reason: "underage",
+        createdAt: at(6),
+      },
+    ]);
+    const [removedAction, roleAction] = await db
+      .insert(moderationAction)
+      .values([
+        {
+          action: "post_removed",
+          actorId: moderator.id,
+          targetType: "post",
+          targetId: target.id,
+          reason: "spam",
+          createdAt: at(3),
+        },
+        {
+          action: "role_changed",
+          actorId: staff.id,
+          targetType: "user",
+          targetId: author.id,
+          note: "trusted",
+          details: {
+            oldRole: "user",
+            newRole: "moderator",
+            durationSeconds: 60,
+            outcome: "done",
+            reporterCount: 2,
+          },
+          createdAt: at(2),
+        },
+      ])
+      .returning();
+    const [contest] = await db
+      .insert(appeal)
+      .values({
+        actionId: removedAction.id,
+        appellantId: author.id,
+        tokenNonce: randomUUID(),
+        reason,
+        createdAt: at(8),
+      })
+      .returning();
+    const banExpires = new Date(Date.now() + 3_600_000);
+    const ban = { banned: true, banReason: "cool off", banExpires };
+    await db.update(user).set(ban).where(eq(user.id, author.id));
+
+    const contested = { id: contest.id, reason, createdAt: iso(8) };
+    expect(
+      await success(send(`${moderation}/cases`, {}, moderator), moderationQueueSchema),
+    ).toEqual({
+      items: [
+        {
+          targetType: "post",
+          targetId: target.id,
+          newestAt: iso(8),
+          reportCount: 1,
+          reasons: ["nsfw"],
+          appeals: [contested],
+          preview: {
+            kind: "post",
+            excerpt: "target",
+            truncated: false,
+            isReply: true,
+            removed: true,
+            author: card,
+            attachments: [targetImage],
+          },
+        },
+        {
+          targetType: "user",
+          targetId: author.id,
+          newestAt: iso(6),
+          reportCount: 1,
+          reasons: ["underage"],
+          appeals: [],
+          preview: {
+            kind: "user",
+            user: card,
+            banned: true,
+            banExpires: banExpires.toISOString(),
+          },
+        },
+        {
+          targetType: "message",
+          targetId: sent.id,
+          newestAt: iso(5),
+          reportCount: 1,
+          reasons: ["harassment"],
+          appeals: [],
+          preview: {
+            kind: "message",
+            excerpt: "rude",
+            truncated: false,
+            deleted: true,
+            sender: card,
+          },
+        },
+      ],
+      nextCursor: null,
+    });
+
+    const caseOf = (targetType: string, targetId: string) =>
+      success(
+        send(`${moderation}/cases/${targetType}/${targetId}`, {}, moderator),
+        moderationCaseSchema,
+      );
+    const open = {
+      reporterId: reporter.id,
+      resolvedAt: null,
+      resolvedBy: null,
+      resolvedOutcome: null,
+      resolutionNote: null,
+    };
+    expect(await caseOf("post", target.id)).toEqual({
+      targetType: "post",
+      targetId: target.id,
+      reports: [
+        { ...open, reason: "nsfw", snapshotContent: "target copy", createdAt: iso(7) },
+        {
+          reporterId: staff.id,
+          reason: "spam",
+          snapshotContent: null,
+          createdAt: iso(4),
+          resolvedAt: iso(5),
+          resolvedBy: moderator.id,
+          resolvedOutcome: "actioned",
+          resolutionNote: "seen",
+        },
+      ],
+      appeals: [{ ...contested, status: "open" }],
+      target: {
+        kind: "post",
+        id: target.id,
+        content: "target",
+        createdAt: iso(1),
+        parentId: parent.id,
+        quotedPostId: quoted.id,
+        quoted: {
+          id: quoted.id,
+          content: "quoted",
+          removed: true,
+          deleted: false,
+          removedReason: "nsfw",
+          attachments: [quotedImage],
+          author: card,
+          editHistory: [{ content: "quoted before", createdAt: iso(1) }],
+          editHistoryTruncated: false,
+        },
+        removedAt: iso(3),
+        removedBy: moderator.id,
+        removedReason: "spam",
+        editedAt: iso(2),
+        attachments: [targetImage],
+        author: card,
+        editHistory: [{ content: "target before", createdAt: iso(2) }],
+        editHistoryTruncated: false,
+      },
+    });
+    expect(await caseOf("user", author.id)).toEqual({
+      targetType: "user",
+      targetId: author.id,
+      reports: [{ ...open, reason: "underage", snapshotContent: null, createdAt: iso(6) }],
+      appeals: [],
+      target: {
+        kind: "user",
+        ...profile,
+        role: "user",
+        ...ban,
+        banExpires: banExpires.toISOString(),
+      },
+    });
+    const sender = {
+      sender: card,
+      senderBanned: true,
+      senderBanExpires: banExpires.toISOString(),
+    };
+    expect(await caseOf("message", sent.id)).toEqual({
+      targetType: "message",
+      targetId: sent.id,
+      reports: [{ ...open, reason: "harassment", snapshotContent: "rude", createdAt: iso(5) }],
+      appeals: [],
+      target: {
+        kind: "message",
+        ...sender,
+        message: {
+          ...sender,
+          id: sent.id,
+          conversationId: sent.conversationId,
+          body: "rude",
+          createdAt: sent.createdAt.toISOString(),
+          deletedAt: iso(6),
+        },
+        evidence: [
+          {
+            reporterId: reporter.id,
+            snapshot: {
+              version: 2,
+              reportedMessageId: sent.id,
+              messages: [
+                {
+                  id: sent.id,
+                  senderId: author.id,
+                  senderHandle: card.username,
+                  body: "rude",
+                  createdAt: sent.createdAt.toISOString(),
+                  attachments: [],
+                },
+              ],
+            },
+          },
+        ],
+      },
+    });
+
+    expect(await success(send(`${moderation}/actions`, {}, staff), auditLogSchema)).toEqual({
+      items: [
+        {
+          id: removedAction.id,
+          action: "post_removed",
+          actorId: moderator.id,
+          targetType: "post",
+          targetPostId: target.id,
+          targetUserId: null,
+          reason: "spam",
+          note: null,
+          details: {},
+          createdAt: iso(3),
+          actor: moderatorCard,
+          targetUser: null,
+        },
+        {
+          id: roleAction.id,
+          action: "role_changed",
+          actorId: staff.id,
+          targetType: "user",
+          targetPostId: null,
+          targetUserId: author.id,
+          reason: null,
+          note: "trusted",
+          details: {
+            oldRole: "user",
+            newRole: "moderator",
+            durationSeconds: 60,
+            outcome: "done",
+            reporterCount: 2,
+          },
+          createdAt: iso(2),
+          actor: staffCard,
+          targetUser: card,
+        },
+      ],
+      nextCursor: null,
+    });
+    expect(await success(send(`${moderation}/team-members`, {}, staff), teamSchema)).toEqual({
+      items: [
+        { ...staffCard, role: "staff" },
+        { ...moderatorCard, role: "moderator" },
+      ],
+    });
   });
 
   it("serves the queue, a case, the audit log and the roster", async () => {

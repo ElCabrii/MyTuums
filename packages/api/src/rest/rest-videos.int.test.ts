@@ -1,10 +1,17 @@
-import { video } from "@my-tuums/db/schema";
+import { video, videoSubmission } from "@my-tuums/db/schema";
+import { eq } from "drizzle-orm";
 import { beforeEach, expect, it } from "vitest";
 import type { z } from "zod";
 import { VIDEO_MAX_BYTES, VIDEO_MAX_UNFINISHED_UPLOADS } from "../constants.js";
 import type { ApiServices } from "../context.js";
 import type { StreamService } from "../stream.js";
-import { createTestUser, truncateAll, type TestUser } from "../testing/harness.js";
+import {
+  createTestUser,
+  nextMillisecond,
+  seedPosts,
+  truncateAll,
+  type TestUser,
+} from "../testing/harness.js";
 import { restRequest } from "../testing/rest.js";
 import { db } from "../testing/runtime.js";
 import { createVideoUploads } from "../video-uploads.js";
@@ -110,16 +117,17 @@ it("answers every video route 401 to a signed-out visitor", async () => {
 it("serves the upload lifecycle, named fields only", async () => {
   const owner = await createTestUser();
   const upload = await success(begin(owner), videoUploadSchema);
-  expect(upload.byteSize).toBe(10);
+  const [stored] = await db.select().from(video).where(eq(video.id, upload.id));
+  const begun = { id: upload.id, byteSize: 10, expiresAt: stored.expiresAt.toISOString() };
+  expect(upload).toEqual(begun);
 
   const status = await success(send(`${videos}/${upload.id}`, {}, owner), videoStatusSchema);
-  expect(status).toMatchObject({
-    id: upload.id,
+  expect(status).toEqual({
+    ...begun,
     state: "uploading",
-    byteSize: 10,
     postId: null,
+    uploadUrl: `https://upload.videodelivery.net/tus/${upload.id.replaceAll("-", "")}`,
   });
-  expect(status.uploadUrl).toMatch(/^https:\/\/upload\.videodelivery\.net\/tus\//);
 
   // Finishing twice answers the same.
   for (let repeat = 0; repeat < 2; repeat += 1) {
@@ -134,26 +142,47 @@ it("serves the upload lifecycle, named fields only", async () => {
     (await success(send(`${videos}/${upload.id}`, {}, owner), videoStatusSchema)).uploadUrl,
   ).toBeNull();
 
-  await videoUploads.submit({
+  // A reply, then a private quote: between them no field is null in both.
+  const [{ id: targetId }] = await seedPosts(owner.id, 1);
+  const quoting = await success(begin(owner), videoUploadSchema);
+  await success(
+    send(`${videos}/${quoting.id}/finish`, { method: "POST" }, owner),
+    finishVideoUploadResultSchema,
+  );
+  const reply = {
     videoId: upload.id,
-    authorId: owner.id,
     content: "hello",
-    parentId: null,
+    parentId: targetId,
     quotedPostId: null,
     isPrivate: false,
-    caption: null,
-    captionLanguage: null,
-  });
-  const pending = await success(send("/api/v1/me/pending-videos", {}, owner), pendingVideosSchema);
-  expect(pending).toMatchObject({
+  };
+  const quote = {
+    videoId: quoting.id,
+    content: "look",
+    parentId: null,
+    quotedPostId: targetId,
+    isPrivate: true,
+  };
+  for (const submission of [reply, quote]) {
+    await videoUploads.submit({
+      ...submission,
+      authorId: owner.id,
+      caption: null,
+      captionLanguage: null,
+    });
+    await nextMillisecond();
+  }
+  const saved = async (videoId: string) => {
+    const [row] = await db
+      .select()
+      .from(videoSubmission)
+      .where(eq(videoSubmission.videoId, videoId));
+    return { id: row.postId, createdAt: row.createdAt.toISOString() };
+  };
+  expect(await success(send("/api/v1/me/pending-videos", {}, owner), pendingVideosSchema)).toEqual({
     items: [
-      {
-        videoId: upload.id,
-        content: "hello",
-        parentId: null,
-        quotedPostId: null,
-        isPrivate: false,
-      },
+      { ...quote, ...(await saved(quoting.id)) },
+      { ...reply, ...(await saved(upload.id)) },
     ],
     nextCursor: null,
   });
