@@ -156,6 +156,44 @@ export function isAtLeastYearsOld(
 }
 
 // --------------------------------------------------------------------------
+// Email address
+// --------------------------------------------------------------------------
+
+/** The longest address a mail server accepts (RFC 5321). */
+export const EMAIL_MAX_LENGTH = 254;
+
+/** The one stored form of an address: Better Auth lowercases it on every write too. */
+export function normalizeEmail(email: string): string {
+  return email.trim().toLowerCase();
+}
+
+/**
+ * The domain of the address given to a provider account that has none
+ * (`./social.ts`). `.invalid` is reserved by RFC 2606, so it can never receive mail.
+ */
+export const PLACEHOLDER_EMAIL_DOMAINS = {
+  discord: "discord.invalid",
+  twitch: "twitch.invalid",
+} as const;
+
+/** Whether an address is a stand-in: never mail it, show it, or accept it from a person. */
+export function isPlaceholderEmail(email: string): boolean {
+  const normalized = normalizeEmail(email);
+  return Object.values(PLACEHOLDER_EMAIL_DOMAINS).some((domain) =>
+    normalized.endsWith(`@${domain}`),
+  );
+}
+
+/** The answer to a change asked from a login older than ten minutes; Settings keys on it. */
+export const EMAIL_CHANGE_FRESH_LOGIN_MESSAGE = "Sign in again to change your email address.";
+/** The new address is the current one, and it is already confirmed. */
+export const EMAIL_CHANGE_UNCHANGED_MESSAGE = "This is already your email address.";
+/** One answer for an unknown, expired, used, replaced or other account's link. */
+export const EMAIL_CHANGE_LINK_MESSAGE = "This link is invalid or has expired.";
+/** Somebody else took the address before it was confirmed. */
+export const EMAIL_CHANGE_TAKEN_MESSAGE = "Another account now uses this email address.";
+
+// --------------------------------------------------------------------------
 // Username
 // --------------------------------------------------------------------------
 

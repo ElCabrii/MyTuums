@@ -21,6 +21,7 @@ export interface TestSessionUser {
   id: string;
   name: string;
   email?: string | null;
+  emailVerified?: boolean;
   username?: string | null;
   displayUsername?: string | null;
   image?: string | null;
@@ -243,6 +244,7 @@ export function signedInSession(
         id: "test-viewer",
         name: "Alex Mercer",
         email: "alex@example.com",
+        emailVerified: true,
         username: "alexmercer",
         displayUsername: "AlexMercer",
         image: null,

@@ -2120,6 +2120,12 @@ describe("native bearer tokens", () => {
       ["POST", "/api/auth/sign-out/extra"],
       // Minting more logins is for the browser session only.
       ["POST", "/api/v1/native/authorizations"],
+      // So is the address that password resets go to.
+      ["POST", "/api/v1/me/email-change"],
+      ["POST", "/api/v1/me/email-change/approval"],
+      ["POST", "/api/v1/me/email-change/confirmation"],
+      ["POST", "/api/v1/me/email-change/"],
+      ["POST", "/api/v1/me/x/../email-change%2Fconfirmation"],
     ];
     for (const [method, path] of refused) {
       const response = await handle(request(path, { method, headers: bearer }));

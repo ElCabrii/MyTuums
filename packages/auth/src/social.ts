@@ -18,26 +18,27 @@
  */
 import type { BetterAuthOptions } from "better-auth";
 import type { OAuthCredentials } from "./env.js";
-import { UNVERIFIED_PROVIDER_EMAIL_CODE, UNVERIFIED_PROVIDER_EMAIL_MESSAGE } from "./rules.js";
+import {
+  PLACEHOLDER_EMAIL_DOMAINS,
+  UNVERIFIED_PROVIDER_EMAIL_CODE,
+  UNVERIFIED_PROVIDER_EMAIL_MESSAGE,
+} from "./rules.js";
 
 type SocialProviders = NonNullable<BetterAuthOptions["socialProviders"]>;
 
 /** Providers that report whether the address is verified and may still hand over an unverified one. */
 const PROVIDERS_REFUSED_WHEN_UNVERIFIED = ["google", "discord", "twitch"];
 
-/** The providers whose profile may carry no email, so `mapProfileToUser` gives them a placeholder. */
-const PROVIDERS_WITH_PLACEHOLDER = ["discord", "twitch"];
+/** The address `mapProfileToUser` gives a provider account that has no email at all. */
+const placeholderEmail = (provider: keyof typeof PLACEHOLDER_EMAIL_DOMAINS, accountId: string) =>
+  `${accountId}@${PLACEHOLDER_EMAIL_DOMAINS[provider]}`;
 
-/**
- * The address given to a provider account that has no email at all. One
- * function builds it and `refuseUnverifiedProviderSignUp` recognises it, so the
- * two cannot drift. `.invalid` is reserved by RFC 2606 so it can never route.
- */
-const placeholderEmail = (providerId: string, accountId: string) =>
-  `${accountId}@${providerId}.invalid`;
-const isPlaceholderEmail = (providerId: string, email: string | undefined) =>
-  PROVIDERS_WITH_PLACEHOLDER.includes(providerId) &&
-  email?.endsWith(placeholderEmail(providerId, "")) === true;
+/** Per provider, unlike `isPlaceholderEmail` in ./rules.ts: another provider's stand-in is not exempt. */
+const placeholderDomains = new Map<string, string>(Object.entries(PLACEHOLDER_EMAIL_DOMAINS));
+const isOwnPlaceholder = (providerId: string, email: string | undefined) => {
+  const domain = placeholderDomains.get(providerId);
+  return domain !== undefined && email?.endsWith(`@${domain}`) === true;
+};
 
 /**
  * Better Auth's `user.validateUserInfo`, run just before a user row is written
@@ -64,7 +65,7 @@ export const refuseUnverifiedProviderSignUp: NonNullable<
   if (source.action !== "create-user" || source.method !== "oauth") return;
   const providerId = source.oauth?.providerId ?? "";
   if (!PROVIDERS_REFUSED_WHEN_UNVERIFIED.includes(providerId)) return;
-  if (user.emailVerified === true || isPlaceholderEmail(providerId, user.email)) return;
+  if (user.emailVerified === true || isOwnPlaceholder(providerId, user.email)) return;
   return {
     error: UNVERIFIED_PROVIDER_EMAIL_CODE,
     errorDescription: UNVERIFIED_PROVIDER_EMAIL_MESSAGE,

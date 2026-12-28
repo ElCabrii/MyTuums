@@ -1,4 +1,5 @@
 import { createRoute, z } from "@hono/zod-openapi";
+import { EMAIL_MAX_LENGTH, isPlaceholderEmail, normalizeEmail } from "@my-tuums/auth/rules";
 import { errorResponse, isoDateTime, jsonResponse } from "../schema.js";
 
 /**
@@ -49,4 +50,112 @@ export const requestAccountDeletionRoute = createRoute({
   },
 });
 
-export const accountDeletionRoutes = [requestAccountDeletionRoute] as const;
+/**
+ * Changing the email address (docs/security.md, "Email address change"). Browser
+ * only: the Worker refuses a bearer token on these three paths. No answer says
+ * whether another account has the new address.
+ */
+export const requestEmailChangeBodySchema = z.object({
+  email: z
+    .string()
+    .overwrite(normalizeEmail)
+    .max(EMAIL_MAX_LENGTH)
+    .check(z.email())
+    .refine((email) => !isPlaceholderEmail(email), "Enter an address that can receive mail."),
+});
+
+export const emailChangeRequestedSchema = z.object({
+  /** Who got the link: the current address, which approves first, or the new one. */
+  step: z.enum(["approve_current", "confirm_new"]),
+  /** When that link stops working. */
+  expiresAt: isoDateTime,
+});
+
+export const emailChangeTokenBodySchema = z.object({
+  /** The `token` of the link in the mail. */
+  token: z.string().min(1).max(128),
+});
+
+export const emailChangeApprovedSchema = z.object({
+  /** When the link sent to the new address stops working. */
+  expiresAt: isoDateTime,
+});
+
+export const emailChangedSchema = z.object({
+  /** The account's address from now on. */
+  email: z.string(),
+});
+
+const EMAIL_CHANGE_REFUSED =
+  "The account is banned or has not finished signing up, or a bearer token or a cross-origin write was refused";
+
+/** `POST /api/v1/me/email-change` — mail the first link of an address change. */
+export const requestEmailChangeRoute = createRoute({
+  method: "post",
+  path: "/api/v1/me/email-change",
+  summary: "Ask to change the signed-in account's email address",
+  description:
+    "Browser session only, from a sign-in of the last ten minutes. A confirmed current address gets a link to " +
+    "approve the change first; without one, the new address gets the link to confirm at once. Links work once, " +
+    "for one hour, and a new request replaces the pending one. The answer never says whether the address is in use.",
+  tags: ["me"],
+  request: { body: { content: { "application/json": { schema: requestEmailChangeBodySchema } } } },
+  responses: {
+    200: jsonResponse(emailChangeRequestedSchema, "The link is on its way"),
+    400: errorResponse("The address is malformed, or already the account's confirmed address"),
+    401: errorResponse("Not signed in"),
+    403: errorResponse(
+      `The sign-in is older than ten minutes (sign in again). ${EMAIL_CHANGE_REFUSED}`,
+    ),
+    429: errorResponse("Rate limited"),
+    503: errorResponse("Maintenance mode: writes are paused"),
+  },
+});
+
+/** `POST /api/v1/me/email-change/approval` — the current address agrees to the change. */
+export const approveEmailChangeRoute = createRoute({
+  method: "post",
+  path: "/api/v1/me/email-change/approval",
+  summary: "Approve an email address change from the current address",
+  description:
+    "Browser session of the same account only. Uses up the link sent to the current address and mails the link " +
+    "to confirm to the new one.",
+  tags: ["me"],
+  request: { body: { content: { "application/json": { schema: emailChangeTokenBodySchema } } } },
+  responses: {
+    200: jsonResponse(emailChangeApprovedSchema, "Approved; the new address has to confirm"),
+    400: errorResponse("The link is unknown, expired, used, replaced or another account's"),
+    401: errorResponse("Not signed in"),
+    403: errorResponse(EMAIL_CHANGE_REFUSED),
+    429: errorResponse("Rate limited"),
+    503: errorResponse("Maintenance mode: writes are paused"),
+  },
+});
+
+/** `POST /api/v1/me/email-change/confirmation` — the new address confirms: it is the account's. */
+export const confirmEmailChangeRoute = createRoute({
+  method: "post",
+  path: "/api/v1/me/email-change/confirmation",
+  summary: "Confirm the new email address",
+  description:
+    "Browser session of the same account only. Uses up the link sent to the new address and changes the " +
+    "account's address, which is confirmed from then on. A confirmed old address is told by mail.",
+  tags: ["me"],
+  request: { body: { content: { "application/json": { schema: emailChangeTokenBodySchema } } } },
+  responses: {
+    200: jsonResponse(emailChangedSchema, "The address is changed and confirmed"),
+    400: errorResponse("The link is unknown, expired, used, replaced or another account's"),
+    401: errorResponse("Not signed in"),
+    403: errorResponse(EMAIL_CHANGE_REFUSED),
+    409: errorResponse("Another account took the address in the meantime"),
+    429: errorResponse("Rate limited"),
+    503: errorResponse("Maintenance mode: writes are paused"),
+  },
+});
+
+export const accountRoutes = [
+  requestAccountDeletionRoute,
+  requestEmailChangeRoute,
+  approveEmailChangeRoute,
+  confirmEmailChangeRoute,
+] as const;

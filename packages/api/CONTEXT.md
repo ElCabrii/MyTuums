@@ -156,6 +156,15 @@ error-code enum for it.
   step writes to Core, so the Workflow can retry it. Not detectable: both sides at the same revision with
   different settings, because Gaming does not report the ones it holds; a restore therefore
   raises every revision ([docs/operations.md](../../docs/operations.md#maintenance)).
+- **An email address changes only in `confirmEmailChange`.** `src/email-change.ts`
+  owns the three steps behind `/api/v1/me/email-change*`: every step locks the user
+  row first, the pending change is one `verification` row whose hash includes the step,
+  and mail goes out after the answer (`ApiServices.runInBackground`). An answer must
+  never depend on whether another account has the address. The `email_changed` notice
+  is the one outbox kind sent to an address in its content, not to the account's
+  current one. The purge deletes the pending row, which has no foreign key.
+  `src/rest/rest-email-change.int.test.ts` covers it; rules in
+  [docs/security.md](../../docs/security.md#email-address-change).
 - **Account deletion is one module and one predicate.** `src/account-deletion.ts`
   holds the request (one transaction: dates, sessions, native codes, the
   confirmation notice), the reminder queue and the purge; `src/rest/account/`

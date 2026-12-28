@@ -1,4 +1,6 @@
 import {
+  EMAIL_CHANGE_TAKEN_MESSAGE,
+  EMAIL_CHANGE_UNCHANGED_MESSAGE,
   LEGAL_CONSENT_REQUIRED_MESSAGE,
   NULL_CHARACTER_MESSAGE,
   ONBOARDING_REQUIRED_MESSAGE,
@@ -17,6 +19,8 @@ export const knownApiMessages = new Map<string, () => string>([
   [LEGAL_CONSENT_REQUIRED_MESSAGE, () => m.legal_consent_missing_description()],
   [ONBOARDING_REQUIRED_MESSAGE, () => m.api_error_onboarding()],
   [NULL_CHARACTER_MESSAGE, () => m.api_error_character()],
+  [EMAIL_CHANGE_UNCHANGED_MESSAGE, () => m.email_change_unchanged()],
+  [EMAIL_CHANGE_TAKEN_MESSAGE, () => m.email_confirm_taken()],
   ["Your account is banned.", () => m.auth_oauth_banned()],
   [
     "MyTuums is being moved. Browsing still works, but changes are paused for a few minutes.",

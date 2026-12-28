@@ -12,7 +12,7 @@ import {
   type ApiFailureObserver,
   type AppErrorCode,
 } from "../errors.js";
-import { registerAccountDeletionRoutes } from "./account/routes.js";
+import { registerAccountRoutes } from "./account/routes.js";
 import { registerGameRoutes } from "./games/routes.js";
 import { registerGamingRoutes } from "./gaming/routes.js";
 import { registerMessageRoutes } from "./messages/routes.js";
@@ -170,7 +170,7 @@ export function createRestApp() {
   registerMessageRoutes(app);
   registerModerationRoutes(app);
   registerNativeRoutes(app);
-  registerAccountDeletionRoutes(app);
+  registerAccountRoutes(app);
   registerGamingRoutes(app);
 
   // Unknown /api/v1 paths answer in the same error format, not the SPA's 404.

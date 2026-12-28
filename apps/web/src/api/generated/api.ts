@@ -522,6 +522,28 @@ import type {
   PostApiV1MeDeletion429,
   PostApiV1MeDeletion503,
   PostApiV1MeDeletionBody,
+  PostApiV1MeEmailChange200,
+  PostApiV1MeEmailChange400,
+  PostApiV1MeEmailChange401,
+  PostApiV1MeEmailChange403,
+  PostApiV1MeEmailChange429,
+  PostApiV1MeEmailChange503,
+  PostApiV1MeEmailChangeApproval200,
+  PostApiV1MeEmailChangeApproval400,
+  PostApiV1MeEmailChangeApproval401,
+  PostApiV1MeEmailChangeApproval403,
+  PostApiV1MeEmailChangeApproval429,
+  PostApiV1MeEmailChangeApproval503,
+  PostApiV1MeEmailChangeApprovalBody,
+  PostApiV1MeEmailChangeBody,
+  PostApiV1MeEmailChangeConfirmation200,
+  PostApiV1MeEmailChangeConfirmation400,
+  PostApiV1MeEmailChangeConfirmation401,
+  PostApiV1MeEmailChangeConfirmation403,
+  PostApiV1MeEmailChangeConfirmation409,
+  PostApiV1MeEmailChangeConfirmation429,
+  PostApiV1MeEmailChangeConfirmation503,
+  PostApiV1MeEmailChangeConfirmationBody,
   PostApiV1NativeAuthorizations200,
   PostApiV1NativeAuthorizations400,
   PostApiV1NativeAuthorizations401,
@@ -8832,6 +8854,234 @@ export const usePostApiV1MeDeletion = <TError = ErrorType<PostApiV1MeDeletion400
         TContext
       > => {
       return useMutation(getPostApiV1MeDeletionMutationOptions(options), queryClient);
+    }
+
+export const getPostApiV1MeEmailChangeUrl = () => {
+
+
+
+
+  return `/api/v1/me/email-change`
+}
+
+/**
+ * Browser session only, from a sign-in of the last ten minutes. A confirmed current address gets a link to approve the change first; without one, the new address gets the link to confirm at once. Links work once, for one hour, and a new request replaces the pending one. The answer never says whether the address is in use.
+ * @summary Ask to change the signed-in account's email address
+ */
+export const postApiV1MeEmailChange = async (postApiV1MeEmailChangeBody?: PostApiV1MeEmailChangeBody, options?: Parameters<typeof restFetch>[1]): Promise<PostApiV1MeEmailChange200> => {
+
+  return restFetch<PostApiV1MeEmailChange200>(getPostApiV1MeEmailChangeUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(postApiV1MeEmailChangeBody)
+  }
+);}
+
+
+
+
+
+export const getPostApiV1MeEmailChangeMutationKey = () => ['postApiV1MeEmailChange'] as const;
+
+export const getPostApiV1MeEmailChangeMutationOptions = <TError = ErrorType<PostApiV1MeEmailChange400 | PostApiV1MeEmailChange401 | PostApiV1MeEmailChange403 | PostApiV1MeEmailChange429 | PostApiV1MeEmailChange503>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postApiV1MeEmailChange>>, TError,PostApiV1MeEmailChangeMutationVariables, TContext>, request?: SecondParameter<typeof restFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof postApiV1MeEmailChange>>, TError,PostApiV1MeEmailChangeMutationVariables, TContext> => {
+
+const mutationKey = getPostApiV1MeEmailChangeMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof postApiV1MeEmailChange>>, PostApiV1MeEmailChangeMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  postApiV1MeEmailChange(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PostApiV1MeEmailChangeMutationResult = NonNullable<Awaited<ReturnType<typeof postApiV1MeEmailChange>>>
+    export type PostApiV1MeEmailChangeMutationBody = PostApiV1MeEmailChangeBody | undefined
+    export type PostApiV1MeEmailChangeMutationError = ErrorType<PostApiV1MeEmailChange400 | PostApiV1MeEmailChange401 | PostApiV1MeEmailChange403 | PostApiV1MeEmailChange429 | PostApiV1MeEmailChange503>
+    export type PostApiV1MeEmailChangeMutationVariables = {data?: PostApiV1MeEmailChangeBody}
+
+    /**
+ * Browser session only, from a sign-in of the last ten minutes. A confirmed current address gets a link to approve the change first; without one, the new address gets the link to confirm at once. Links work once, for one hour, and a new request replaces the pending one. The answer never says whether the address is in use.
+ * @summary Ask to change the signed-in account's email address
+ */
+export const usePostApiV1MeEmailChange = <TError = ErrorType<PostApiV1MeEmailChange400 | PostApiV1MeEmailChange401 | PostApiV1MeEmailChange403 | PostApiV1MeEmailChange429 | PostApiV1MeEmailChange503>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postApiV1MeEmailChange>>, TError,PostApiV1MeEmailChangeMutationVariables, TContext>, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof postApiV1MeEmailChange>>,
+        TError,
+        PostApiV1MeEmailChangeMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPostApiV1MeEmailChangeMutationOptions(options), queryClient);
+    }
+
+export const getPostApiV1MeEmailChangeApprovalUrl = () => {
+
+
+
+
+  return `/api/v1/me/email-change/approval`
+}
+
+/**
+ * Browser session of the same account only. Uses up the link sent to the current address and mails the link to confirm to the new one.
+ * @summary Approve an email address change from the current address
+ */
+export const postApiV1MeEmailChangeApproval = async (postApiV1MeEmailChangeApprovalBody?: PostApiV1MeEmailChangeApprovalBody, options?: Parameters<typeof restFetch>[1]): Promise<PostApiV1MeEmailChangeApproval200> => {
+
+  return restFetch<PostApiV1MeEmailChangeApproval200>(getPostApiV1MeEmailChangeApprovalUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(postApiV1MeEmailChangeApprovalBody)
+  }
+);}
+
+
+
+
+
+export const getPostApiV1MeEmailChangeApprovalMutationKey = () => ['postApiV1MeEmailChangeApproval'] as const;
+
+export const getPostApiV1MeEmailChangeApprovalMutationOptions = <TError = ErrorType<PostApiV1MeEmailChangeApproval400 | PostApiV1MeEmailChangeApproval401 | PostApiV1MeEmailChangeApproval403 | PostApiV1MeEmailChangeApproval429 | PostApiV1MeEmailChangeApproval503>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postApiV1MeEmailChangeApproval>>, TError,PostApiV1MeEmailChangeApprovalMutationVariables, TContext>, request?: SecondParameter<typeof restFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof postApiV1MeEmailChangeApproval>>, TError,PostApiV1MeEmailChangeApprovalMutationVariables, TContext> => {
+
+const mutationKey = getPostApiV1MeEmailChangeApprovalMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof postApiV1MeEmailChangeApproval>>, PostApiV1MeEmailChangeApprovalMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  postApiV1MeEmailChangeApproval(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PostApiV1MeEmailChangeApprovalMutationResult = NonNullable<Awaited<ReturnType<typeof postApiV1MeEmailChangeApproval>>>
+    export type PostApiV1MeEmailChangeApprovalMutationBody = PostApiV1MeEmailChangeApprovalBody | undefined
+    export type PostApiV1MeEmailChangeApprovalMutationError = ErrorType<PostApiV1MeEmailChangeApproval400 | PostApiV1MeEmailChangeApproval401 | PostApiV1MeEmailChangeApproval403 | PostApiV1MeEmailChangeApproval429 | PostApiV1MeEmailChangeApproval503>
+    export type PostApiV1MeEmailChangeApprovalMutationVariables = {data?: PostApiV1MeEmailChangeApprovalBody}
+
+    /**
+ * Browser session of the same account only. Uses up the link sent to the current address and mails the link to confirm to the new one.
+ * @summary Approve an email address change from the current address
+ */
+export const usePostApiV1MeEmailChangeApproval = <TError = ErrorType<PostApiV1MeEmailChangeApproval400 | PostApiV1MeEmailChangeApproval401 | PostApiV1MeEmailChangeApproval403 | PostApiV1MeEmailChangeApproval429 | PostApiV1MeEmailChangeApproval503>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postApiV1MeEmailChangeApproval>>, TError,PostApiV1MeEmailChangeApprovalMutationVariables, TContext>, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof postApiV1MeEmailChangeApproval>>,
+        TError,
+        PostApiV1MeEmailChangeApprovalMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPostApiV1MeEmailChangeApprovalMutationOptions(options), queryClient);
+    }
+
+export const getPostApiV1MeEmailChangeConfirmationUrl = () => {
+
+
+
+
+  return `/api/v1/me/email-change/confirmation`
+}
+
+/**
+ * Browser session of the same account only. Uses up the link sent to the new address and changes the account's address, which is confirmed from then on. A confirmed old address is told by mail.
+ * @summary Confirm the new email address
+ */
+export const postApiV1MeEmailChangeConfirmation = async (postApiV1MeEmailChangeConfirmationBody?: PostApiV1MeEmailChangeConfirmationBody, options?: Parameters<typeof restFetch>[1]): Promise<PostApiV1MeEmailChangeConfirmation200> => {
+
+  return restFetch<PostApiV1MeEmailChangeConfirmation200>(getPostApiV1MeEmailChangeConfirmationUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(postApiV1MeEmailChangeConfirmationBody)
+  }
+);}
+
+
+
+
+
+export const getPostApiV1MeEmailChangeConfirmationMutationKey = () => ['postApiV1MeEmailChangeConfirmation'] as const;
+
+export const getPostApiV1MeEmailChangeConfirmationMutationOptions = <TError = ErrorType<PostApiV1MeEmailChangeConfirmation400 | PostApiV1MeEmailChangeConfirmation401 | PostApiV1MeEmailChangeConfirmation403 | PostApiV1MeEmailChangeConfirmation409 | PostApiV1MeEmailChangeConfirmation429 | PostApiV1MeEmailChangeConfirmation503>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postApiV1MeEmailChangeConfirmation>>, TError,PostApiV1MeEmailChangeConfirmationMutationVariables, TContext>, request?: SecondParameter<typeof restFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof postApiV1MeEmailChangeConfirmation>>, TError,PostApiV1MeEmailChangeConfirmationMutationVariables, TContext> => {
+
+const mutationKey = getPostApiV1MeEmailChangeConfirmationMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof postApiV1MeEmailChangeConfirmation>>, PostApiV1MeEmailChangeConfirmationMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  postApiV1MeEmailChangeConfirmation(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PostApiV1MeEmailChangeConfirmationMutationResult = NonNullable<Awaited<ReturnType<typeof postApiV1MeEmailChangeConfirmation>>>
+    export type PostApiV1MeEmailChangeConfirmationMutationBody = PostApiV1MeEmailChangeConfirmationBody | undefined
+    export type PostApiV1MeEmailChangeConfirmationMutationError = ErrorType<PostApiV1MeEmailChangeConfirmation400 | PostApiV1MeEmailChangeConfirmation401 | PostApiV1MeEmailChangeConfirmation403 | PostApiV1MeEmailChangeConfirmation409 | PostApiV1MeEmailChangeConfirmation429 | PostApiV1MeEmailChangeConfirmation503>
+    export type PostApiV1MeEmailChangeConfirmationMutationVariables = {data?: PostApiV1MeEmailChangeConfirmationBody}
+
+    /**
+ * Browser session of the same account only. Uses up the link sent to the new address and changes the account's address, which is confirmed from then on. A confirmed old address is told by mail.
+ * @summary Confirm the new email address
+ */
+export const usePostApiV1MeEmailChangeConfirmation = <TError = ErrorType<PostApiV1MeEmailChangeConfirmation400 | PostApiV1MeEmailChangeConfirmation401 | PostApiV1MeEmailChangeConfirmation403 | PostApiV1MeEmailChangeConfirmation409 | PostApiV1MeEmailChangeConfirmation429 | PostApiV1MeEmailChangeConfirmation503>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postApiV1MeEmailChangeConfirmation>>, TError,PostApiV1MeEmailChangeConfirmationMutationVariables, TContext>, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof postApiV1MeEmailChangeConfirmation>>,
+        TError,
+        PostApiV1MeEmailChangeConfirmationMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPostApiV1MeEmailChangeConfirmationMutationOptions(options), queryClient);
     }
 
 export const getListGamingAccountsUrl = () => {

@@ -200,6 +200,32 @@ it("makes a twelfth attempt, and gives up for good when it fails", async () => {
   }
 });
 
+it("tells the address an account left, on a retry too, never its new one", async () => {
+  const account = await createTestUser();
+  const left = account.session.user.email;
+  await moderationEmailInsert(anonContext.db, {
+    sourceId: "email-change:1",
+    recipientIds: [account.id],
+    content: { kind: "email_changed", to: left, at: Date.now() },
+    fallbackLocale: "en",
+  });
+  await anonContext.db
+    .update(user)
+    .set({ email: "thief@example.com" })
+    .where(eq(user.id, account.id));
+  const diagnostics = vi.spyOn(console, "error").mockImplementation(() => {});
+  try {
+    const outage = sender("temporary refusal");
+    expect(await deliverModerationEmails(outage.context)).toMatchObject({ retry: 1 });
+    await anonContext.db.update(moderationEmail).set({ nextAttemptAt: new Date(0) });
+    const working = sender("works");
+    expect(await deliverModerationEmails(working.context)).toMatchObject({ sent: 1 });
+    expect([...outage.calls, ...working.calls].map(({ to }) => to)).toEqual([left, left]);
+  } finally {
+    diagnostics.mockRestore();
+  }
+});
+
 it("does not retire a notice at eleven attempts", async () => {
   await queuedAfter(11);
   expect(await cleanupModerationEmails(anonContext.db)).toEqual({ removed: 0, failed: 0 });

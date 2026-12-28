@@ -104,6 +104,13 @@ false`) and returns the signed token. A native login lasts 30 days (`NATIVE_SESS
   `apps/server/src/worker-request-handler.ts`, not here. Flow, endpoints and
   the app's duties: [docs/native-auth.md](../../docs/native-auth.md).
 
+- **A placeholder address has one definition.** `PLACEHOLDER_EMAIL_DOMAINS` and
+  `isPlaceholderEmail` in `src/rules.ts` serve the provider sign-up that makes one
+  (`src/social.ts`), the password sign-up that refuses one, the email change and the
+  Settings page. Better Auth's `/change-email` is in `disabledPaths`:
+  `packages/api/src/email-change.ts` owns the change
+  ([docs/security.md](../../docs/security.md#email-address-change)).
+
 - **A sign-in cancels a pending account deletion, and the plugin doing it must
   stay below `twoFactor`.** The `account-deletion-cancel` plugin (end of the
   list in `src/index.ts`) reads `ctx.context.newSession` in an after-hook;

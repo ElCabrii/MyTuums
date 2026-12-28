@@ -2,6 +2,7 @@ import { z } from "zod";
 import {
   accountDeletionReminderEmail,
   accountDeletionScheduledEmail,
+  emailChangedEmail,
   moderationBanEmail,
   moderationCaseResolutionEmail,
   moderationRemovalEmail,
@@ -49,6 +50,8 @@ export const moderationEmailContent = z.discriminatedUnion("kind", [
   // Account deletion rides the same durable outbox (docs/product.md); the date is epoch ms.
   z.object({ kind: z.literal("account_deletion_scheduled"), scheduledFor: z.number().int() }),
   z.object({ kind: z.literal("account_deletion_reminder"), scheduledFor: z.number().int() }),
+  // The address the account just left: the account's own is the new one by then.
+  z.object({ kind: z.literal("email_changed"), to: z.string(), at: z.number().int() }),
   z.object({
     kind: z.literal("appeal_resolved"),
     outcome: z.enum(["upheld", "overturned"]),
@@ -114,6 +117,8 @@ export async function renderModerationEmail(
       return accountDeletionScheduledEmail(webOrigin, new Date(content.scheduledFor), locale);
     case "account_deletion_reminder":
       return accountDeletionReminderEmail(webOrigin, new Date(content.scheduledFor), locale);
+    case "email_changed":
+      return emailChangedEmail(webOrigin, new Date(content.at), locale);
     case "appeal_resolved":
       return moderationResolutionEmail(
         webOrigin,

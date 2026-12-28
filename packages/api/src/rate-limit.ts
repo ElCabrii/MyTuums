@@ -182,6 +182,21 @@ export const RATE_LIMITS = {
    */
   accountDeletion: { name: "accountDeletion", limit: 5, windowMs: MINUTE },
   /**
+   * Asking to change the email address. Each one mails somebody, and a person
+   * retries it only after a typo or a lost message.
+   */
+  emailChange: { name: "emailChange", limit: 5, windowMs: 15 * MINUTE },
+  /**
+   * Mail to one new address, from any account, so several accounts cannot flood
+   * an inbox. Spent after the answer, which never says that it ran out.
+   */
+  emailChangeRecipient: { name: "emailChangeRecipient", limit: 3, windowMs: 60 * MINUTE },
+  /**
+   * Approving and confirming a change. The token is 256 random bits, so this
+   * only bounds a client stuck in a loop.
+   */
+  emailChangeConfirm: { name: "emailChangeConfirm", limit: 10, windowMs: MINUTE },
+  /**
    * Linking, changing and unlinking a gaming account. Each can call the Gaming
    * service, and a completed link makes it call the provider.
    */

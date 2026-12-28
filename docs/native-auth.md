@@ -131,11 +131,11 @@ Better Auth's `bearer()` plugin accepts the header on every endpoint it
 reaches, so the Worker decides where it is allowed
 (`bearerAllowed` in `worker-request-handler.ts`, route order step 2b):
 
-| Accepted                                                | Refused with 403 (`FORBIDDEN`)                                                                                                                                                                                              |
-| ------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `/api/v1/*` except `POST /api/v1/native/authorizations` | every page and asset, `/events/messages`, `/api/auth/admin/*` (404 first)                                                                                                                                                   |
-| `/media/*`                                              | the rest of `/api/auth/*`: sign-up and sign-in, password, email and profile changes, two-factor, passkeys, account linking, account deletion, `list-sessions`, `revoke-session`, `revoke-sessions`, `revoke-other-sessions` |
-| `GET /api/auth/get-session`, `POST /api/auth/sign-out`  |                                                                                                                                                                                                                             |
+| Accepted                                               | Refused with 403 (`FORBIDDEN`)                                                                                                                                                                                              |
+| ------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/api/v1/*` except the paths on the right              | `POST /api/v1/native/authorizations`, `POST /api/v1/me/email-change` and its `/approval` and `/confirmation`, every page and asset, `/events/messages`, `/api/auth/admin/*` (404 first)                                     |
+| `/media/*`                                             | the rest of `/api/auth/*`: sign-up and sign-in, password, email and profile changes, two-factor, passkeys, account linking, account deletion, `list-sessions`, `revoke-session`, `revoke-sessions`, `revoke-other-sessions` |
+| `GET /api/auth/get-session`, `POST /api/auth/sign-out` |                                                                                                                                                                                                                             |
 
 A request that carries a session cookie and a bearer token is refused with 400
 (`BAD_REQUEST`), never resolved in favour of either. An app should not keep a

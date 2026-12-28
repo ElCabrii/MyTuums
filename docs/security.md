@@ -321,6 +321,7 @@ maintenance. Everything in it is untrusted: anyone can forge a report, and a for
   with a sign-up or `update-user` is accepted only for the current legal version
   (400 otherwise), and the recorded time is always the server's
   (`stampLegalConsent`).
+- **`/change-email` answers 404.** See [Email address change](#email-address-change).
 - **`/verify-password` answers 404.** Nothing here calls it, and it would only
   have Better Auth's default budget of 100 requests in 10 seconds: with a stolen
   session, a fast way to guess the password.
@@ -362,7 +363,7 @@ Full flow and allow-list: [native-auth.md](native-auth.md).
 - **A bearer token works only where a native app needs it.** Better Auth's
   `bearer({ requireSignature: true })` turns the header into a session cookie
   on any endpoint, so the Worker refuses it (403) everywhere except `/api/v1/*`
-  (minus code issue), `/media/*` and `get-session` and `sign-out`: a stolen
+  (minus code issue and the email address change), `/media/*` and `get-session` and `sign-out`: a stolen
   app token cannot list or end the account's web sessions. Pages, sign-up, password, email, 2FA,
   passkey, account-linking and deletion endpoints, `revoke-sessions` and the
   message stream therefore reject a token. A request with a cookie and a token
@@ -434,6 +435,60 @@ unconfigured, so there is one deletion path. It is rate limited per account
   (docs/operations.md, "Stopping the permanent erasures"); a mistyped value erases
   nothing and fails the run.
 
+### Email address change
+
+**Source:** `packages/api/src/email-change.ts`, `packages/api/src/rest/account/`
+
+The address resets the password, so whoever changes it owns the account. A
+confirmed account changes it in two steps, and one with a placeholder
+(`…@discord.invalid`, `…@twitch.invalid`) or an unconfirmed address in one,
+because it has no inbox that could approve:
+
+| Step    | Route                                       | Needs                                             | Then                                                         |
+| ------- | ------------------------------------------- | ------------------------------------------------- | ------------------------------------------------------------ |
+| Ask     | `POST /api/v1/me/email-change`              | a login under ten minutes old                     | a link to the current address, or to the new one in one step |
+| Approve | `POST /api/v1/me/email-change/approval`     | the current address's link, the account's session | a link to the new address                                    |
+| Confirm | `POST /api/v1/me/email-change/confirmation` | the new address's link, the account's session     | the address changes and counts as confirmed                  |
+
+- **A link alone does nothing.** Opening one is a page load, which mail scanners do
+  too. The change needs a click while signed in to the same account, and the page
+  names that account. The page takes the token out of the address bar at once, and
+  analytics never receives a query string.
+- **One pending change per account, stored as a hash.** It is a `verification` row,
+  `email-change:<user id>`, that holds the step, the SHA-256 of a 256-bit token
+  with the step in it, and the new address. An approval token therefore never passes
+  as a confirmation, or the reverse. A new request replaces the row, so older links
+  stop working. A link lasts one hour and works once. Expired, used, replaced and
+  another account's links all get the same answer.
+- **The caller never learns that another account has the address.** The answer and
+  its timing are the same: the mail goes out afterwards. That inbox gets a notice
+  without a link in place of the confirmation. Only a person who can read the new
+  inbox can reach the later `CONFLICT`, when the address was taken in between.
+- **The old address hears of it.** After the change, a confirmed old address gets a
+  notice through the `moderation_email` outbox, which survives an email outage.
+  Its recipient is the address stored in the notice, not the account's current one.
+  An unconfirmed address may be a stranger's, and a placeholder is nobody's: neither
+  gets the notice.
+- **Links to the old inbox stop working.** The change deletes the account's pending
+  password-reset links. Other logins stay open, as after linking an account.
+- **Browser only.** A bearer token is refused on all three paths. Better Auth's own
+  `/change-email` answers 404: its link still works after a password reset, works on
+  a plain `GET`, and leaves a replaced placeholder unconfirmed.
+- **Placeholders cannot be taken at sign-up.** `/sign-up/email` refuses both
+  placeholder domains with the ordinary invalid-address error, before any lookup.
+  Discord IDs are public, so anyone could otherwise block a person's own sign-up.
+
+Accepted limits:
+
+- Someone who lost their current inbox cannot approve, and writes to
+  contact@mytuums.com.
+- Three links an hour go to one new address, over all accounts. Past that nothing is
+  sent and the answer does not say so.
+- An account that never confirmed its address still holds it, so another account
+  cannot take that address until its owner resets the password.
+- A password reset asked for in the same instant as the confirmation can still mail
+  its link to the old address.
+
 ### Redirects
 
 `?redirect=` round-trips through OAuth, so nothing in its path is trusted.
@@ -484,11 +539,13 @@ too. Opening an appeal spends `report:appeal:…` (20 a minute) and checking one
 spends `read:appeal:…` (300 a minute) on the same key, so reloading the page never
 uses up the tries at submitting.
 
-The twenty-two policies in `packages/api/src/rate-limit.ts` are per-minute:
+The twenty-five policies in `packages/api/src/rate-limit.ts` are per-minute, except
+emailChange (5 in 15 minutes per account) and emailChangeRecipient (3 an hour per
+new address, spent after the answer):
 read 300, feedSnapshot 30, like 120, bookmark 120, favoriteGame 120, follow 60,
 repost 60, write 15, upload 10, search 120, report 20, block 30, moderate 60,
 notification markRead 60, linkCard 300, linkCardFetch 30, messageSend 60, nativeAuthorize 10,
-accountDeletion 5 (both per account) and nativeExchange 20 (per client address, `publicRateLimit`). Gaming accounts: gamingLink 10
+accountDeletion 5, emailChangeConfirm 10 (all three per account) and nativeExchange 20 (per client address, `publicRateLimit`). Gaming accounts: gamingLink 10
 and gamingRefresh 10, per account. The `linkCard`
 tier is sized like `read` because its middleware charges every call —
 cache-served cards included — and a feed asks for one card per post.

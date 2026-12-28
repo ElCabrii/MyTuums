@@ -166,12 +166,20 @@ describe("purging deactivated accounts", () => {
       width: 1,
       height: 1,
     });
-    await db.insert(verification).values({
-      id: "reset-1",
-      identifier: "reset-password:abc",
-      value: leaving.id,
-      expiresAt: new Date(Date.now() + DAY),
-    });
+    await db.insert(verification).values([
+      {
+        id: "reset-1",
+        identifier: "reset-password:abc",
+        value: leaving.id,
+        expiresAt: new Date(Date.now() + DAY),
+      },
+      {
+        id: "email-1",
+        identifier: `email-change:${leaving.id}`,
+        value: "confirm.hash.new@example.com",
+        expiresAt: new Date(Date.now() + DAY),
+      },
+    ]);
     await schedule(leaving.id, -1);
 
     await purgeDeletedAccounts(db);
