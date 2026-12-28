@@ -126,6 +126,18 @@ export function requireSignedIn(): MiddlewareHandler<RestEnv> {
   };
 }
 
+/**
+ * For the browser-only routes (`COOKIE_ONLY_REST_PATHS` in the Worker). The Worker
+ * already refuses an app's login there, as a bearer token and as the cookie; this
+ * holds without it.
+ */
+export function refuseNativeLogin(): MiddlewareHandler<RestEnv> {
+  return async (c, next) => {
+    if (c.get("session")?.session.clientPlatform) throw new AppError("FORBIDDEN");
+    return next();
+  };
+}
+
 /** The signed-in caller. Only behind `requireSignedIn`, or a gate that sets the user. */
 export function member(c: HonoContext<RestEnv>): SessionUser {
   const user = c.get("user");

@@ -218,6 +218,19 @@ describe("native sign-in handshake", () => {
     expect(response.status).toBe(401);
   });
 
+  it("refuses a code to an app's login sent as the cookie, so a stolen token mints no login", async () => {
+    const account = await createTestUser();
+    const { token } = await nativeLogin(account);
+    const response = await restRequest(
+      "/api/v1/native/authorizations",
+      jsonRequest("POST", await authorizationBody()),
+      { ...account, sessionCookie: token },
+    );
+    expect(response.status).toBe(403);
+    expect(await response.json()).toMatchObject({ error: { code: "FORBIDDEN" } });
+    expect(await db.select().from(nativeAuthorizationCode)).toHaveLength(0);
+  });
+
   it("refuses a cross-site request for a code", async () => {
     const account = await createTestUser();
     const init = jsonRequest("POST", await authorizationBody());

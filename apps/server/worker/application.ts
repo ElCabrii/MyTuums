@@ -12,6 +12,7 @@ import {
   type JobWorkflow,
   type StreamService,
 } from "@my-tuums/api/cloudflare-app";
+import { AppError, restErrorBody } from "@my-tuums/api/errors";
 import { isPublicMediaKey } from "@my-tuums/api/image";
 import { isWritesBlocked } from "@my-tuums/api/maintenance";
 import {
@@ -25,7 +26,11 @@ import { createAccessVerifier } from "../src/access.js";
 import { createPublicHeadTransform } from "../src/public-heads.js";
 import { createWorkerDocumentTransform } from "../src/worker-document.js";
 import { workerResponseHeaders } from "../src/worker-response-headers.js";
-import { createWorkerRequestHandler } from "../src/worker-request-handler.js";
+import {
+  createWorkerRequestHandler,
+  hasBearer,
+  hasSessionCookie,
+} from "../src/worker-request-handler.js";
 import { createWorkerMediaResolver } from "./media.js";
 
 const traceQuery = createDatabaseQueryTracer({
@@ -42,6 +47,9 @@ const traceQuery = createDatabaseQueryTracer({
 });
 
 type Session = Awaited<ReturnType<Auth["api"]["getSession"]>>;
+
+/** A native app's login sent as the session cookie, which would pass every bearer rule. */
+const NATIVE_COOKIE = "native-cookie";
 
 /**
  * The Worker application: services and auth are built
@@ -103,8 +111,8 @@ export async function createWorkerApplicationPg(
   };
 
   // The page gate, REST and media share one lookup per request.
-  const sessions = new WeakMap<object, Promise<Session>>();
-  const session = (headers: Headers): Promise<Session> => {
+  const sessions = new WeakMap<object, Promise<Session | typeof NATIVE_COOKIE>>();
+  const read = (headers: Headers): Promise<Session | typeof NATIVE_COOKIE> => {
     const key = scope.current();
     const known = sessions.get(key);
     if (known) return known;
@@ -112,10 +120,18 @@ export async function createWorkerApplicationPg(
       // Read only: this answer carries no Set-Cookie, so extending a browser's
       // row here would use up the renewal that `/get-session` owes its cookie.
       .getSession({ headers, query: { disableRefresh: true } })
-      // Not while writes are blocked: the maintenance copy needs a still database.
-      .then((found) => (services.writesBlocked ? found : slideNativeSession(auth, found)));
+      .then((found) => {
+        // Before the extension: a refused login must not live longer for it.
+        if (found?.session.clientPlatform && !hasBearer(headers)) return NATIVE_COOKIE;
+        // Not while writes are blocked: the maintenance copy needs a still database.
+        return services.writesBlocked ? found : slideNativeSession(auth, found);
+      });
     sessions.set(key, reading);
     return reading;
+  };
+  const session = async (headers: Headers): Promise<Session> => {
+    const found = await read(headers);
+    return found === NATIVE_COOKIE ? null : found;
   };
 
   const images = createWorkerMediaResolver({
@@ -151,7 +167,19 @@ export async function createWorkerApplicationPg(
         return { kind: "unavailable" };
       }
     },
-    handleAuth: (request) => auth.handler(request),
+    async handleAuth(request) {
+      const { pathname } = new URL(request.url);
+      // Better Auth reads the cookie itself. The two exempt endpoints are open to a
+      // native login anyway, and skipping them saves every page load a second lookup.
+      if (
+        pathname !== "/api/auth/get-session" &&
+        pathname !== "/api/auth/sign-out" &&
+        hasSessionCookie(request.headers) &&
+        (await read(request.headers)) === NATIVE_COOKIE
+      )
+        return Response.json(restErrorBody(new AppError("FORBIDDEN")), { status: 403 });
+      return auth.handler(request);
+    },
     handleRest: createWorkerRest(
       session,
       (input) => createNativeSession(auth, input),

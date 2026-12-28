@@ -114,6 +114,7 @@ coverMediaPath } | null } | null`; `game` is read live from the catalog.
 - `/api/auth/*`: Better Auth HTTP endpoints except `/api/auth/admin/*`, `/api/auth/verify-password` and `/api/auth/change-email` (404).
   A bearer token is accepted only on `get-session` and `sign-out` here, on `/api/v1/*` (except `POST /native/authorizations` and `/me/email-change*`)
   and on `/media/*`; everywhere else it is refused with 403.
+  A native login is accepted only as a bearer token, never as a cookie.
 - `/media/*`: authorized media delivery. Game covers and link-card images are public and need no session.
   Voice notes accept one `Range: bytes=` and answer 206.
 - `/events/messages`: authenticated SSE invalidations.

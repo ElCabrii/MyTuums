@@ -62,6 +62,11 @@ tests and the maintenance CLIs.
   well it is 400. The credential check for `/media` and large uploads accepts
   either credential. Pinned by `src/worker-request-handler.test.ts`; see
   [docs/native-auth.md](../../docs/native-auth.md).
+- A native login (`session.clientPlatform`) counts only as a bearer token. Sent as the
+  session cookie, the shared lookup in `worker/application.ts` reads it as signed out, before
+  `slideNativeSession`, and `handleAuth` answers 403 except on `get-session` and
+  `sign-out`. `hasSessionCookie` must match every cookie spelling Better Auth reads, or
+  that 403 is skipped. Pinned by `src/native-application.test.ts`.
 
 - Exact-host admission precedes all routes/assets. Preview requires a verified
   Access JWT; only the fixed production origin can use public mode.
