@@ -68,8 +68,9 @@ test.describe("handle gate", () => {
 
     // The gate is mounted in __root.tsx rather than per-route, so this holds
     // for any destination, not just the ones that remembered to check.
+    // It keeps where the person was going, for once the account is complete.
     await page.goto("/discover");
-    await expect(page).toHaveURL(/\/welcome$/);
+    await expect(page).toHaveURL(/\/welcome\?redirect=%2Fdiscover$/);
 
     // ...except the documents the gate itself asks the visitor to accept. The
     // header renders only once the session has loaded, and the gate has decided

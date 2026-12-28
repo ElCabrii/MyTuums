@@ -1,12 +1,13 @@
 import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { screen, waitFor } from "@testing-library/react";
+import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { z } from "zod";
 import { installTestRestFetch, RestApiError } from "@/api/rest-client";
 import { GamingCallbackPage } from "@/components/gaming-callback-page";
 import type { GamingProvider } from "@/lib/gaming-providers";
 import { m } from "@/paraglide/messages.js";
+import { setTestSession, signedInSession } from "@/test/auth-fixture";
 import { renderWithProviders } from "@/test/render";
 
 const pathOf = (provider: GamingProvider) => `/settings/gaming/callback/${provider}`;
@@ -16,13 +17,16 @@ const RETURNED = "?state=s3cret&openid.mode=id_res&openid.sig=a%2Bb&openid.sig=t
 const rest = vi.fn<(url: string, options: RequestInit) => Promise<object>>();
 
 /** Opens the page as the provider's redirect does; the component reads the real address bar. */
-function open(search: string, provider: GamingProvider = "steam") {
+function open(search: string, provider: GamingProvider = "steam", signedIn = true) {
   window.history.replaceState(null, "", `${pathOf(provider)}${search}`);
   return renderWithProviders(
     <StrictMode>
       <GamingCallbackPage provider={provider} />
     </StrictMode>,
-    { signedInAs: { username: "alex", displayUsername: "Alex" }, initialPath: pathOf(provider) },
+    {
+      signedInAs: signedIn && { username: "alex", displayUsername: "Alex" },
+      initialPath: pathOf(provider),
+    },
   );
 }
 const confirmButton = () => screen.getByRole("button", { name: m.gaming_callback_confirm() });
@@ -62,6 +66,16 @@ describe("GamingCallbackPage for Steam", () => {
         ["openid.sig", "twice"],
       ],
     });
+  });
+
+  it("leaves the answer in the address for the sign-in gate until someone is signed in", async () => {
+    await open(RETURNED, "steam", false);
+    expect(window.location.search).toBe(RETURNED);
+    expect(screen.getByRole("status")).toHaveTextContent(m.messages_loading());
+
+    act(() => setTestSession(signedInSession({ username: "alex", displayUsername: "Alex" })));
+    expect(await screen.findByRole("button", { name: m.gaming_callback_confirm() })).toBeEnabled();
+    expect(window.location.search).toBe("");
   });
 
   it("links nothing on Cancel", async () => {

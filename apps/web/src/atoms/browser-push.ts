@@ -7,6 +7,7 @@ import {
   supportsBrowserPush,
 } from "@/lib/browser-push";
 import { reportClientError } from "@/lib/monitoring";
+import { RestApiError } from "@/api/rest-client";
 import {
   deleteApiV1PushSubscription,
   getApiV1PushSubscription,
@@ -73,14 +74,20 @@ export const toggleBrowserPushAtom = atomWithMutation((get) => ({
       await subscription.unsubscribe();
       subscription = null;
     }
-    subscription ??= await registration.pushManager.subscribe({
-      userVisibleOnly: true,
-      applicationServerKey,
-    });
-    await putApiV1PushSubscription({
-      endpoint: subscription.endpoint,
-      applicationServerKey: publicKey,
-    });
+    const subscribe = () =>
+      registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey });
+    const save = ({ endpoint }: PushSubscription) =>
+      putApiV1PushSubscription({ endpoint, applicationServerKey: publicKey });
+    subscription ??= await subscribe();
+    try {
+      await save(subscription);
+    } catch (error) {
+      if (!(error instanceof RestApiError && error.status === 409)) throw error;
+      // The endpoint still belongs to an earlier login of this browser, and the
+      // server never moves one between logins. A new endpoint is free; once only.
+      await subscription.unsubscribe();
+      await save(await subscribe());
+    }
   },
   onSettled: () => get(queryClientAtom).invalidateQueries({ queryKey }),
 }));

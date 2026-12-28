@@ -71,6 +71,8 @@ describe("EmailConfirmPage", () => {
 
     await click(m.email_approve_submit());
     expect(await screen.findByText(m.email_approve_done())).toBeInTheDocument();
+    // The button that had the focus is gone.
+    expect(screen.getByRole("heading", { name: m.email_approve_done_title() })).toHaveFocus();
     expect(rest).toHaveBeenLastCalledWith(
       "/api/v1/me/email-change/approval",
       expect.objectContaining({ body: JSON.stringify({ token: "t0ken" }) }),
@@ -81,6 +83,7 @@ describe("EmailConfirmPage", () => {
   it("leaves the token in the address for the sign-in gate while nobody is signed in", async () => {
     await open("?token=t0ken", false);
     expect(window.location.search).toBe("?token=t0ken");
+    expect(screen.getByRole("status")).toHaveTextContent(m.messages_loading());
     expect(screen.queryByRole("button")).toBeNull();
   });
 

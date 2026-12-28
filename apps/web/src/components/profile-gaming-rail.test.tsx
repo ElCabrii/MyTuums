@@ -122,6 +122,21 @@ async function refetchGaming({ queryClient }: Rendered, answer: Answer) {
 const findRail = () => screen.findByRole("region", { name: m.profile_gaming_title() });
 
 describe("ProfileGamingRail", () => {
+  it("leaves the play time out of the Steam summary when Steam gives 0, as it does when it hides it", async () => {
+    await renderProfile({
+      status: "ok",
+      accounts: [
+        account({ steam: { gameCount: 2, totalPlaytimeMinutes: 0, achievementsUnlocked: 3 } }),
+      ],
+    });
+    const rail = await findRail();
+    const summary = [
+      m.steam_summary_games_other({ count: "2" }),
+      m.steam_summary_achievements_other({ count: "3" }),
+    ].join(", ");
+    expect(within(rail).getByText(summary)).toBeInTheDocument();
+  });
+
   it("opens the library of the account that was chosen, and gives the focus back", async () => {
     await renderProfile({
       status: "ok",

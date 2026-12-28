@@ -34,11 +34,10 @@ import { sanitizeDestination } from "@/lib/redirect";
  *
  * `redirectFromSearch` is the `?redirect=` param the signed-in gate set
  * (`use-require-signed-in.ts`): when present and sanitized, a *complete*
- * session is sent there instead of the profile. The completeness guard
- * (`handle && !needsDob`) exists because dumping a half-finished session on
- * a page it will instantly bounce out of is a visible flash — and the
- * `/welcome` page does not set the param, so a session completing there
- * still lands on its profile.
+ * session is sent there instead of the profile. An incomplete one (no handle or
+ * no date of birth) goes to `/welcome` with the param, and that page hands it
+ * back here once the session is complete. Sending it anywhere else first would
+ * only make `useRequireHandle` bounce it, and lose the destination.
  */
 export function useRedirectWhenSignedIn(redirectFromSearch?: string | null): void {
   const navigate = useNavigate();
@@ -61,19 +60,15 @@ export function useRedirectWhenSignedIn(redirectFromSearch?: string | null): voi
     const { pathname } = router.state.location;
 
     const redirect = sanitizeDestination(redirectFromSearch);
-    if (redirect && handle && !needsDob) {
-      void navigate({ href: redirect, replace: true });
-      return;
-    }
-
-    if (handle) {
-      void navigate({ to: "/@{$username}", params: { username: handle }, replace: true });
+    if (handle && !needsDob) {
+      if (redirect) void navigate({ href: redirect, replace: true });
+      else void navigate({ to: "/@{$username}", params: { username: handle }, replace: true });
     } else if (pathname !== "/welcome") {
-      // No handle means an OAuth sign-up that never chose one — there is no
-      // profile URL to send them to. `/welcome` rather than `/` because home
-      // would immediately bounce them here anyway via `useRequireHandle`, and
-      // routing through the intermediate page just adds a visible flash of a
-      // feed they cannot yet participate in. Skipped when the session is
+      // Someone has to finish the sign-up first: without a handle there is not
+      // even a profile URL to send them to. `/welcome` rather than `/` because
+      // home would immediately bounce them here anyway via `useRequireHandle`,
+      // and routing through the intermediate page just adds a visible flash of
+      // a feed they cannot yet participate in. Skipped when the session is
       // already there: navigating to the same path would remount the route, and
       // the unmount resets the page's drafts (`resetHandleClaimAtom` in
       // atoms/handle-claim.ts), discarding a handle the person has already
@@ -83,7 +78,11 @@ export function useRedirectWhenSignedIn(redirectFromSearch?: string | null): voi
       // `/welcome`, so the navigate rejects there; the real tree never does.
       // Handled so the rejection can't surface as an unhandled rejection in
       // the test process.
-      void navigate({ to: "/welcome", replace: true }).catch(() => {});
+      void navigate({
+        to: "/welcome",
+        search: { redirect: redirect ?? undefined },
+        replace: true,
+      }).catch(() => {});
     }
   }, [isSignedIn, handle, needsDob, navigate, redirectFromSearch, router]);
 }

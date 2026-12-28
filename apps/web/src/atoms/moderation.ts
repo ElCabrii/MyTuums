@@ -42,6 +42,8 @@ import {
   blockedUsersQueryOptions,
   type CaseRef,
   followedGamePlayersKeyPrefix,
+  followRequestsQueryKeyPrefix,
+  isMessageQueryKey,
   moderationAuditLogKeyPrefix,
   moderationCaseKeyPrefix,
   moderationCaseQueryOptions,
@@ -49,6 +51,8 @@ import {
   moderationQueueQueryOptions,
   moderationTeamKeyPrefix,
   moderationUserSearchKeyPrefix,
+  notificationsQueryKeyPrefix,
+  notificationUnreadCountQueryKeyPrefix,
   searchTypeaheadQueryKeyPrefix,
   teamQueryOptions,
   teamSearchQueryOptions,
@@ -327,9 +331,11 @@ function invalidateModerationQueries(queryClient: QueryClient): void {
  * owned by `post-cache.ts` or `follow-cache.ts` (they hold the same cached
  * shapes this predicate filters), so pointing at their inventories keeps the
  * two copies from drifting apart (issue #127) — when one of those modules
- * gains a cache, this sweep gains it too. Only the three surfaces no cache
- * module lists — typeahead suggestions, the block list itself and the followed
- * people on a game's page — are listed here.
+ * gains a cache, this sweep gains it too. Only the surfaces no cache module
+ * lists — typeahead suggestions, the block list itself, the followed people on
+ * a game's page, follow requests, and notifications with their badge — are
+ * listed here. Private messages are swept beside the list: their keys embed ids,
+ * so only a predicate matches them all.
  */
 const VISIBILITY_CACHE_KEYS = [
   ...POST_CACHE_KEYS,
@@ -337,12 +343,18 @@ const VISIBILITY_CACHE_KEYS = [
   searchTypeaheadQueryKeyPrefix,
   blockedUsersKeyPrefix,
   followedGamePlayersKeyPrefix,
+  followRequestsQueryKeyPrefix,
+  notificationsQueryKeyPrefix,
+  notificationUnreadCountQueryKeyPrefix,
 ];
 
 function invalidateVisibilityCaches(queryClient: QueryClient): void {
   for (const queryKey of VISIBILITY_CACHE_KEYS) {
     void queryClient.invalidateQueries({ queryKey });
   }
+  void queryClient.invalidateQueries({
+    predicate: ({ queryKey }) => isMessageQueryKey(queryKey),
+  });
 }
 
 /**

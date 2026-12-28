@@ -6,6 +6,7 @@ import userEvent from "@testing-library/user-event";
 import { authClient } from "@/lib/auth-client";
 import { WelcomePage } from "@/routes/welcome";
 import { m } from "@/paraglide/messages.js";
+import { setTestSession, signedInSession } from "@/test/auth-fixture";
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -37,6 +38,31 @@ describe("WelcomePage completion gate", () => {
     await waitFor(() => expect(screen.getByRole("alert")).toBeVisible());
     expect(screen.getByRole("alert")).toHaveTextContent(m.welcome_claim_failed());
     expect(screen.getByRole("heading", { name: m.welcome_title() })).toBeInTheDocument();
+  });
+
+  const NATIVE = "/native/authorize?client_id=ios&state=a%2Bb&code_challenge=xyz";
+
+  it.each([
+    ["a native app's consent page", NATIVE, NATIVE],
+    ["a page of the app", "/post/post-1?from=feed", "/post/post-1?from=feed"],
+    ["nowhere, so the new profile", null, "/@alexmercer"],
+    ["another site, so the new profile", "https://evil.example/", "/@alexmercer"],
+    ["another host, so the new profile", "//evil.example/", "/@alexmercer"],
+  ])("goes on to %s once the account is complete", async (_name, redirect, landsOn) => {
+    vi.mocked(authClient.updateUser).mockImplementationOnce(() => {
+      setTestSession(signedInSession());
+      return Promise.resolve({ data: { status: true }, error: null });
+    });
+    const { router } = await renderWithProviders(<WelcomePage />, {
+      initialPath: `/welcome${redirect ? `?redirect=${encodeURIComponent(redirect)}` : ""}`,
+      signedInAs: { dateOfBirth: null },
+    });
+    const user = userEvent.setup();
+    await user.type(screen.getByLabelText(m.auth_field_date_of_birth()), "1995-01-01");
+    expect(router.state.location.pathname).toBe("/welcome");
+    await user.click(screen.getByRole("button", { name: m.welcome_dob_claim() }));
+
+    await waitFor(() => expect(router.state.location.href).toBe(landsOn));
   });
 
   it("renders the date-of-birth form for a session without one, and names the DOB claim in the failure banner", async () => {

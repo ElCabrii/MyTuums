@@ -112,7 +112,7 @@ export function SteamAccountCard({
   );
 }
 
-/** "142 games, 1,204.5 hr played, 812 achievements" */
+/** "142 games, 1,204.5 hr played, 812 achievements". Steam answers 0 for a play time it hides, so 0 is left out. */
 function librarySummary({
   gameCount,
   totalPlaytimeMinutes,
@@ -123,7 +123,8 @@ function librarySummary({
       ? m.steam_summary_games_one({ count: 1 })
       : m.steam_summary_games_other({ count: formatCount(gameCount, getLocale()) });
   const time = formatPlaytime(totalPlaytimeMinutes, getLocale());
-  const summary = `${games}, ${m.steam_summary_playtime({ time })}`;
+  const summary =
+    totalPlaytimeMinutes > 0 ? `${games}, ${m.steam_summary_playtime({ time })}` : games;
   if (!achievementsUnlocked) return summary;
   const achievements =
     achievementsUnlocked === 1

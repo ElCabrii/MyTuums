@@ -1,7 +1,7 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { createStore } from "jotai";
 import { queryClientAtom } from "jotai-tanstack-query";
-import { QueryClient, type InfiniteData } from "@tanstack/react-query";
+import { QueryClient, QueryObserver, type InfiniteData } from "@tanstack/react-query";
 import { installTestRestFetch } from "@/api/rest-client";
 
 // The follow/unfollow calls are REST now: the fake transport routes by method
@@ -31,6 +31,7 @@ import {
   type UserSummary,
 } from "@/lib/api-types";
 import { readCachedIsFollowing, type FollowResult } from "@/lib/follow-cache";
+import { getGetUserGamingQueryKey } from "@/api/generated/api";
 import {
   followersQueryKey,
   postListQueryOptions,
@@ -636,6 +637,53 @@ describe("toggleFollowAtomFamily", () => {
     expect(queryClient.getQueryState(followingKey)?.isInvalidated).toBe(false);
     expect(queryClient.getQueryState(rankedFollowingKey)?.isInvalidated).toBe(false);
   });
+
+  // Only a follower sees private posts and gaming accounts shared with followers.
+  it.each([
+    ["following", false],
+    ["unfollowing", true],
+  ])(
+    "refetches the open profile's posts and gaming accounts after %s",
+    async (_name, wasFollowing) => {
+      const { store, queryClient } = freshStoreWithTarget(
+        makeProfile({ id: "target-1", username: "target", viewerIsFollowing: wasFollowing }),
+      );
+      const answer = {
+        userId: "target-1",
+        followerCount: wasFollowing ? 0 : 1,
+        viewerIsFollowing: !wasFollowing,
+        requested: false,
+      };
+      fakeClient.follow.mockResolvedValue(answer);
+      fakeClient.unfollow.mockResolvedValue(answer);
+      const watch = (queryKey: readonly unknown[]) => {
+        const queryFn = vi.fn(() => Promise.resolve({ pages: [], pageParams: [] }));
+        const observer = new QueryObserver(queryClient, {
+          queryKey,
+          queryFn,
+          initialData: { pages: [], pageParams: [] },
+          staleTime: Infinity,
+        });
+        onTestFinished(observer.subscribe(() => {}));
+        return queryFn;
+      };
+      const posts = watch(
+        postListQueryOptions({ feed: "global", authorId: "target-1", kind: "posts" }).queryKey,
+      );
+      const gaming = watch(getGetUserGamingQueryKey("target"));
+      const otherPosts = watch(
+        postListQueryOptions({ feed: "global", authorId: "someone-else" }).queryKey,
+      );
+
+      store.set(toggleFollowAtomFamily("target-1"));
+
+      await vi.waitFor(() => {
+        expect(posts).toHaveBeenCalledOnce();
+        expect(gaming).toHaveBeenCalledOnce();
+      });
+      expect(otherPosts).not.toHaveBeenCalled();
+    },
+  );
 
   // Unfollow then Follow on a private account ends on a request too, but the
   // unfollow already took that account's posts out of the feed.
