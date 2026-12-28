@@ -189,6 +189,41 @@ export interface IgdbClient {
 }
 
 /**
+ * Reads a body of at most `maxBytes`, or returns null as soon as it passes the
+ * cap: the rest is cancelled, never buffered. A missing body reads as empty.
+ */
+async function readBounded(
+  response: Response,
+  maxBytes: number,
+): Promise<Uint8Array<ArrayBuffer> | null> {
+  if (!response.body) return new Uint8Array();
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  try {
+    while (true) {
+      const chunk = await reader.read();
+      if (chunk.done) break;
+      const value: unknown = chunk.value;
+      if (!(value instanceof Uint8Array)) throw new Error("Invalid provider response bytes.");
+      size += value.byteLength;
+      if (size > maxBytes) return null;
+      chunks.push(value);
+    }
+  } finally {
+    await reader.cancel().catch(() => {});
+    reader.releaseLock();
+  }
+  const bytes = new Uint8Array(size);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return bytes;
+}
+
+/**
  * Reads a response body and schema-parses it at the boundary — no function
  * here hands raw JSON onward. Any read or shape failure is `bad_response`.
  */
@@ -199,28 +234,11 @@ async function parseBody<Row>(
 ): Promise<Row> {
   let raw: unknown;
   try {
-    if (!response.body) throw new Error("Missing provider response body.");
-    const reader = response.body.getReader();
-    const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: false });
-    let text = "";
-    let size = 0;
-    try {
-      while (true) {
-        const chunk = await reader.read();
-        if (chunk.done) break;
-        const value: unknown = chunk.value;
-        if (!(value instanceof Uint8Array)) throw new Error("Invalid provider response bytes.");
-        size += value.byteLength;
-        // Hydration is limited to 500 games per response. Bound the raw bytes
-        // before JSON parsing as well, including unknown provider fields.
-        if (size > 8 * 1024 * 1024) throw new Error("Provider response exceeds its size limit.");
-        text += decoder.decode(value, { stream: true });
-      }
-      raw = JSON.parse(text + decoder.decode());
-    } finally {
-      await reader.cancel().catch(() => {});
-      reader.releaseLock();
-    }
+    // Hydration is limited to 500 games per response. Bound the raw bytes
+    // before JSON parsing as well, including unknown provider fields.
+    const bytes = await readBounded(response, 8 * 1024 * 1024);
+    if (!bytes) throw new Error("Provider response exceeds its size limit.");
+    raw = JSON.parse(new TextDecoder("utf-8", { fatal: true, ignoreBOM: false }).decode(bytes));
   } catch {
     throw new IgdbError("bad_response", failure);
   }
@@ -362,10 +380,18 @@ export function createIgdbClient(config: {
   let cachedToken: { accessToken: string; expiresAt: number } | null = null;
   async function accessToken(): Promise<string> {
     if (cachedToken && cachedToken.expiresAt > Date.now()) return cachedToken.accessToken;
-    const url = `${IGDB_TOKEN_URL}?client_id=${encodeURIComponent(config.clientId)}&client_secret=${encodeURIComponent(config.clientSecret)}&grant_type=client_credentials`;
     const token = await send(
-      url,
-      { method: "POST", headers: {} },
+      IGDB_TOKEN_URL,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        // In the body, never the URL: intermediaries and error messages log URLs.
+        body: new URLSearchParams({
+          client_id: config.clientId,
+          client_secret: config.clientSecret,
+          grant_type: "client_credentials",
+        }).toString(),
+      },
       IGDB_QUERY_TIMEOUT_MS,
       "token",
       (response) =>
@@ -445,20 +471,16 @@ export function createIgdbClient(config: {
       const endpoint = `cover ${imageId}`;
       // CDN downloads do not use the authenticated API pacing queue. The
       // catalog importer bounds concurrent downloads and retains retry/backoff.
-      // Covers come from IGDB's own CDN (a fixed first-party host, not
-      // author-supplied content), so a whole-body read with the cap applied to
-      // the result is enough discipline — and it sidesteps the stream reader's
-      // `any`-typed chunks entirely.
       const bytes = await withRetry(endpoint, () =>
         send(
           `${IGDB_IMAGE_BASE_URL}/t_cover_big/${encodeURIComponent(imageId)}.jpg`,
           { method: "GET", headers: { Accept: "image/jpeg, image/png" } },
           IGDB_COVER_TIMEOUT_MS,
           endpoint,
-          async (response) => new Uint8Array(await response.arrayBuffer()),
+          (response) => readBounded(response, IGDB_MAX_COVER_BYTES),
         ),
       );
-      if (bytes.byteLength === 0 || bytes.byteLength > IGDB_MAX_COVER_BYTES) {
+      if (!bytes?.byteLength) {
         throw new IgdbError("bad_response", `${endpoint} exceeds the byte cap`, { endpoint });
       }
 

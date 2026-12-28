@@ -9,7 +9,9 @@ import type { EmailSender } from "./context.js";
 import { countingPg } from "./testing/counting.js";
 import { banUserEffect, removePostEffect, suspendUserEffect } from "./moderation-actions.js";
 import { openAppeal } from "./appeal-intake.js";
-import { listModerationQueue } from "./moderation-queue.js";
+import { getModerationCase, listModerationQueue } from "./moderation-queue.js";
+import { buildMessageReportSnapshot } from "./message-report.js";
+import { sendMessage } from "./messages.js";
 import { reportContent } from "./moderation.js";
 
 /** Round trips per call on Postgres, BEGIN and COMMIT included. */
@@ -137,3 +139,74 @@ it("reports trips per moderation call", async () => {
     counter.close();
   }
 }, 60_000);
+
+it("lists each open reason once, first reported first, and none from resolved reports", async () => {
+  const targetId = randomUUID();
+  await Promise.all(["q-1", "q-2", "q-3", "q-4"].map((id) => user(id)));
+  const day = (n: number) => new Date(Date.UTC(2026, 0, n));
+  await db.insert(pg.report).values(
+    [
+      { reporterId: "q-1", reason: "nsfw", createdAt: day(1), resolvedAt: day(2) },
+      { reporterId: "q-2", reason: "spam", createdAt: day(3) },
+      { reporterId: "q-3", reason: "harassment", createdAt: day(4) },
+      { reporterId: "q-4", reason: "spam", createdAt: day(5) },
+    ].map((row) => ({ ...row, targetType: "post" as const, targetId })),
+  );
+  const { items } = await listModerationQueue(db, { viewerId: "t-mod", limit: 50 });
+  expect(items.find((item) => item.targetId === targetId)).toMatchObject({
+    reportCount: 3,
+    reasons: ["spam", "harassment"],
+    newestAt: day(5),
+  });
+});
+
+it("refreshes the videos of every report of a message case in one lookup", async () => {
+  await Promise.all(["v-sender", "v-friend", "v-other", "v-old"].map((id) => user(id)));
+  const videoId = randomUUID();
+  await pgDb.pool.query(
+    `insert into video (id, author_id, state, byte_size, stream_creator_id, expires_at)
+     values ($1, 'v-sender', 'uploaded', 4096, $2, clock_timestamp() + interval '1 hour')`,
+    [videoId, `test:${videoId}`],
+  );
+  const { id: targetId } = await sendMessage(db, {
+    senderId: "v-sender",
+    recipientId: "v-friend",
+    body: "watch",
+    videoId,
+  });
+  const snapshot = await buildMessageReportSnapshot(db, targetId);
+  if (snapshot?.version !== 2) throw new Error("no snapshot");
+  const [reported] = snapshot.messages;
+  const { attachments, ...textOnly } = reported;
+  expect(attachments[0].video?.state).toBe("queued");
+  const legacy = { ...snapshot, version: 1 as const, messages: [textOnly] };
+
+  const target = { targetType: "message" as const, targetId };
+  const file = (reporterId: string, snapshotJson: typeof snapshot | typeof legacy) =>
+    db.insert(pg.report).values({ ...target, reporterId, reason: "spam", snapshotJson });
+  await file("v-friend", snapshot);
+  await pgDb.pool.query(
+    `update video set playback_width = 640, playback_height = 360, playback_duration_seconds = 7
+     where id = $1`,
+    [videoId],
+  );
+
+  const counter = await countingPg(pgDb);
+  try {
+    await getModerationCase(counter.db, target, "t-mod");
+    const oneReport = counter.take();
+    await file("v-other", snapshot);
+    await file("v-old", legacy);
+    const found = await getModerationCase(counter.db, target, "t-mod");
+    expect(counter.take()).toBe(oneReport);
+
+    if (found.target.kind !== "message") throw new Error("not a message case");
+    const evidence = new Map(found.target.evidence.map((item) => [item.reporterId, item.snapshot]));
+    const refreshed = { width: 640, height: 360, video: { state: "queued", duration: 7 } };
+    for (const reporterId of ["v-friend", "v-other"])
+      expect(evidence.get(reporterId)?.messages).toMatchObject([{ attachments: [refreshed] }]);
+    expect(evidence.get("v-old")).toEqual(legacy);
+  } finally {
+    counter.close();
+  }
+});
