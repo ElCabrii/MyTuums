@@ -1,4 +1,5 @@
-import type { QueryClient } from "@tanstack/react-query";
+import type { QueryClient, QueryKey } from "@tanstack/react-query";
+import { atom } from "jotai";
 import { atomFamily } from "jotai-family";
 import {
   atomWithInfiniteQuery,
@@ -11,6 +12,8 @@ import {
   completeGamingLink,
   createMatchCard,
   createSteamGameCard,
+  getOwnGameData,
+  getUserGaming,
   refreshGamingAccount,
   removeGamingAccount,
   startGamingLink,
@@ -20,6 +23,7 @@ import type {
   CompleteGamingLinkBody,
   CreateMatchCard201,
   CreateSteamGameCard201,
+  GetOwnGameData200,
   GetUserGaming200,
   ListGamingAccounts200,
   RefreshGamingAccount202,
@@ -43,6 +47,7 @@ import {
   type MatchListQuery,
   type SteamLibraryQuery,
 } from "@/lib/query-definitions";
+import { store } from "@/lib/store";
 import { m } from "@/paraglide/messages.js";
 
 /**
@@ -65,20 +70,96 @@ export const myGamingAccountsAtom = atomWithQuery((get) => ({
   enabled: get(protectedProductReadyAtom),
 }));
 
+const ACHIEVEMENTS_POLL_MS = 15_000;
+const ACHIEVEMENTS_WAIT_MS = 3 * 60_000;
+
+/**
+ * The viewer's Steam links whose achievements were just turned on, each with the time to stop
+ * waiting for the first counts. Gaming reads them from Steam within a minute or two, so what shows
+ * them asks again until they are there. Empty otherwise, and then nothing polls. These links are
+ * the viewer's own, so an answer about somebody else never holds one and never polls.
+ */
+const awaitedAchievementsAtom = atom<ReadonlyMap<string, number>>(new Map());
+
+function awaitAchievements(linkId: string): void {
+  const deadline = Date.now() + ACHIEVEMENTS_WAIT_MS;
+  store.set(awaitedAchievementsAtom, (awaited) => new Map(awaited).set(linkId, deadline));
+}
+
+function stopAwaitingAchievements(linkIds: string[]): void {
+  store.set(
+    awaitedAchievementsAtom,
+    (awaited) => new Map([...awaited].filter(([linkId]) => !linkIds.includes(linkId))),
+  );
+}
+
+const linkIdsOf = (items: readonly { linkId: string }[] = []) => items.map(({ linkId }) => linkId);
+
+/**
+ * `refetchInterval` of an answer about these links. No poll is scheduled past the deadline, and none
+ * runs in a hidden tab; one hidden past the deadline can still refetch on focus, as any query does.
+ * It reads the store, not the `get` of a query atom, which each change would rebuild and so fetch once
+ * more. Whatever changes the links also refetches, which asks this again, or signs out.
+ */
+function achievementsPoll(linkIds: string[]) {
+  const awaited = store.get(awaitedAchievementsAtom);
+  const isAwaited = linkIds.some(
+    (linkId) => (awaited.get(linkId) ?? 0) - Date.now() >= ACHIEVEMENTS_POLL_MS,
+  );
+  return isAwaited && ACHIEVEMENTS_POLL_MS;
+}
+
+/** The first counts of an awaited link end its wait, and what else shows them asks one last time. */
+function onAchievements(queryClient: QueryClient, answered: QueryKey, linkIds: string[]): void {
+  const awaited = store.get(awaitedAchievementsAtom);
+  if (!linkIds.some((linkId) => awaited.has(linkId))) return;
+  stopAwaitingAchievements(linkIds);
+  void queryClient.invalidateQueries({
+    predicate: ({ queryKey }) => queryKey !== answered && isUserGamingKey(queryKey),
+  });
+}
+
 /** The gaming accounts one profile shows. The profile page never waits for it. */
 export const userGamingAtomFamily = atomFamily((username: string) =>
-  atomWithQuery((get) => ({
-    ...userGamingQueryOptions(username),
-    enabled: get(protectedProductReadyAtom),
-  })),
+  atomWithQuery((get) => {
+    const queryClient = get(queryClientAtom);
+    return {
+      ...userGamingQueryOptions(username),
+      queryFn: async ({ queryKey, signal }) => {
+        const answer = await getUserGaming(username, { signal });
+        const counted = answer.accounts.filter(({ steam }) => steam?.achievementsUnlocked != null);
+        onAchievements(queryClient, queryKey, linkIdsOf(counted));
+        return answer;
+      },
+      refetchInterval: ({ state }: { state: { data?: GetUserGaming200 } }) =>
+        achievementsPoll(linkIdsOf(state.data?.accounts)),
+      enabled: get(protectedProductReadyAtom),
+    };
+  }),
 );
 
 /** What the viewer's own accounts hold of one game, for that game's page. */
 export const ownGameDataAtomFamily = atomFamily((slug: string) =>
-  atomWithQuery((get) => ({
-    ...ownGameDataQueryOptions(slug),
-    enabled: get(protectedProductReadyAtom),
-  })),
+  atomWithQuery((get) => {
+    const queryClient = get(queryClientAtom);
+    return {
+      ...ownGameDataQueryOptions(slug),
+      queryFn: async ({ queryKey, signal }) => {
+        const answer = await getOwnGameData(slug, { signal });
+        const counted = answer.items.filter(({ achievements }) => achievements);
+        onAchievements(queryClient, queryKey, linkIdsOf(counted));
+        return answer;
+      },
+      refetchInterval: ({ state }: { state: { data?: GetOwnGameData200 } }) =>
+        achievementsPoll(
+          // An outage names no account, so it could hide any of them.
+          state.data?.status === "unavailable"
+            ? [...store.get(awaitedAchievementsAtom).keys()]
+            : linkIdsOf(state.data?.items),
+        ),
+      enabled: get(protectedProductReadyAtom),
+    };
+  }),
 );
 
 /** The people the viewer follows who have one game, for that game's page. */
@@ -91,11 +172,19 @@ export const followedGamePlayersAtomFamily = atomFamily((slug: string) =>
 
 /** Keyed by a string, as every family is: the free text may hold any separator, hence JSON. */
 const steamLibraryFamily = atomFamily((key: string) =>
-  atomWithInfiniteQuery((get) => ({
+  atomWithInfiniteQuery((get) => {
+    const queryClient = get(queryClientAtom);
     // SAFETY: `userSteamLibraryAtomFamily` is the only writer of these keys.
-    ...steamLibraryQueryOptions(JSON.parse(key) as SteamLibraryQuery),
-    enabled: get(protectedProductReadyAtom),
-  })),
+    const query = JSON.parse(key) as SteamLibraryQuery;
+    return {
+      ...steamLibraryQueryOptions(query, ({ items }, queryKey) => {
+        if (items.some(({ achievements }) => achievements))
+          onAchievements(queryClient, queryKey, [query.linkId]);
+      }),
+      refetchInterval: () => achievementsPoll([query.linkId]),
+      enabled: get(protectedProductReadyAtom),
+    };
+  }),
 );
 
 /** One Steam library under one sort and filter, page by page. */
@@ -219,6 +308,9 @@ export const updateGamingAccountAtom = atomWithMutation<
       // The counts on its games in posts went with the setting. The cached account is no
       // evidence of a change: a refetch may already have brought the new one.
       if (settings.syncAchievements === false) dropPosts(queryClient);
+      if (!saved.syncAchievements) stopAwaitingAchievements([saved.linkId]);
+      else if (settings.syncAchievements && before?.syncAchievements !== true)
+        awaitAchievements(saved.linkId);
     },
   };
 });
@@ -233,6 +325,7 @@ export const removeGamingAccountAtom = atomWithMutation<
     mutationFn: ({ linkId }) => removeGamingAccount(linkId),
     onSuccess: (_result, { linkId }) => {
       toast.success(m.settings_gaming_unlinked());
+      stopAwaitingAchievements([linkId]);
       setAccounts(queryClient, (accounts) =>
         accounts.filter((account) => account.linkId !== linkId),
       );
@@ -278,6 +371,7 @@ export const createSteamGameCardAtom = atomWithMutation<
 
 /** Sweeps the viewer-relative families at sign-out — see the module doc. */
 export function clearGamingFamilies(): void {
+  store.set(awaitedAchievementsAtom, new Map());
   for (const key of userGamingAtomFamily.getParams()) userGamingAtomFamily.remove(key);
   for (const slug of ownGameDataAtomFamily.getParams()) ownGameDataAtomFamily.remove(slug);
   for (const slug of followedGamePlayersAtomFamily.getParams())

@@ -106,6 +106,7 @@ app's build from the same origin.
   that the pages already read stay and the reader can try again. Below `lg` the rail sits above the posts, so cards that arrive late move
   the posts down once: accepted, because reserving the space would leave a gap on every
   profile without accounts. A game's picture is `coverMediaPath` or the local placeholder, never a Steam URL.
+- **Turning achievements on is the only thing that makes gaming data poll.** `awaitedAchievementsAtom` (`src/atoms/gaming.ts`) has the card, the library and a game's page ask every 15 s, never from a hidden tab, until the first counts, at most 3 minutes, or until they are turned off, an unlink or a sign-out.
 
 - **The reader's own numbers on a game's page arrive late and move nothing.** `game-page.tsx` loads
   `game-personal-accounts.tsx` with `signedInChunk`, so a first-time visitor who is signed out downloads none of it. A

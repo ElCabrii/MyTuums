@@ -101,6 +101,7 @@ import type {
   ListModerationActionsParams,
   ListModerationCasesParams,
   PreviewAppealParams,
+  GetUserSteamLibrary200,
   GetUserSteamLibraryParams,
   MatchCard,
 } from "@/api/generated/model";
@@ -557,23 +558,22 @@ export interface SteamLibraryQuery {
 }
 
 /** One Steam library. An unset filter stays out of the key, as in `gameListQueryOptions`. */
-export function steamLibraryQueryOptions({
-  username,
-  linkId,
-  sort,
-  matchedOnly,
-  q,
-}: SteamLibraryQuery) {
+export function steamLibraryQueryOptions(
+  { username, linkId, sort, matchedOnly, q }: SteamLibraryQuery,
+  onPage: (page: GetUserSteamLibrary200, queryKey: QueryKey) => void,
+) {
   const params: GetUserSteamLibraryParams = { linkId, sort };
   if (matchedOnly) params.matchedOnly = true;
   if (q) params.q = q;
   return {
     ...infiniteQueryOptions({
       queryKey: untagged(getGetUserSteamLibraryQueryKey(username, params)),
-      queryFn: ({ pageParam, signal }) => {
+      queryFn: async ({ queryKey, pageParam, signal }) => {
         const input: GetUserSteamLibraryParams = { ...params };
         if (pageParam) input.cursor = pageParam;
-        return getUserSteamLibrary(username, input, { signal });
+        const page = await getUserSteamLibrary(username, input, { signal });
+        onPage(page, queryKey);
+        return page;
       },
       initialPageParam:
         // SAFETY: the first page has no cursor; the page-param type flows from the input getter.

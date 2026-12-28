@@ -695,7 +695,8 @@ accounts to followers only.
 Achievements are the number each game has and the number the owner unlocked, never which ones.
 Their switch says before Save what saving agrees to, because it is a consent of its own.
 Whoever may browse the library then sees the counts. They start to arrive after a
-couple of minutes, as the message after Save says, and a large library takes longer. Turning them off hides them at once and
+couple of minutes, as the message after Save says, and a large library takes longer. For three minutes after Save, the
+owner's open pages show the first counts without a reload. Turning them off hides them at once and
 deletes them within minutes, and at once from the games in the owner's posts.
 
 The owner can ask for a sync, which Gaming allows every 15 minutes, and can unlink at any
