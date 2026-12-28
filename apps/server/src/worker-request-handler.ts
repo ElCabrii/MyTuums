@@ -117,6 +117,7 @@ const COOKIE_ONLY_REST_PATHS = new Set([
   "/api/v1/native/authorizations",
   "/api/v1/me/email-change",
   "/api/v1/me/email-change/approval",
+  "/api/v1/me/email-change/approval/check",
   "/api/v1/me/email-change/confirmation",
 ]);
 

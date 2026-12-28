@@ -444,16 +444,23 @@ confirmed account changes it in two steps, and one with a placeholder
 (`…@discord.invalid`, `…@twitch.invalid`) or an unconfirmed address in one,
 because it has no inbox that could approve:
 
-| Step    | Route                                       | Needs                                             | Then                                                         |
-| ------- | ------------------------------------------- | ------------------------------------------------- | ------------------------------------------------------------ |
-| Ask     | `POST /api/v1/me/email-change`              | a login under ten minutes old                     | a link to the current address, or to the new one in one step |
-| Approve | `POST /api/v1/me/email-change/approval`     | the current address's link, the account's session | a link to the new address                                    |
-| Confirm | `POST /api/v1/me/email-change/confirmation` | the new address's link, the account's session     | the address changes and counts as confirmed                  |
+| Step    | Route                                         | Needs                                             | Then                                                         |
+| ------- | --------------------------------------------- | ------------------------------------------------- | ------------------------------------------------------------ |
+| Ask     | `POST /api/v1/me/email-change`                | a login under ten minutes old                     | a link to the current address, or to the new one in one step |
+| Check   | `POST /api/v1/me/email-change/approval/check` | the current address's link, the account's session | nothing changes; the page shows the new address              |
+| Approve | `POST /api/v1/me/email-change/approval`       | the current address's link, the account's session | a link to the new address                                    |
+| Confirm | `POST /api/v1/me/email-change/confirmation`   | the new address's link, the account's session     | the address changes and counts as confirmed                  |
 
 - **A link alone does nothing.** Opening one is a page load, which mail scanners do
   too. The change needs a click while signed in to the same account, and the page
   names that account. The page takes the token out of the address bar at once, and
   analytics never receives a query string.
+- **The owner reads the new address before approving.** A thief with a fresh session
+  can replace the owner's request, and the owner, expecting a mail, would approve the
+  thief's address. The mail to the current address leaves the new one out, so the page
+  asks `POST …/approval/check`, which answers it to the account that holds the token
+  and changes nothing. An approval is bound to that address: a replaced request makes
+  the link fail.
 - **One pending change per account, stored as a hash.** It is a `verification` row,
   `email-change:<user id>`, that holds the step, the SHA-256 of a 256-bit token
   with the step in it, and the new address. An approval token therefore never passes
@@ -471,7 +478,9 @@ because it has no inbox that could approve:
   gets the notice.
 - **Links to the old inbox stop working.** The change deletes the account's pending
   password-reset links. Other logins stay open, as after linking an account.
-- **Browser only.** A bearer token is refused on all three paths. Better Auth's own
+- **Browser only.** The Worker refuses a bearer token on all four paths. An app's token
+  is a signed session token, so it would also pass as the session cookie: the routes
+  refuse any login with a `clientPlatform`. Better Auth's own
   `/change-email` answers 404: its link still works after a password reset, works on
   a plain `GET`, and leaves a replaced placeholder unconfirmed.
 - **Placeholders cannot be taken at sign-up.** `/sign-up/email` refuses both
@@ -482,8 +491,12 @@ Accepted limits:
 
 - Someone who lost their current inbox cannot approve, and writes to
   contact@mytuums.com.
-- Three links an hour go to one new address, over all accounts. Past that nothing is
-  sent and the answer does not say so.
+- One account sends three links an hour to one new address. The next request or approval
+  gets a 429 before anything is touched, so the last link keeps working. It counts only
+  the caller's own requests and says nothing about other accounts.
+- Ten mails an hour go to one new address, over all accounts. Past that nothing is sent
+  and the answer does not say so, because that would tell about other accounts. Four
+  accounts together can therefore still hold up somebody's change for an hour.
 - An account that never confirmed its address still holds it, so another account
   cannot take that address until its owner resets the password.
 - A password reset asked for in the same instant as the confirmation can still mail
@@ -539,9 +552,9 @@ too. Opening an appeal spends `report:appeal:…` (20 a minute) and checking one
 spends `read:appeal:…` (300 a minute) on the same key, so reloading the page never
 uses up the tries at submitting.
 
-The twenty-five policies in `packages/api/src/rate-limit.ts` are per-minute, except
-emailChange (5 in 15 minutes per account) and emailChangeRecipient (3 an hour per
-new address, spent after the answer):
+The twenty-six policies in `packages/api/src/rate-limit.ts` are per-minute, except
+emailChange (5 in 15 minutes per account), emailChangeTarget (3 an hour per account and
+new address) and emailChangeRecipient (10 an hour per new address, spent after the answer):
 read 300, feedSnapshot 30, like 120, bookmark 120, favoriteGame 120, follow 60,
 repost 60, write 15, upload 10, search 120, report 20, block 30, moderate 60,
 notification markRead 60, linkCard 300, linkCardFetch 30, messageSend 60, nativeAuthorize 10,

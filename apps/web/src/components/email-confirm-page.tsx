@@ -1,10 +1,16 @@
 import { useLayoutEffect, useState, type ReactNode } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { useAtomValue } from "jotai";
+import { useAtomValue, useSetAtom } from "jotai";
 import { CheckCircle2, Loader2, Mail, TriangleAlert } from "lucide-react";
 import { RestApiError } from "@/api/rest-client";
-import { approveEmailChangeAtom, confirmEmailChangeAtom } from "@/atoms/email-change";
+import {
+  approvalLinkCheckAtom,
+  approvalLinkTokenAtom,
+  approveEmailChangeAtom,
+  confirmEmailChangeAtom,
+} from "@/atoms/email-change";
 import { viewerHandleAtom } from "@/atoms/session";
+import { LoadErrorAlert } from "@/components/load-error-alert";
 import { PageCard } from "@/components/page-card";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { localizeApiError } from "@/lib/api-error-message";
@@ -19,11 +25,13 @@ function readLink() {
 /**
  * Where both links of an email address change land. Opening one changes
  * nothing: a mail scanner opens links too, and the person first has to see
- * which account they are about to change.
+ * which account they are about to change, and to which address.
  */
 export function EmailConfirmPage() {
   const [{ token, approving }] = useState(readLink);
   const handle = useAtomValue(viewerHandleAtom);
+  const openApprovalLink = useSetAtom(approvalLinkTokenAtom);
+  const check = useAtomValue(approvalLinkCheckAtom);
   const approval = useAtomValue(approveEmailChangeAtom);
   const confirmation = useAtomValue(confirmEmailChangeAtom);
   const navigate = useNavigate();
@@ -32,18 +40,18 @@ export function EmailConfirmPage() {
   // Not before someone is signed in: the sign-in gate still has to read the whole address.
   const signedIn = Boolean(handle);
   useLayoutEffect(() => {
-    if (signedIn) window.history.replaceState(null, "", window.location.pathname);
-  }, [signedIn]);
+    if (!signedIn) return;
+    window.history.replaceState(null, "", window.location.pathname);
+    if (approving) openApprovalLink(token);
+  }, [signedIn, approving, token, openApprovalLink]);
 
   // No handle yet: the session is still loading, and nobody can be named.
-  if (!handle) {
-    return (
-      <Loader2 className="text-primary dark:text-link mx-auto my-16 h-6 w-6 animate-spin motion-reduce:animate-none" />
-    );
-  }
+  if (!handle) return <PageSpinner />;
 
   const { error, isPending, isSuccess } = approving ? approval : confirmation;
-  const status = error instanceof RestApiError ? error.status : null;
+  // A spent link fails its check too, so the outcome of approving comes first.
+  const refusal = error ?? (approving && !approval.isSuccess ? check.error : null);
+  const status = refusal instanceof RestApiError ? refusal.status : null;
 
   // Only these two answers are about the link itself; any other failure can be tried again.
   if (!token || status === 400 || status === 409) {
@@ -66,6 +74,18 @@ export function EmailConfirmPage() {
     );
   }
 
+  if (approving && !check.data) {
+    if (!check.isError) return <PageSpinner />;
+    return (
+      <div className="mx-auto w-full max-w-md px-4 py-10">
+        <LoadErrorAlert
+          message={localizeApiError(check.error, m.common_something_went_wrong())}
+          query={check}
+        />
+      </div>
+    );
+  }
+
   const leave = () => void navigate({ to: "/settings/account", replace: true });
 
   const submit = () => {
@@ -79,7 +99,9 @@ export function EmailConfirmPage() {
         <div className="space-y-3 text-center">
           <Mail className="text-primary mx-auto h-10 w-10" aria-hidden="true" />
           <h1 className="text-xl font-bold tracking-tight [overflow-wrap:anywhere]">
-            {approving ? m.email_approve_title({ handle }) : m.email_confirm_title({ handle })}
+            {approving
+              ? m.email_approve_title({ handle, email: check.data?.email ?? "" })
+              : m.email_confirm_title({ handle })}
           </h1>
           <p className="text-muted-foreground text-sm">
             {approving ? m.email_approve_body() : m.email_confirm_body()}
@@ -110,6 +132,12 @@ export function EmailConfirmPage() {
         </div>
       </PageCard>
     </div>
+  );
+}
+
+function PageSpinner() {
+  return (
+    <Loader2 className="text-primary dark:text-link mx-auto my-16 h-6 w-6 animate-spin motion-reduce:animate-none" />
   );
 }
 

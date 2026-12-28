@@ -1,5 +1,5 @@
 import type { OpenAPIHono } from "@hono/zod-openapi";
-import type { Context as HonoContext } from "hono";
+import type { Context as HonoContext, MiddlewareHandler } from "hono";
 import { localeFromRequest } from "@my-tuums/auth";
 import {
   ACCOUNT_DELETION_FRESH_LOGIN_MESSAGE,
@@ -8,7 +8,12 @@ import {
   isLocalePreference,
 } from "@my-tuums/auth/rules";
 import { requestAccountDeletion } from "../../account-deletion.js";
-import { approveEmailChange, confirmEmailChange, requestEmailChange } from "../../email-change.js";
+import {
+  approveEmailChange,
+  confirmEmailChange,
+  readEmailChangeApproval,
+  requestEmailChange,
+} from "../../email-change.js";
 import { AppError } from "../../errors.js";
 import { deliverModerationEmails } from "../../moderation-email.js";
 import { requireFreshLogin } from "../../native-auth.js";
@@ -24,6 +29,7 @@ import {
 } from "../middleware.js";
 import {
   approveEmailChangeRoute,
+  checkEmailChangeApprovalRoute,
   confirmEmailChangeRoute,
   requestAccountDeletionRoute,
   requestEmailChangeRoute,
@@ -85,26 +91,41 @@ function emailChangeCaller(c: HonoContext<RestEnv>) {
   };
 }
 
-/** The Worker refuses a bearer token on these paths (`COOKIE_ONLY_REST_PATHS`). */
-function registerEmailChangeRoutes(app: OpenAPIHono<RestEnv>) {
-  // One budget for both links: a change opens each of them once.
-  const linkGates = memberGates(RATE_LIMITS.emailChangeConfirm);
+/**
+ * The Worker refuses a bearer token on these paths (`COOKIE_ONLY_REST_PATHS`), but
+ * an app's token is a signed session token, so it also works as the cookie.
+ */
+function refuseNativeLogin(): MiddlewareHandler<RestEnv> {
+  return async (c, next) => {
+    if (c.get("session")?.session.clientPlatform) throw new AppError("FORBIDDEN");
+    return next();
+  };
+}
 
-  app.openapi(
-    { ...requestEmailChangeRoute, middleware: memberGates(RATE_LIMITS.emailChange) },
-    async (c) => {
-      const login = c.get("session");
-      if (!login) throw new AppError("UNAUTHORIZED");
-      requireFreshLogin(login.session.createdAt, EMAIL_CHANGE_FRESH_LOGIN_MESSAGE);
-      const { step, expiresAt } = await requestEmailChange(
-        c.get("services"),
-        emailChangeCaller(c),
-        c.req.valid("json").email,
-      );
-      c.header("Cache-Control", "private, no-store");
-      return c.json({ step, expiresAt: expiresAt.toISOString() }, 200);
-    },
-  );
+function registerEmailChangeRoutes(app: OpenAPIHono<RestEnv>) {
+  const askGates = [refuseNativeLogin(), ...memberGates(RATE_LIMITS.emailChange)];
+  // One budget for both links: a change opens each of them once.
+  const linkGates = [refuseNativeLogin(), ...memberGates(RATE_LIMITS.emailChangeConfirm)];
+
+  app.openapi({ ...requestEmailChangeRoute, middleware: askGates }, async (c) => {
+    const login = c.get("session");
+    if (!login) throw new AppError("UNAUTHORIZED");
+    requireFreshLogin(login.session.createdAt, EMAIL_CHANGE_FRESH_LOGIN_MESSAGE);
+    const { step, expiresAt } = await requestEmailChange(
+      c.get("services"),
+      emailChangeCaller(c),
+      c.req.valid("json").email,
+    );
+    c.header("Cache-Control", "private, no-store");
+    return c.json({ step, expiresAt: expiresAt.toISOString() }, 200);
+  });
+
+  app.openapi({ ...checkEmailChangeApprovalRoute, middleware: linkGates }, async (c) => {
+    const { token } = c.req.valid("json");
+    const { email } = await readEmailChangeApproval(c.get("services"), member(c).id, token);
+    c.header("Cache-Control", "private, no-store");
+    return c.json({ email }, 200);
+  });
 
   app.openapi({ ...approveEmailChangeRoute, middleware: linkGates }, async (c) => {
     const { expiresAt } = await approveEmailChange(

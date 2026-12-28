@@ -4,7 +4,7 @@
  */
 const ROUTE_WORDS = new Set(
   `accept account actions admin api appeal appeals approval auth authorizations authorize banned bans blocks
-  bookmarks callback cases checks confirmation continuation conversation conversations deletion discord discover email email-change
+  bookmarks callback cases check checks confirmation continuation conversation conversations deletion discord discover email email-change
   events
   favorite-games feeds finish follow follow-request follow-requests followers following
   forgot-password games gaming gaming-accounts get-session google groups health images invitations likes link-card-purges

@@ -16969,6 +16969,153 @@ export type PostApiV1MeEmailChange503 = {
   error: PostApiV1MeEmailChange503Error;
 };
 
+export type PostApiV1MeEmailChangeApprovalCheckBody = {
+  /**
+     * @minLength 1
+     * @maxLength 128
+     */
+  token: string;
+};
+
+export type PostApiV1MeEmailChangeApprovalCheck200 = {
+  email: string;
+};
+
+export type PostApiV1MeEmailChangeApprovalCheck400ErrorCode = typeof PostApiV1MeEmailChangeApprovalCheck400ErrorCode[keyof typeof PostApiV1MeEmailChangeApprovalCheck400ErrorCode];
+
+
+export const PostApiV1MeEmailChangeApprovalCheck400ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type PostApiV1MeEmailChangeApprovalCheck400Error = {
+  code: PostApiV1MeEmailChangeApprovalCheck400ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type PostApiV1MeEmailChangeApprovalCheck400 = {
+  error: PostApiV1MeEmailChangeApprovalCheck400Error;
+};
+
+export type PostApiV1MeEmailChangeApprovalCheck401ErrorCode = typeof PostApiV1MeEmailChangeApprovalCheck401ErrorCode[keyof typeof PostApiV1MeEmailChangeApprovalCheck401ErrorCode];
+
+
+export const PostApiV1MeEmailChangeApprovalCheck401ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type PostApiV1MeEmailChangeApprovalCheck401Error = {
+  code: PostApiV1MeEmailChangeApprovalCheck401ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type PostApiV1MeEmailChangeApprovalCheck401 = {
+  error: PostApiV1MeEmailChangeApprovalCheck401Error;
+};
+
+export type PostApiV1MeEmailChangeApprovalCheck403ErrorCode = typeof PostApiV1MeEmailChangeApprovalCheck403ErrorCode[keyof typeof PostApiV1MeEmailChangeApprovalCheck403ErrorCode];
+
+
+export const PostApiV1MeEmailChangeApprovalCheck403ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type PostApiV1MeEmailChangeApprovalCheck403Error = {
+  code: PostApiV1MeEmailChangeApprovalCheck403ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type PostApiV1MeEmailChangeApprovalCheck403 = {
+  error: PostApiV1MeEmailChangeApprovalCheck403Error;
+};
+
+export type PostApiV1MeEmailChangeApprovalCheck429ErrorCode = typeof PostApiV1MeEmailChangeApprovalCheck429ErrorCode[keyof typeof PostApiV1MeEmailChangeApprovalCheck429ErrorCode];
+
+
+export const PostApiV1MeEmailChangeApprovalCheck429ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type PostApiV1MeEmailChangeApprovalCheck429Error = {
+  code: PostApiV1MeEmailChangeApprovalCheck429ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type PostApiV1MeEmailChangeApprovalCheck429 = {
+  error: PostApiV1MeEmailChangeApprovalCheck429Error;
+};
+
+export type PostApiV1MeEmailChangeApprovalCheck503ErrorCode = typeof PostApiV1MeEmailChangeApprovalCheck503ErrorCode[keyof typeof PostApiV1MeEmailChangeApprovalCheck503ErrorCode];
+
+
+export const PostApiV1MeEmailChangeApprovalCheck503ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type PostApiV1MeEmailChangeApprovalCheck503Error = {
+  code: PostApiV1MeEmailChangeApprovalCheck503ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type PostApiV1MeEmailChangeApprovalCheck503 = {
+  error: PostApiV1MeEmailChangeApprovalCheck503Error;
+};
+
 export type PostApiV1MeEmailChangeApprovalBody = {
   /**
      * @minLength 1

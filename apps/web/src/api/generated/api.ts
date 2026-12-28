@@ -535,6 +535,13 @@ import type {
   PostApiV1MeEmailChangeApproval429,
   PostApiV1MeEmailChangeApproval503,
   PostApiV1MeEmailChangeApprovalBody,
+  PostApiV1MeEmailChangeApprovalCheck200,
+  PostApiV1MeEmailChangeApprovalCheck400,
+  PostApiV1MeEmailChangeApprovalCheck401,
+  PostApiV1MeEmailChangeApprovalCheck403,
+  PostApiV1MeEmailChangeApprovalCheck429,
+  PostApiV1MeEmailChangeApprovalCheck503,
+  PostApiV1MeEmailChangeApprovalCheckBody,
   PostApiV1MeEmailChangeBody,
   PostApiV1MeEmailChangeConfirmation200,
   PostApiV1MeEmailChangeConfirmation400,
@@ -8930,6 +8937,82 @@ export const usePostApiV1MeEmailChange = <TError = ErrorType<PostApiV1MeEmailCha
         TContext
       > => {
       return useMutation(getPostApiV1MeEmailChangeMutationOptions(options), queryClient);
+    }
+
+export const getPostApiV1MeEmailChangeApprovalCheckUrl = () => {
+
+
+
+
+  return `/api/v1/me/email-change/approval/check`
+}
+
+/**
+ * Browser session of the same account only. Shows the owner which address they are about to approve, which the mail with the link leaves out. Changes nothing and does not use the link up.
+ * @summary Read the new address an approval link stands for
+ */
+export const postApiV1MeEmailChangeApprovalCheck = async (postApiV1MeEmailChangeApprovalCheckBody?: PostApiV1MeEmailChangeApprovalCheckBody, options?: Parameters<typeof restFetch>[1]): Promise<PostApiV1MeEmailChangeApprovalCheck200> => {
+
+  return restFetch<PostApiV1MeEmailChangeApprovalCheck200>(getPostApiV1MeEmailChangeApprovalCheckUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(postApiV1MeEmailChangeApprovalCheckBody)
+  }
+);}
+
+
+
+
+
+export const getPostApiV1MeEmailChangeApprovalCheckMutationKey = () => ['postApiV1MeEmailChangeApprovalCheck'] as const;
+
+export const getPostApiV1MeEmailChangeApprovalCheckMutationOptions = <TError = ErrorType<PostApiV1MeEmailChangeApprovalCheck400 | PostApiV1MeEmailChangeApprovalCheck401 | PostApiV1MeEmailChangeApprovalCheck403 | PostApiV1MeEmailChangeApprovalCheck429 | PostApiV1MeEmailChangeApprovalCheck503>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postApiV1MeEmailChangeApprovalCheck>>, TError,PostApiV1MeEmailChangeApprovalCheckMutationVariables, TContext>, request?: SecondParameter<typeof restFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof postApiV1MeEmailChangeApprovalCheck>>, TError,PostApiV1MeEmailChangeApprovalCheckMutationVariables, TContext> => {
+
+const mutationKey = getPostApiV1MeEmailChangeApprovalCheckMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof postApiV1MeEmailChangeApprovalCheck>>, PostApiV1MeEmailChangeApprovalCheckMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  postApiV1MeEmailChangeApprovalCheck(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PostApiV1MeEmailChangeApprovalCheckMutationResult = NonNullable<Awaited<ReturnType<typeof postApiV1MeEmailChangeApprovalCheck>>>
+    export type PostApiV1MeEmailChangeApprovalCheckMutationBody = PostApiV1MeEmailChangeApprovalCheckBody | undefined
+    export type PostApiV1MeEmailChangeApprovalCheckMutationError = ErrorType<PostApiV1MeEmailChangeApprovalCheck400 | PostApiV1MeEmailChangeApprovalCheck401 | PostApiV1MeEmailChangeApprovalCheck403 | PostApiV1MeEmailChangeApprovalCheck429 | PostApiV1MeEmailChangeApprovalCheck503>
+    export type PostApiV1MeEmailChangeApprovalCheckMutationVariables = {data?: PostApiV1MeEmailChangeApprovalCheckBody}
+
+    /**
+ * Browser session of the same account only. Shows the owner which address they are about to approve, which the mail with the link leaves out. Changes nothing and does not use the link up.
+ * @summary Read the new address an approval link stands for
+ */
+export const usePostApiV1MeEmailChangeApprovalCheck = <TError = ErrorType<PostApiV1MeEmailChangeApprovalCheck400 | PostApiV1MeEmailChangeApprovalCheck401 | PostApiV1MeEmailChangeApprovalCheck403 | PostApiV1MeEmailChangeApprovalCheck429 | PostApiV1MeEmailChangeApprovalCheck503>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postApiV1MeEmailChangeApprovalCheck>>, TError,PostApiV1MeEmailChangeApprovalCheckMutationVariables, TContext>, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof postApiV1MeEmailChangeApprovalCheck>>,
+        TError,
+        PostApiV1MeEmailChangeApprovalCheckMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPostApiV1MeEmailChangeApprovalCheckMutationOptions(options), queryClient);
     }
 
 export const getPostApiV1MeEmailChangeApprovalUrl = () => {

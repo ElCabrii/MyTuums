@@ -52,7 +52,8 @@ export const requestAccountDeletionRoute = createRoute({
 
 /**
  * Changing the email address (docs/security.md, "Email address change"). Browser
- * only: the Worker refuses a bearer token on these three paths. No answer says
+ * only: the Worker refuses a bearer token on these paths, and the routes a native
+ * login sent as a cookie. No answer says
  * whether another account has the new address.
  */
 export const requestEmailChangeBodySchema = z.object({
@@ -76,6 +77,11 @@ export const emailChangeTokenBodySchema = z.object({
   token: z.string().min(1).max(128),
 });
 
+export const emailChangeApprovalCheckedSchema = z.object({
+  /** The address the account would get. */
+  email: z.string(),
+});
+
 export const emailChangeApprovedSchema = z.object({
   /** When the link sent to the new address stops working. */
   expiresAt: isoDateTime,
@@ -87,7 +93,7 @@ export const emailChangedSchema = z.object({
 });
 
 const EMAIL_CHANGE_REFUSED =
-  "The account is banned or has not finished signing up, or a bearer token or a cross-origin write was refused";
+  "The account is banned or has not finished signing up, or a native app's login or a cross-origin write was refused";
 
 /** `POST /api/v1/me/email-change` — mail the first link of an address change. */
 export const requestEmailChangeRoute = createRoute({
@@ -107,6 +113,26 @@ export const requestEmailChangeRoute = createRoute({
     403: errorResponse(
       `The sign-in is older than ten minutes (sign in again). ${EMAIL_CHANGE_REFUSED}`,
     ),
+    429: errorResponse("Rate limited"),
+    503: errorResponse("Maintenance mode: writes are paused"),
+  },
+});
+
+/** `POST /api/v1/me/email-change/approval/check` — what the approval link would do. */
+export const checkEmailChangeApprovalRoute = createRoute({
+  method: "post",
+  path: "/api/v1/me/email-change/approval/check",
+  summary: "Read the new address an approval link stands for",
+  description:
+    "Browser session of the same account only. Shows the owner which address they are about to approve, which the " +
+    "mail with the link leaves out. Changes nothing and does not use the link up.",
+  tags: ["me"],
+  request: { body: { content: { "application/json": { schema: emailChangeTokenBodySchema } } } },
+  responses: {
+    200: jsonResponse(emailChangeApprovalCheckedSchema, "The link works, for this address"),
+    400: errorResponse("The link is unknown, expired, used, replaced or another account's"),
+    401: errorResponse("Not signed in"),
+    403: errorResponse(EMAIL_CHANGE_REFUSED),
     429: errorResponse("Rate limited"),
     503: errorResponse("Maintenance mode: writes are paused"),
   },
@@ -156,6 +182,7 @@ export const confirmEmailChangeRoute = createRoute({
 export const accountRoutes = [
   requestAccountDeletionRoute,
   requestEmailChangeRoute,
+  checkEmailChangeApprovalRoute,
   approveEmailChangeRoute,
   confirmEmailChangeRoute,
 ] as const;

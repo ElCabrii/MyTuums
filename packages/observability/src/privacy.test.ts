@@ -90,7 +90,7 @@ describe("sanitizeRoutePath", () => {
       `/settings/gaming/callback/steam?state=${SECRETS.resetToken}`,
       "/settings/gaming/callback/steam",
     ],
-    ["/api/v1/me/email-change/approval", "/api/v1/me/email-change/approval"],
+    ["/api/v1/me/email-change/approval/check", "/api/v1/me/email-change/approval/check"],
     ["/api/v1/me/email-change/confirmation", "/api/v1/me/email-change/confirmation"],
     [`/settings/email?step=approve&token=${SECRETS.resetToken}`, "/settings/email"],
     ["//evil.example/gabriel", "/*"],

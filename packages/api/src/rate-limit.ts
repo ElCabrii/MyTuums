@@ -187,12 +187,19 @@ export const RATE_LIMITS = {
    */
   emailChange: { name: "emailChange", limit: 5, windowMs: 15 * MINUTE },
   /**
-   * Mail to one new address, from any account, so several accounts cannot flood
-   * an inbox. Spent after the answer, which never says that it ran out.
+   * Links one account sends to one new address. Spent before the pending change is
+   * touched, so running out is a plain refusal and the last link keeps working.
    */
-  emailChangeRecipient: { name: "emailChangeRecipient", limit: 3, windowMs: 60 * MINUTE },
+  emailChangeTarget: { name: "emailChangeTarget", limit: 3, windowMs: 60 * MINUTE },
   /**
-   * Approving and confirming a change. The token is 256 random bits, so this
+   * Mail to one new address, from all accounts, so several cannot flood an inbox.
+   * Spent after the answer, which never says that it ran out: that would tell the
+   * caller about other accounts. Above `emailChangeTarget`, or one account could
+   * use up another's.
+   */
+  emailChangeRecipient: { name: "emailChangeRecipient", limit: 10, windowMs: 60 * MINUTE },
+  /**
+   * Reading, approving and confirming a change. The token is 256 random bits, so this
    * only bounds a client stuck in a loop.
    */
   emailChangeConfirm: { name: "emailChangeConfirm", limit: 10, windowMs: MINUTE },

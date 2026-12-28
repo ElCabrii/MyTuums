@@ -75,7 +75,7 @@ Settings → Account shows the address and what can be done with it:
 
 Asking needs a sign-in from the last ten minutes, as account deletion does. Each link
 works once, for one hour, and leads to a page that names the account and waits for a
-click, signed in to that account. Nothing changes before the last click. A new request
+click, signed in to that account. The approval page also shows the new address. Nothing changes before the last click. A new request
 replaces the one before it. The old confirmed address then gets a notice. Other logins
 and linked accounts keep working. Someone who can no longer open their current inbox
 writes to contact@mytuums.com. The native apps do not offer the change.

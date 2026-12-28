@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { eq, like } from "drizzle-orm";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
-import type { OutgoingEmail } from "@my-tuums/auth";
+import { createNativeSession, type OutgoingEmail } from "@my-tuums/auth";
 import {
   EMAIL_CHANGE_FRESH_LOGIN_MESSAGE,
   EMAIL_CHANGE_LINK_MESSAGE,
@@ -45,8 +45,10 @@ type Services = Partial<ApiServices>;
 
 const ask = (account: TestUser, email: string, services?: Services) =>
   restRequest(PATH, jsonRequest("POST", { email }), account, services);
-const approve = (account: TestUser | undefined, token: string) =>
-  restRequest(`${PATH}/approval`, jsonRequest("POST", { token }), account);
+const check = (account: TestUser | undefined, token: string) =>
+  restRequest(`${PATH}/approval/check`, jsonRequest("POST", { token }), account);
+const approve = (account: TestUser | undefined, token: string, services?: Services) =>
+  restRequest(`${PATH}/approval`, jsonRequest("POST", { token }), account, services);
 const confirm = (account: TestUser | undefined, token: string) =>
   restRequest(`${PATH}/confirmation`, jsonRequest("POST", { token }), account);
 
@@ -124,6 +126,14 @@ describe("an account with a confirmed address", () => {
     expect(JSON.stringify(lastMail()).toLowerCase()).not.toContain(target);
     const approval = linkIn(lastMail());
     expect(approval.step).toBe("approve");
+    // The page shows it instead, as often as it is opened.
+    for (let opened = 0; opened < 2; opened += 1) {
+      const checked = await check(account, approval.token);
+      expect(checked.status).toBe(200);
+      expect(checked.headers.get("cache-control")).toBe("private, no-store");
+      expect(await checked.json()).toEqual({ email: target });
+    }
+    expect(mails()).toHaveLength(1);
     expect((await pendingRows(account.id))[0]?.value).not.toContain(approval.token);
 
     const approved = await approve(account, approval.token);
@@ -223,6 +233,7 @@ describe("the links", () => {
     expect((await approve(account, approval)).status).toBe(200);
     const confirmation = linkIn(lastMail()).token;
     await expectLinkRefused(await approve(account, confirmation));
+    await expectLinkRefused(await check(account, confirmation));
     // Neither refusal used the link up.
     expect((await confirm(account, confirmation)).status).toBe(200);
   });
@@ -235,6 +246,7 @@ describe("the links", () => {
     await ask(account, target);
     const approval = linkIn(lastMail()).token;
     await expectLinkRefused(await approve(account, replaced));
+    await expectLinkRefused(await check(account, replaced));
     expect((await approve(account, approval)).status).toBe(200);
     await expectLinkRefused(await approve(account, approval));
 
@@ -246,6 +258,14 @@ describe("the links", () => {
       .set({ expiresAt: new Date(Date.now() - 1000) })
       .where(eq(verification.identifier, `email-change:${account.id}`));
     await expectLinkRefused(await confirm(account, later));
+    await ask(account, target);
+    const tooLate = linkIn(lastMail()).token;
+    await db
+      .update(verification)
+      .set({ expiresAt: new Date(Date.now() - 1000) })
+      .where(eq(verification.identifier, `email-change:${account.id}`));
+    await expectLinkRefused(await check(account, tooLate));
+    await expectLinkRefused(await approve(account, tooLate));
     expect((await addressOf(account.id))?.email).toBe(account.session.user.email);
   });
 
@@ -274,6 +294,8 @@ describe("the links", () => {
     const approval = linkIn(lastMail()).token;
     expect((await approve(undefined, approval)).status).toBe(401);
     await expectLinkRefused(await approve(stranger, approval));
+    expect((await check(undefined, approval)).status).toBe(401);
+    await expectLinkRefused(await check(stranger, approval));
     await approve(account, approval);
     const confirmation = linkIn(lastMail()).token;
     expect((await confirm(undefined, confirmation)).status).toBe(401);
@@ -358,22 +380,87 @@ describe("an address another account has", () => {
     expect((await addressOf(account.id))?.email).toBe(account.session.user.email);
     expect(await db.select().from(moderationEmail)).toHaveLength(0);
   });
+});
 
-  it("gets three mails an hour whoever asks, behind the same answer", async () => {
-    const rateLimiter = createRateLimiter();
+describe("the mail one new address gets", () => {
+  const unconfirmed = (id: number) => accountWith(`${id}@discord.invalid`, false);
+
+  it("stops at three an hour from one account, whose last link and whose other addresses still work", async () => {
+    const services = { rateLimiter: createRateLimiter() };
+    const [account, owner] = [await unconfirmed(1), await unconfirmed(2)];
     const target = freshAddress();
-    const callers = [
-      await accountWith("1@discord.invalid", false),
-      await accountWith("2@discord.invalid", false),
-    ];
-    const answers: string[] = [];
-    for (const caller of [...callers, ...callers]) {
-      const response = await ask(caller, target, { rateLimiter });
-      answers.push(`${response.status} ${requested.parse(await response.json()).step}`);
+    for (let sent = 1; sent <= 3; sent += 1) {
+      expect((await ask(account, target, services)).status).toBe(200);
+      expect(mails()).toHaveLength(sent);
     }
-    expect(new Set(answers)).toEqual(new Set(["200 confirm_new"]));
+    const { token } = linkIn(lastMail());
+    expect((await ask(account, target, services)).status).toBe(429);
     expect(mails()).toHaveLength(3);
+
+    // Somebody else's requests do not use up the owner's.
+    expect((await ask(owner, target, services)).status).toBe(200);
+    expect(mails()).toHaveLength(4);
+    expect((await confirm(owner, linkIn(lastMail()).token)).status).toBe(200);
+
+    // The refusal left the third link alone: it gets as far as finding the address taken.
+    expect((await confirm(account, token)).status).toBe(409);
+    expect((await ask(account, freshAddress(), services)).status).toBe(200);
   });
+
+  it("counts an approval too, and running out does not use the approval link up", async () => {
+    const services = { rateLimiter: createRateLimiter() };
+    const account = await createTestUser();
+    const target = freshAddress();
+    const approvalLink = async () => {
+      expect((await ask(account, target)).status).toBe(200);
+      return linkIn(lastMail()).token;
+    };
+    for (let sent = 1; sent <= 3; sent += 1) {
+      expect((await approve(account, await approvalLink(), services)).status).toBe(200);
+    }
+    const approval = await approvalLink();
+    expect((await approve(account, approval, services)).status).toBe(429);
+    expect((await approve(account, approval)).status).toBe(200);
+  });
+
+  it("stops at ten an hour from all accounts together, behind the same answer", async () => {
+    const services = { rateLimiter: createRateLimiter() };
+    const target = freshAddress();
+    const answers = new Set<string>();
+    for (let caller = 1; caller <= 11; caller += 1) {
+      const response = await ask(await unconfirmed(caller), target, services);
+      answers.add(`${response.status} ${requested.parse(await response.json()).step}`);
+    }
+    expect(answers).toEqual(new Set(["200 confirm_new"]));
+    expect(mails()).toHaveLength(10);
+  });
+});
+
+// The Worker refuses the Authorization header; the same token also passes as the cookie.
+it("refuses a native app's login sent as a cookie on every route", async () => {
+  const account = await createTestUser();
+  await ask(account, freshAddress());
+  const { token } = linkIn(lastMail());
+  const native = await createNativeSession(auth, {
+    userId: account.id,
+    platform: "ios",
+    deviceName: null,
+    ipAddress: null,
+    userAgent: null,
+  });
+  const app: TestUser = { ...account, sessionCookie: native.token };
+  expect((await restRequest("/api/v1/me", {}, app)).status).toBe(200);
+
+  const refused = async (response: Response) => {
+    expect(response.status).toBe(403);
+    expect(await response.json()).toMatchObject({ error: { code: "FORBIDDEN" } });
+  };
+  await refused(await ask(app, freshAddress()));
+  await refused(await check(app, token));
+  await refused(await approve(app, token));
+  expect((await approve(account, token)).status).toBe(200);
+  await refused(await confirm(app, linkIn(lastMail()).token));
+  expect((await confirm(account, linkIn(lastMail()).token)).status).toBe(200);
 });
 
 describe("two at once", () => {

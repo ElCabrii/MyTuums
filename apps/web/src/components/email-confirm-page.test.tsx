@@ -50,17 +50,28 @@ describe("EmailConfirmPage", () => {
   });
 
   it("approves from the current address, then points to the link in the new one", async () => {
-    rest.mockResolvedValue({ expiresAt: "2027-01-01T10:00:00.000Z" });
+    rest.mockImplementation((url) =>
+      Promise.resolve(
+        url.endsWith("/check")
+          ? { email: "new@example.com" }
+          : { expiresAt: "2027-01-01T10:00:00.000Z" },
+      ),
+    );
     await open("?step=approve&token=t0ken");
     expect(window.location.search).toBe("");
+    // Nothing can be approved before the person has read the address.
     expect(
-      screen.getByRole("heading", { name: m.email_approve_title({ handle: "alex" }) }),
+      await screen.findByRole("heading", {
+        name: m.email_approve_title({ handle: "alex", email: "new@example.com" }),
+      }),
     ).toBeInTheDocument();
-    expect(rest).not.toHaveBeenCalled();
+    expect(new Set(rest.mock.calls.map(([url]) => url))).toEqual(
+      new Set(["/api/v1/me/email-change/approval/check"]),
+    );
 
     await click(m.email_approve_submit());
     expect(await screen.findByText(m.email_approve_done())).toBeInTheDocument();
-    expect(rest).toHaveBeenCalledExactlyOnceWith(
+    expect(rest).toHaveBeenLastCalledWith(
       "/api/v1/me/email-change/approval",
       expect.objectContaining({ body: JSON.stringify({ token: "t0ken" }) }),
     );
@@ -71,6 +82,27 @@ describe("EmailConfirmPage", () => {
     await open("?token=t0ken", false);
     expect(window.location.search).toBe("?token=t0ken");
     expect(screen.queryByRole("button")).toBeNull();
+  });
+
+  it("says at once that an approval link is dead", async () => {
+    rest.mockRejectedValue(
+      new RestApiError(400, { code: "BAD_REQUEST", message: EMAIL_CHANGE_LINK_MESSAGE }),
+    );
+    await open("?step=approve&token=t0ken");
+    expect(await screen.findByText(m.email_confirm_failed({ handle: "alex" }))).toBeInTheDocument();
+    expect(screen.queryByRole("button")).toBeNull();
+  });
+
+  it("offers a retry, and no approval, while the address cannot be read", async () => {
+    rest.mockRejectedValue(
+      new RestApiError(429, { code: "TOO_MANY_REQUESTS", message: "Slow down." }),
+    );
+    await open("?step=approve&token=t0ken");
+    expect(await screen.findByText(m.api_error_too_fast())).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: m.email_approve_submit() })).toBeNull();
+    rest.mockResolvedValue({ email: "new@example.com" });
+    await click(m.common_try_again());
+    expect(await screen.findByRole("button", { name: m.email_approve_submit() })).toBeEnabled();
   });
 
   it("offers no confirmation without a token", async () => {

@@ -66,7 +66,8 @@ app's build from the same origin.
 - **An emailed address-change link does nothing until the person clicks.**
   `/settings/email` (`src/components/email-confirm-page.tsx`) reads `token` and
   `step=approve` once from `window.location`, removes them from the address bar, names
-  the signed-in `@handle` and waits for Approve or Confirm. Signed out, the server page
+  the signed-in `@handle` and waits for Approve or Confirm. Approve appears only once
+  `approvalLinkCheckAtom` has read the new address, which the page shows. Signed out, the server page
   gate sends the person through `/login` and back with the query kept, so the path is
   not in `isSignedOutPath`. The confirmation skips the auth client, so its atom calls
   `refreshSession()`. `src/components/settings/email-section.tsx` asks for the change and

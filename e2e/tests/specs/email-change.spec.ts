@@ -37,7 +37,9 @@ test("a confirmed account approves from its current address, then confirms the n
   await page.getByRole("main").getByRole("button", { name: "Log in" }).click();
 
   await expect(
-    page.getByRole("heading", { name: `Change the email address of @${account.username}?` }),
+    page.getByRole("heading", {
+      name: `Approve changing the email address of @${account.username} to ${newEmail}?`,
+    }),
   ).toBeVisible();
   await expect(page).toHaveURL(`${E2E.webUrl}/settings/email`);
   await page.getByRole("button", { name: "Approve" }).click();

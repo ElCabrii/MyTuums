@@ -2123,6 +2123,7 @@ describe("native bearer tokens", () => {
       // So is the address that password resets go to.
       ["POST", "/api/v1/me/email-change"],
       ["POST", "/api/v1/me/email-change/approval"],
+      ["POST", "/api/v1/me/email-change/approval/check"],
       ["POST", "/api/v1/me/email-change/confirmation"],
       ["POST", "/api/v1/me/email-change/"],
       ["POST", "/api/v1/me/x/../email-change%2Fconfirmation"],

@@ -17,7 +17,7 @@ import type { ApiServices } from "./context.js";
 import { AppError } from "./errors.js";
 import { deliverModerationEmails, moderationEmailInsert } from "./moderation-email.js";
 import { sha256 } from "./native-auth.js";
-import { RATE_LIMITS } from "./rate-limit.js";
+import { RATE_LIMITS, rateLimitCapability } from "./rate-limit.js";
 import { base64Url } from "./signed-token.js";
 import { isUniqueViolation, lockUsers, withTransactionRetry, type PgTx } from "./transactions.js";
 
@@ -58,6 +58,9 @@ async function valuePrefix(stage: Stage, token: string): Promise<string> {
   return `${stage}.${base64Url(await sha256(`email-change-${stage}:${token}`))}.`;
 }
 
+const isConfirmed = (account: { email: string; emailVerified: boolean }) =>
+  account.emailVerified && !isPlaceholderEmail(account.email);
+
 /** Locks the account first, so its changes run one after the other, then reads its address. */
 async function lockAccount(tx: PgTx, userId: string) {
   const [locked] = (await lockUsers(tx, [userId])).rows;
@@ -66,7 +69,7 @@ async function lockAccount(tx: PgTx, userId: string) {
     .from(user)
     .where(eq(user.id, userId));
   if (!locked || locked.deactivated || !account) throw new AppError("UNAUTHORIZED");
-  return { ...account, confirmed: account.emailVerified && !isPlaceholderEmail(account.email) };
+  return { ...account, confirmed: isConfirmed(account) };
 }
 
 /** Replaces whatever change was pending. Only the token's hash is stored. */
@@ -86,7 +89,7 @@ async function storePending(tx: PgTx, userId: string, stage: Stage, email: strin
 }
 
 /** The new address a link stands for. A refusal leaves the pending change as it is. */
-async function readPending(tx: PgTx, userId: string, stage: Stage, token: string) {
+async function readPending(tx: Pick<PgTx, "select">, userId: string, stage: Stage, token: string) {
   const [pending] = await tx
     .select({ value: verification.value })
     .from(verification)
@@ -116,6 +119,13 @@ const linkTo = (webOrigin: string, stage: Stage, token: string) => {
   return url.href;
 };
 
+/**
+ * Spends one of the caller's links to the new address, or refuses. It counts only
+ * this account's own requests, so the refusal tells nothing about another account.
+ */
+const spendLinkTo = (services: EmailChangeServices, userId: string, email: string) =>
+  rateLimitCapability(services, RATE_LIMITS.emailChangeTarget, `user:${userId}:email:${email}`);
+
 /** Mails the link to the new address, or a notice without one when another account has it. */
 async function mailNewAddress(
   { db, emailSender, rateLimiter, webOrigin }: EmailChangeServices,
@@ -144,6 +154,11 @@ export async function requestEmailChange(
   caller: Caller,
   email: string,
 ): Promise<{ step: "approve_current" | "confirm_new"; expiresAt: Date }> {
+  const [before] = await services.db
+    .select({ email: user.email, emailVerified: user.emailVerified })
+    .from(user)
+    .where(eq(user.id, caller.userId));
+  if (before && !isConfirmed(before)) await spendLinkTo(services, caller.userId, email);
   const { current, token, expiresAt } = await withTransactionRetry(() =>
     services.db.transaction(async (tx) => {
       const account = await lockAccount(tx, caller.userId);
@@ -165,12 +180,23 @@ export async function requestEmailChange(
   return { step: current === null ? "confirm_new" : "approve_current", expiresAt };
 }
 
+/** The address an approval link would change to, for its owner to see first. Changes nothing. */
+export async function readEmailChangeApproval(
+  { db }: Pick<EmailChangeServices, "db">,
+  userId: string,
+  approvalToken: string,
+): Promise<{ email: string }> {
+  return { email: await readPending(db, userId, "approve", approvalToken) };
+}
+
 /** The current address agreed: the change now waits for the new one. */
 export async function approveEmailChange(
   services: EmailChangeServices,
   caller: Caller,
   approvalToken: string,
 ): Promise<{ expiresAt: Date }> {
+  const target = await readEmailChangeApproval(services, caller.userId, approvalToken);
+  await spendLinkTo(services, caller.userId, target.email);
   const { email, token, expiresAt } = await withTransactionRetry(() =>
     services.db.transaction(async (tx) => {
       await lockAccount(tx, caller.userId);
