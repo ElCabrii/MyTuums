@@ -29,6 +29,7 @@ import type {
   UpdateGamingAccountBody,
 } from "@/api/generated/model";
 import { protectedProductReadyAtom } from "@/atoms/query-readiness";
+import { POST_CACHE_KEYS } from "@/lib/post-cache";
 import {
   followedGamePlayersQueryOptions,
   gamingAccountsQueryOptions,
@@ -36,10 +37,8 @@ import {
   isUserGamingKey,
   matchesQueryOptions,
   ownGameDataQueryOptions,
-  postListQueryKeyPrefix,
   sharedMatchesQueryOptions,
   steamLibraryQueryOptions,
-  threadQueryKeyPrefix,
   userGamingQueryOptions,
   type MatchListQuery,
   type SteamLibraryQuery,
@@ -150,10 +149,9 @@ function dropOwnGameData(queryClient: QueryClient): void {
   refetchProfiles(queryClient);
 }
 
-/** Every feed and thread: a post's match, game or achievement counts are gone, so they go at once too. */
+/** Every feed, thread and post search: a post's match, game or achievement counts are gone, so they go at once too. */
 function dropPosts(queryClient: QueryClient): void {
-  void queryClient.resetQueries({ queryKey: postListQueryKeyPrefix });
-  void queryClient.resetQueries({ queryKey: threadQueryKeyPrefix });
+  for (const queryKey of POST_CACHE_KEYS) void queryClient.resetQueries({ queryKey });
 }
 
 function setAccounts(
