@@ -2,15 +2,22 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 installModerationRest();
 
+import { QueryObserver } from "@tanstack/react-query";
 import type { BlockedUser } from "@/lib/api-types";
 import { moderationApi } from "@/test/moderation-rest";
 import {
   blockedUsersKeyPrefix,
+  conversationsQueryOptions,
   followedGamePlayersKeyPrefix,
+  followRequestsQueryKeyPrefix,
+  messageRequestsQueryOptions,
+  messagesUnreadQueryOptions,
   moderationAuditLogKeyPrefix,
   moderationCaseKeyPrefix,
   moderationQueueKeyPrefix,
   moderationTeamKeyPrefix,
+  notificationsQueryKeyPrefix,
+  notificationUnreadCountQueryKeyPrefix,
   followersQueryKeyPrefix,
   followingQueryKeyPrefix,
   postListQueryKeyPrefix,
@@ -24,6 +31,7 @@ import {
   appealReasonAtom,
   appealReviewFamily,
   banUserAtom,
+  blockAtom,
   blockedUsersAtom,
   caseBanReasonAtom,
   caseDialogAtom,
@@ -142,6 +150,45 @@ describe("blockedUsersAtom", () => {
 });
 
 describe("moderation action cache sweeps", () => {
+  it.each([
+    ["Blocking", blockAtom],
+    ["Unblocking", unblockAtom],
+  ])(
+    "%s refreshes the badges, inbox, requests and notifications on screen",
+    async (_name, atom) => {
+      moderationApi.blockUser.mockResolvedValue({ userId: "user-2", blocked: true });
+      moderationApi.unblockUser.mockResolvedValue({ userId: "user-2", blocked: false });
+      const surfaces = [
+        messagesUnreadQueryOptions().queryKey,
+        notificationUnreadCountQueryKeyPrefix,
+        conversationsQueryOptions().queryKey,
+        messageRequestsQueryOptions().queryKey,
+        notificationsQueryKeyPrefix,
+        followRequestsQueryKeyPrefix,
+      ].map((queryKey) => {
+        const queryFn = vi.fn(() => Promise.resolve("fresh"));
+        const observer = new QueryObserver(singletonQueryClient, {
+          queryKey,
+          queryFn,
+          initialData: "stale",
+          staleTime: Infinity,
+        });
+        return { queryFn, unsubscribe: observer.subscribe(() => {}) };
+      });
+      const mutationUnsub = singletonStore.sub(atom, () => {});
+      singletonStore.get(atom).mutate({ userId: "user-2" });
+
+      await vi.waitFor(() =>
+        expect(surfaces.map(({ queryFn }) => queryFn.mock.calls.length)).toEqual([
+          1, 1, 1, 1, 1, 1,
+        ]),
+      );
+
+      for (const { unsubscribe } of surfaces) unsubscribe();
+      mutationUnsub();
+    },
+  );
+
   it("banning sweeps the same visibility caches a block does — the moderator's own feeds must drop the target (issue #50)", async () => {
     moderationApi.banUser.mockResolvedValue({ userId: "bad-actor", banned: true });
 
@@ -178,6 +225,11 @@ describe("moderation action cache sweeps", () => {
         profileQueryKeyPrefix,
         blockedUsersKeyPrefix,
         followedGamePlayersKeyPrefix,
+        followRequestsQueryKeyPrefix,
+        notificationsQueryKeyPrefix,
+        notificationUnreadCountQueryKeyPrefix,
+        // Private messages, matched by a predicate instead of a key.
+        undefined,
       ]),
     );
 
@@ -220,6 +272,11 @@ describe("moderation action cache sweeps", () => {
         profileQueryKeyPrefix,
         blockedUsersKeyPrefix,
         followedGamePlayersKeyPrefix,
+        followRequestsQueryKeyPrefix,
+        notificationsQueryKeyPrefix,
+        notificationUnreadCountQueryKeyPrefix,
+        // Private messages, matched by a predicate instead of a key.
+        undefined,
       ]),
     );
 

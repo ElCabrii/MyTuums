@@ -4,6 +4,7 @@ import { useAtomValue } from "jotai";
 import { Gamepad2, Loader2, TriangleAlert } from "lucide-react";
 import { completeGamingLinkAtom } from "@/atoms/gaming";
 import { viewerHandleAtom } from "@/atoms/session";
+import { LoadingStatus } from "@/components/loading-status";
 import { PageCard } from "@/components/page-card";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { localizeGamingError } from "@/lib/gaming-error";
@@ -41,9 +42,12 @@ export function GamingCallbackPage({ provider: id }: { provider: GamingProvider 
   const navigate = useNavigate();
 
   // The proof is now in memory only: out of the address bar, history and any later `Referer`.
+  // Not before someone is signed in: the sign-in gate still has to read the whole address.
+  const signedIn = Boolean(handle);
   useLayoutEffect(() => {
+    if (!signedIn) return;
     window.history.replaceState(null, "", window.location.pathname);
-  }, []);
+  }, [signedIn]);
 
   const leave = () => void navigate({ to: "/settings/account", replace: true });
 
@@ -79,9 +83,7 @@ export function GamingCallbackPage({ provider: id }: { provider: GamingProvider 
 
   // No handle yet: the session is still loading, and nobody can be named.
   if (!handle) {
-    return (
-      <Loader2 className="text-primary dark:text-link mx-auto my-16 h-6 w-6 animate-spin motion-reduce:animate-none" />
-    );
+    return <LoadingStatus className="my-16" />;
   }
 
   return (

@@ -369,6 +369,15 @@ Full flow and allow-list: [native-auth.md](native-auth.md).
   message stream therefore reject a token. A request with a cookie and a token
   is refused (400). `worker-request-handler.test.ts` lists the refused paths.
   Adding a path to `bearerAllowed` is a security change.
+- **A native login is never a browser login.** Its token has the format and signing key
+  of the session cookie, so sent as that cookie it would pass every rule above.
+  A login with a `clientPlatform` therefore counts only as `Authorization: Bearer`
+  (`apps/server/worker/application.ts`): sent as a cookie it is signed out for `/api/v1`, media,
+  pages and the message stream, and gets 403 on every `/api/auth` endpoint except
+  `get-session` and `sign-out`, which a native login may use anyway. The refusal comes before
+  the daily extension, so it never lengthens the login. `native-application.test.ts`
+  proves it on the real Worker; code issue and the email change also refuse such a
+  login themselves (`refuseNativeLogin`).
 - **The token is a normal session.** Database-backed, no cookie cache, so
   ending it from the web, a password reset, a ban or "sign out everywhere"
   stops the app at its next request (`rest-native.int.test.ts` proves each).
@@ -479,8 +488,9 @@ because it has no inbox that could approve:
 - **Links to the old inbox stop working.** The change deletes the account's pending
   password-reset links. Other logins stay open, as after linking an account.
 - **Browser only.** The Worker refuses a bearer token on all four paths. An app's token
-  is a signed session token, so it would also pass as the session cookie: the routes
-  refuse any login with a `clientPlatform`. Better Auth's own
+  is a signed session token, but the Worker does not accept it as the session cookie either
+  ([native app sign-in](#native-app-sign-in)), and the routes
+  refuse any login with a `clientPlatform` themselves. Better Auth's own
   `/change-email` answers 404: its link still works after a password reset, works on
   a plain `GET`, and leaves a replaced placeholder unconfirmed.
 - **Placeholders cannot be taken at sign-up.** `/sign-up/email` refuses both

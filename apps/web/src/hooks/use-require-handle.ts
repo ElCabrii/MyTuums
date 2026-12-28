@@ -1,7 +1,8 @@
 import { useEffect } from "react";
-import { useLocation, useNavigate } from "@tanstack/react-router";
+import { useLocation, useNavigate, useRouter } from "@tanstack/react-router";
 import { useAtomValue } from "jotai";
 import { needsCompletionAtom } from "@/atoms/session";
+import { signUpDestination } from "@/lib/redirect";
 
 /** Where an incomplete session is allowed to be. */
 const ALLOWED_WITHOUT_HANDLE = new Set(["/welcome", "/privacy", "/terms", "/mentions-legales"]);
@@ -28,21 +29,31 @@ const ALLOWED_WITHOUT_HANDLE = new Set(["/welcome", "/privacy", "/terms", "/ment
  * navigation, and leaving it out would let the first client-side navigation
  * after sign-up escape the gate.
  *
+ * The page being left travels along as `?redirect=`, so finishing the sign-up
+ * goes on to it: a native app's consent page, say (`signUpDestination` has the
+ * exceptions). The address is read when the effect runs, never subscribed to.
+ *
  * A hook rather than an `atomEffect`, for the same reason as
  * `use-redirect-when-signed-in.ts`: it needs the router's `navigate`, and an
  * atom that imported the router would cycle through `main.tsx`.
  */
 export function useRequireHandle(): void {
   const navigate = useNavigate();
+  const router = useRouter();
   const needsCompletion = useAtomValue(needsCompletionAtom);
   const { pathname } = useLocation();
 
   useEffect(() => {
     if (!needsCompletion) return;
-    if (ALLOWED_WITHOUT_HANDLE.has(pathname)) return;
+    // Read when the effect runs, not from the render's `pathname`: a sign-in page's
+    // own redirect fires first and may already be on its way to `/welcome`.
+    const { pathname: current, href, search } = router.state.location;
+    if (ALLOWED_WITHOUT_HANDLE.has(current)) return;
 
+    // A sign-in page is no destination itself, but it carries one.
+    const redirect = signUpDestination(href) ?? signUpDestination(search.redirect);
     // `replace` so the back button doesn't bounce between the gate and the
     // page that triggered it.
-    void navigate({ to: "/welcome", replace: true });
-  }, [needsCompletion, pathname, navigate]);
+    void navigate({ to: "/welcome", search: { redirect }, replace: true });
+  }, [needsCompletion, pathname, navigate, router]);
 }

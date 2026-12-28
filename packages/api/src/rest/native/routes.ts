@@ -16,6 +16,7 @@ import {
   publicRateLimit,
   rateLimit,
   refuseBanned,
+  refuseNativeLogin,
   requireSignedIn,
   type RestEnv,
 } from "../middleware.js";
@@ -27,6 +28,7 @@ export function registerNativeRoutes(app: OpenAPIHono<RestEnv>) {
       ...createNativeAuthorizationRoute,
       middleware: [
         requireSignedIn(),
+        refuseNativeLogin(),
         refuseBanned(),
         rateLimit(RATE_LIMITS.nativeAuthorize),
         noNulInput(),

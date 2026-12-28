@@ -48,7 +48,8 @@ import {
   testStorageObjects,
   truncateAll,
 } from "./testing/harness.js";
-import { closeDb, db } from "./testing/runtime.js";
+import { waitForBlocked } from "./testing/locks.js";
+import { closeDb, db, local } from "./testing/runtime.js";
 
 /**
  * Permanent erasure (docs/product.md, "Content people deleted"). Both sides of
@@ -388,7 +389,7 @@ describe("messages their sender deleted", () => {
     let erasure: Promise<unknown> | undefined;
     const restore = justBefore(/^insert into "report"/, async () => {
       erasure = eraseDeletedContent(db);
-      await new Promise((resolve) => setTimeout(resolve, 300));
+      await waitForBlocked(local.pool);
     });
     try {
       await reportContent(db, {

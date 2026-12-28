@@ -130,7 +130,16 @@ function AppealCard({ token, postId }: { token?: string; postId?: string }) {
           {failure instanceof RestApiError && failure.code === "UNAUTHORIZED" && !isSignedIn ? (
             <>
               {m.appeal_sign_in()}{" "}
-              <Link to="/login" className="text-link underline underline-offset-2">
+              <Link
+                to="/login"
+                // Only a post's appeal needs a login. A token is a credential: never copy it.
+                search={
+                  postId && !token
+                    ? { redirect: `/appeal?postId=${encodeURIComponent(postId)}` }
+                    : {}
+                }
+                className="text-link underline underline-offset-2"
+              >
                 {m.auth_log_in()}
               </Link>
             </>

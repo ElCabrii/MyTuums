@@ -1,5 +1,5 @@
 import type { OpenAPIHono } from "@hono/zod-openapi";
-import type { Context as HonoContext, MiddlewareHandler } from "hono";
+import type { Context as HonoContext } from "hono";
 import { localeFromRequest } from "@my-tuums/auth";
 import {
   ACCOUNT_DELETION_FRESH_LOGIN_MESSAGE,
@@ -24,6 +24,7 @@ import {
   memberGates,
   noNulInput,
   rateLimit,
+  refuseNativeLogin,
   requireSignedIn,
   type RestEnv,
 } from "../middleware.js";
@@ -88,17 +89,6 @@ function emailChangeCaller(c: HonoContext<RestEnv>) {
       ? localePreference
       : localeFromRequest(c.req.raw.headers),
     requestId: c.get("requestId"),
-  };
-}
-
-/**
- * The Worker refuses a bearer token on these paths (`COOKIE_ONLY_REST_PATHS`), but
- * an app's token is a signed session token, so it also works as the cookie.
- */
-function refuseNativeLogin(): MiddlewareHandler<RestEnv> {
-  return async (c, next) => {
-    if (c.get("session")?.session.clientPlatform) throw new AppError("FORBIDDEN");
-    return next();
   };
 }
 

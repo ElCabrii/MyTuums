@@ -83,7 +83,17 @@ describe("createIgdbClient", () => {
 
     const tokenCalls = calls.filter((call) => call.url.startsWith(TOKEN_URL));
     expect(tokenCalls).toHaveLength(1);
-    expect(tokenCalls[0].url).toContain("grant_type=client_credentials");
+    // The secret travels in the form body: a URL ends up in logs.
+    expect(tokenCalls[0]).toMatchObject({
+      url: TOKEN_URL,
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    });
+    expect(Object.fromEntries(new URLSearchParams(tokenCalls[0].body))).toEqual({
+      client_id: "client-id",
+      client_secret: "client-secret",
+      grant_type: "client_credentials",
+    });
     for (const call of calls.filter((call) => call.url === GAMES_URL)) {
       expect(call.headers["Client-ID"]).toBe("client-id");
       expect(call.headers.Authorization).toBe("Bearer token-1");
@@ -342,13 +352,44 @@ describe("createIgdbClient.fetchCoverImage", () => {
     });
   });
 
-  it("refuses a cover that exceeds the byte cap", async () => {
-    const oversized = new Uint8Array(2 * 1024 * 1024 + 1).fill(0xff);
-    oversized.set([0xff, 0xd8, 0xff, 0xe0]);
-    const { transport } = scriptedTransport([() => coverResponse(oversized)]);
+  it("refuses an empty cover", async () => {
+    const { transport, calls } = scriptedTransport([() => coverResponse(new Uint8Array())]);
 
     await expect(client(transport).fetchCoverImage("co1r7e")).rejects.toMatchObject({
       reason: "bad_response",
+    });
+    expect(calls).toHaveLength(1);
+  });
+
+  it("stops reading a cover as soon as it passes the byte cap", async () => {
+    let sent = 0;
+    let cancelled = false;
+    // An 8 MiB JPEG, one MiB per read: the third read passes the 2 MiB cap.
+    const body = new ReadableStream<Uint8Array>(
+      {
+        pull(controller) {
+          sent += 1;
+          const chunk = new Uint8Array(1024 * 1024);
+          chunk.set(JPEG);
+          controller.enqueue(chunk);
+          if (sent === 8) controller.close();
+        },
+        cancel() {
+          cancelled = true;
+        },
+      },
+      { highWaterMark: 0 },
+    );
+    const { transport, calls } = scriptedTransport([() => new Response(body)]);
+
+    await expect(client(transport).fetchCoverImage("co1r7e")).rejects.toMatchObject({
+      reason: "bad_response",
+      message: "cover co1r7e exceeds the byte cap",
+    });
+    expect({ sent, cancelled, requests: calls.length }).toEqual({
+      sent: 3,
+      cancelled: true,
+      requests: 1,
     });
   });
 

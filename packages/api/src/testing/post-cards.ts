@@ -1,4 +1,3 @@
-import { sql } from "drizzle-orm";
 import { userGamingAccount } from "@my-tuums/db/schema";
 import { expect } from "vitest";
 import { z } from "zod";
@@ -55,19 +54,6 @@ export async function reason(response: Response) {
   const { error } = errorSchema.parse(await response.json());
   return { status: response.status, reason: error.details?.reason };
 }
-
-/** Resolves once exactly this many statements of the test database wait for a lock. */
-export const lockWaiters = (waiting: number) =>
-  expect
-    .poll(
-      async () =>
-        (
-          await db.execute(sql`select 1 from pg_stat_activity
-            where datname = current_database() and wait_event_type = 'Lock'`)
-        ).rows.length,
-      { interval: 10, timeout: 5_000 },
-    )
-    .toBe(waiting);
 
 export type Json = string | number | boolean | null | Json[] | { [key: string]: Json };
 const jsonSchema: z.ZodType<Json> = z.json();

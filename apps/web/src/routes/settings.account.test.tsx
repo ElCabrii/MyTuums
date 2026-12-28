@@ -35,7 +35,7 @@ function seededSettingsClient() {
 }
 
 describe("AccountSettingsPage", () => {
-  it("composes every configured section and exposes one shared error banner", async () => {
+  it("composes the Account sections and exposes one shared error banner", async () => {
     const store = createStore();
     await renderWithProviders(<AccountSettingsPage />, {
       store,
@@ -45,31 +45,43 @@ describe("AccountSettingsPage", () => {
     });
 
     expect(screen.getByRole("heading", { level: 1, name: m.settings_title() })).toBeInTheDocument();
-    const user = userEvent.setup();
     expect(screen.queryByLabelText(m.auth_field_display_name())).not.toBeInTheDocument();
     expect(screen.queryByLabelText(m.auth_field_bio())).not.toBeInTheDocument();
     expect(screen.getByRole("heading", { name: m.settings_handle_title() })).toBeVisible();
     expect(screen.getByRole("heading", { name: m.auth_sign_out() })).toBeVisible();
-    await user.click(screen.getByRole("tab", { name: m.settings_group_security() }));
-    for (const title of [
-      m.settings_password_title(),
-      m.twofa_section_title(),
-      m.passkey_section_title(),
-    ]) {
-      expect(screen.getByRole("heading", { name: title })).toBeVisible();
-    }
-    const password = screen.getByLabelText(m.auth_field_current_password());
-    await user.type(password, "draft-password");
-    await user.click(screen.getByRole("tab", { name: m.settings_group_privacy() }));
-    expect(screen.getByRole("heading", { name: m.settings_blocked_title() })).toBeVisible();
-    await user.click(screen.getByRole("tab", { name: m.settings_group_preferences() }));
-    expect(screen.getByRole("heading", { name: m.settings_prefs_title() })).toBeVisible();
-    await user.click(screen.getByRole("tab", { name: m.settings_group_security() }));
-    expect(screen.getByLabelText(m.auth_field_current_password())).toHaveValue("draft-password");
 
     act(() => store.set(authErrorAtom, "One shared failure"));
     expect(screen.getAllByRole("alert")).toHaveLength(1);
     expect(screen.getByRole("alert")).toHaveTextContent("One shared failure");
+  });
+
+  it.each([
+    ["security", [m.settings_password_title, m.twofa_section_title, m.passkey_section_title]],
+    ["privacy", [m.settings_blocked_title]],
+    ["preferences", [m.settings_prefs_title]],
+  ])("composes the %s sections", async (tab, titles) => {
+    await renderWithProviders(<AccountSettingsPage />, {
+      queryClient: seededSettingsClient(),
+      initialPath: `/settings/account?tab=${tab}`,
+      signedInAs: true,
+    });
+    for (const title of titles) {
+      expect(screen.getByRole("heading", { name: title() })).toBeVisible();
+    }
+  });
+
+  it("keeps a half-typed form when the tab changes", async () => {
+    await renderWithProviders(<AccountSettingsPage />, {
+      queryClient: seededSettingsClient(),
+      initialPath: "/settings/account?tab=security",
+      signedInAs: true,
+    });
+    const user = userEvent.setup();
+    await user.type(screen.getByLabelText(m.auth_field_current_password()), "draft");
+    await user.click(screen.getByRole("tab", { name: m.settings_group_privacy() }));
+    expect(screen.getByRole("heading", { name: m.settings_blocked_title() })).toBeVisible();
+    await user.click(screen.getByRole("tab", { name: m.settings_group_security() }));
+    expect(screen.getByLabelText(m.auth_field_current_password())).toHaveValue("draft");
   });
 
   // BetterAuth's errorCallbackURL hand-back after a refused provider link.

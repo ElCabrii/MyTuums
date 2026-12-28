@@ -6,6 +6,7 @@ import { resolveLinkCard } from "./link-card.js";
 import { cleanupMediaIntents } from "./media-intents.js";
 import { failStreamVideo } from "./stream-processing.js";
 import { publishStreamVideo } from "./stream-publication.js";
+import { waitForBlocked } from "./testing/locks.js";
 import { VideoLifecycleError } from "./video-lifecycle.js";
 import { createVideoUploads } from "./video-uploads.js";
 
@@ -131,50 +132,64 @@ it("answers cleanly and keeps a cleanup record when the account goes during vide
   }
 });
 
-it("never saves a link card whose image is being cleaned up", async () => {
+/** Resolves one card with an image; its upload runs out of time `readyIn` after the file is stored. */
+function resolveCardWithImage(url: string, readyIn: string) {
+  const files = new Set<string>();
+  const storage = {
+    put: async (key: string) => {
+      files.add(key);
+      await rows("update media_intent set ready_at = clock_timestamp() + $1::interval", [readyIn]);
+    },
+    remove: (key: string) => {
+      files.delete(key);
+      return Promise.resolve();
+    },
+  };
+  const linkTransport = {
+    lookup: () => Promise.resolve(["93.184.216.34"]),
+    fetch: (target: URL) =>
+      Promise.resolve(
+        target.pathname === "/cover.png"
+          ? new Response(png, { headers: { "content-type": "image/png" } })
+          : new Response(
+              '<meta property="og:title" content="T"><meta property="og:image" content="/cover.png">',
+              { headers: { "content-type": "text/html" } },
+            ),
+      ),
+  };
+  return { files, storage, resolving: resolveLinkCard({ db, storage, linkTransport }, url) };
+}
+
+it("keeps the image of a link card being saved when its upload runs out of time", async () => {
   await rows(`create function hold_card() returns trigger language plpgsql as
-    $$ begin perform pg_sleep(0.3); return new; end $$`);
+    $$ begin perform pg_advisory_xact_lock(7); return new; end $$`);
   await rows(`create trigger hold_card before insert on link_card
     for each row execute function hold_card()`);
-  let saved = 0;
-  for (let round = 0; round < 6; round += 1) {
-    const files = new Set<string>();
-    const storage = {
-      put: async (key: string) => {
-        files.add(key);
-        // The upload runs out of time while the card is being saved.
-        await rows(
-          "update media_intent set ready_at = clock_timestamp() + interval '150 milliseconds'",
-        );
-      },
-      remove: (key: string) => {
-        files.delete(key);
-        return Promise.resolve();
-      },
-    };
-    const linkTransport = {
-      lookup: () => Promise.resolve(["93.184.216.34"]),
-      fetch: (target: URL) =>
-        Promise.resolve(
-          target.pathname === "/cover.png"
-            ? new Response(png, { headers: { "content-type": "image/png" } })
-            : new Response(
-                '<meta property="og:title" content="T"><meta property="og:image" content="/cover.png">',
-                { headers: { "content-type": "text/html" } },
-              ),
-        ),
-    };
-    const resolving = resolveLinkCard(
-      { db, storage, linkTransport },
-      `https://example.com/${round}`,
-    );
-    await pause(250);
-    await cleanupMediaIntents(db, storage);
-    const card = await resolving;
-    if (card?.imageUrl) {
-      saved += 1;
-      expect(files.size).toBe(1);
-    }
+  const gate = await pgDb.connect();
+  let saving: ReturnType<typeof resolveCardWithImage> | undefined;
+  try {
+    // In a transaction: PgBouncer would lend a session lock's connection to the save.
+    await gate.query("begin");
+    await gate.query("select pg_advisory_xact_lock(7)");
+    saving = resolveCardWithImage("https://example.com/saving", "2 seconds");
+    await waitForBlocked(pgDb.pool);
+    while ((await rows("select 1 from media_intent where ready_at > clock_timestamp()")).length > 0)
+      await pause(20);
+    expect(await cleanupMediaIntents(db, saving.storage)).toEqual({ completed: 0, failed: 0 });
+    await gate.query("commit");
+    const card = await saving.resolving;
+    expect(card?.imageUrl).toBe(`/media/${[...saving.files][0]}`);
+    expect(saving.files.size).toBe(1);
+  } finally {
+    await gate.query("rollback").catch(() => undefined);
+    gate.release(true);
+    await saving?.resolving.catch(() => undefined);
   }
-  expect(saved).toBeGreaterThan(0);
+});
+
+it("does not save a link card whose image upload already ran out of time", async () => {
+  const { files, resolving } = resolveCardWithImage("https://example.com/late", "-1 seconds");
+  expect(await resolving).toBeNull();
+  expect(await rows("select 1 from link_card where url = 'https://example.com/late'")).toEqual([]);
+  expect(files.size).toBe(0);
 });

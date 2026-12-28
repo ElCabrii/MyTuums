@@ -157,11 +157,12 @@ function GameTile({ item: { name, playtimeMinutes, achievements, game } }: { ite
           {name}
         </bdi>
       </p>
-      <p className="text-muted-foreground text-xs">
-        {playtimeMinutes > 0
-          ? formatPlaytime(playtimeMinutes, getLocale())
-          : m.steam_never_played()}
-      </p>
+      {/* Steam answers 0 for a play time it hides, so 0 never reads as "never played". */}
+      {playtimeMinutes > 0 && (
+        <p className="text-muted-foreground text-xs">
+          {formatPlaytime(playtimeMinutes, getLocale())}
+        </p>
+      )}
       {achievements && (
         <p className="text-muted-foreground text-xs">{achievementCount(achievements)}</p>
       )}

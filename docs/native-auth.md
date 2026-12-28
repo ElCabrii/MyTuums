@@ -139,8 +139,11 @@ reaches, so the Worker decides where it is allowed
 
 A request that carries a session cookie and a bearer token is refused with 400
 (`BAD_REQUEST`), never resolved in favour of either. An app should not keep a
-cookie jar for the API origin. A request without a cookie is not subject to the
-cross-site write check, which exists to protect cookies.
+cookie jar for the API origin: a token sent as the session cookie counts as signed
+out on `/api/v1/*` and `/media/*` (401 where a login is needed) and gets 403 on
+`/api/auth/*`, except on `get-session` and `sign-out`. A refused request does not
+extend the login. A request without a cookie is not subject to the cross-site write
+check, which exists to protect cookies.
 
 ### Ending a login
 

@@ -1,6 +1,7 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import { Loader2, type LucideIcon } from "lucide-react";
 import { LoadErrorAlert } from "@/components/load-error-alert";
+import { LoadingStatus } from "@/components/loading-status";
 import { Button } from "@/components/ui/button";
 import { lostToError } from "@/lib/load-error";
 import { localizeApiError } from "@/lib/api-error-message";
@@ -78,13 +79,7 @@ export function PaginatedState({
   children: ReactNode;
 }) {
   if (query.isPending) {
-    return (
-      loadingFallback ?? (
-        <div className="flex justify-center py-12">
-          <Loader2 className="text-primary dark:text-link h-6 w-6 animate-spin motion-reduce:animate-none" />
-        </div>
-      )
-    );
+    return loadingFallback ?? <LoadingStatus className="py-12" />;
   }
 
   const errorText = localizeApiError(query.error, errorMessage);

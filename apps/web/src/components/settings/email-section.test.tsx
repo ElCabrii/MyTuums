@@ -49,6 +49,34 @@ describe("EmailSection", () => {
     expect(button(m.settings_email_change())).toBeInTheDocument();
   });
 
+  it.each([
+    ["the form", new Date(), "alex@example.com", () => m.settings_email_change()],
+    [
+      "the form of an account without an address",
+      new Date(),
+      "42@discord.invalid",
+      () => m.settings_email_add(),
+    ],
+    [
+      "the request to sign in again",
+      new Date(Date.now() - 11 * 60 * 1000),
+      "alex@example.com",
+      () => m.settings_email_change(),
+    ],
+  ])(
+    "gives the focus back to its button when %s is cancelled",
+    async (_name, loggedInAt, email, open) => {
+      await renderWithProviders(<EmailSection />);
+      act(() => setTestSession(signedInSession({ email }, loggedInAt)));
+      // Only a cancel takes the focus, not the section appearing.
+      expect(button(open())).not.toHaveFocus();
+      const user = userEvent.setup();
+      await user.click(button(open()));
+      await user.click(button(m.common_cancel()));
+      expect(button(open())).toHaveFocus();
+    },
+  );
+
   it("lets an unconfirmed address be confirmed as it is, in one step", async () => {
     rest.mockResolvedValue(answer("confirm_new"));
     await renderWithProviders(<EmailSection />, { signedInAs: { emailVerified: false } });

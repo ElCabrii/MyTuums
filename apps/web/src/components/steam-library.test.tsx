@@ -71,7 +71,6 @@ describe("SteamLibrary", () => {
     // Unmatched: a named placeholder tile, and no page to link to.
     expect(screen.queryByRole("link", { name: /Obscure Demo/ })).toBeNull();
     expect(screen.getByRole("img", { name: "Obscure Demo" }).tagName).toBe("SPAN");
-    expect(screen.getByText(m.steam_never_played())).toBeInTheDocument();
 
     const sources = [...container.querySelectorAll("img")].flatMap((image) => [
       image.getAttribute("src"),
@@ -79,6 +78,21 @@ describe("SteamLibrary", () => {
     ]);
     expect(sources.length).toBeGreaterThan(0);
     expect(sources.filter((source) => !source?.startsWith("/media/"))).toEqual([]);
+  });
+
+  // Steam answers 0 for a play time it hides, so nothing may claim the game was never played.
+  it("shows a play time only above 0", async () => {
+    rest.mockResolvedValue({
+      items: [
+        item({ appId: 10, name: "Portal" }),
+        item({ appId: 20, name: "Hidden", playtimeMinutes: 0 }),
+      ],
+      nextCursor: null,
+      sync: synced,
+    });
+    await renderLibrary();
+    expect((await screen.findByText("Portal")).closest("li")).toHaveTextContent(/^Portal1\.5 hr$/);
+    expect(screen.getByText("Hidden").closest("li")).toHaveTextContent(/^Hidden$/);
   });
 
   it("counts achievements for every game that has a count, none unlocked included", async () => {

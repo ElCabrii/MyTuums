@@ -37,6 +37,7 @@ describe("PaginatedState", () => {
     const { container } = render(ui(queryState({ isPending: true })));
 
     expect(container.querySelector("svg.animate-spin")).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent(m.messages_loading());
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 

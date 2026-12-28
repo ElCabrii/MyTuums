@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { z } from "zod";
 import { createPgWorker } from "./worker-harness.js";
@@ -129,6 +130,111 @@ it("answers a password reset before the mail is sent, and still sends it", async
     .poll(() => worker.sentEmails(), { timeout: 5_000 })
     .toEqual(["pg-worker@example.test"]);
   expect(await worker.settleWorkerConnections()).toBe(0);
+});
+
+it("accepts a native login only as a bearer token, never as the browser's cookie", async () => {
+  const origin = "https://mytuums.com";
+  const json = (body: Record<string, string | null>) => ({
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+  const verifier = "v".repeat(43);
+  const authorization = json({
+    platform: "ios",
+    redirect_uri: "mytuums://auth/callback",
+    code_challenge: createHash("sha256").update(verifier).digest("base64url"),
+    code_challenge_method: "S256",
+    state: "state",
+  });
+  const headers = { origin, "content-type": "application/json" };
+  const approved = await worker.fetch("/api/v1/native/authorizations", {
+    ...authorization,
+    headers: { ...headers, cookie },
+  });
+  const { redirectUrl } = z.object({ redirectUrl: z.string() }).parse(await approved.json());
+  const exchanged = await worker.fetch("/api/v1/native/sessions", {
+    ...json({
+      code: new URL(redirectUrl).searchParams.get("code"),
+      code_verifier: verifier,
+      redirect_uri: "mytuums://auth/callback",
+    }),
+    headers,
+  });
+  const { token } = z.object({ token: z.string() }).parse(await exchanged.json());
+  // Past the one-day extension age, so any accepted request would extend it.
+  await worker.database.pool.query(
+    `update session set expires_at = now() + interval '20 days' where client_platform is not null`,
+  );
+  const expiry = async () =>
+    (
+      await worker.database.pool.query<{ expires_at: Date }>(
+        "select expires_at from session where client_platform is not null",
+      )
+    ).rows[0].expires_at.getTime();
+  const aged = await expiry();
+
+  const requests = {
+    "/api/v1/me": undefined,
+    "/events/messages": undefined,
+    "/settings/account": undefined,
+    "/api/v1/native/authorizations": authorization,
+    "/api/auth/list-sessions": undefined,
+    "/api/auth/passkey/generate-register-options": undefined,
+    "/api/auth/update-user": json({ name: "PG Worker" }),
+  };
+  const statuses = async (sent: string) => {
+    const answers: Record<string, number> = {};
+    for (const [path, init] of Object.entries(requests)) {
+      const response = await worker.fetch(path, {
+        ...init,
+        redirect: "manual",
+        headers: { ...headers, cookie: sent },
+      });
+      answers[path] = response.status;
+      await response.body?.cancel();
+    }
+    return answers;
+  };
+
+  const name = cookie.slice(0, cookie.indexOf("="));
+  expect(name).toBe("__Secure-better-auth.session_token");
+  // Better Auth trims cookie names, so a space before "=" is the same cookie to it.
+  for (const sent of [`${name}=${token}`, `PARAGLIDE_LOCALE=fr; ${name} =${token}; theme=dark`]) {
+    expect.soft(await statuses(sent), sent.replace(token, "<token>")).toEqual({
+      "/api/v1/me": 401,
+      "/events/messages": 401,
+      "/settings/account": 302,
+      "/api/v1/native/authorizations": 401,
+      "/api/auth/list-sessions": 403,
+      "/api/auth/passkey/generate-register-options": 403,
+      "/api/auth/update-user": 403,
+    });
+  }
+  expect.soft(await expiry(), "a refused login is not extended").toBe(aged);
+  // Exempt on purpose: a native login may read itself, whichever way it is sent.
+  const exempt = await worker.fetch("/api/auth/get-session", {
+    headers: { cookie: `${name}=${token}` },
+  });
+  expect(exempt.status).toBe(200);
+  expect(await exempt.json()).toMatchObject({ session: { clientPlatform: "ios" } });
+
+  const bearer = { headers: { authorization: `Bearer ${token}` } };
+  const own = await worker.fetch("/api/auth/get-session", bearer);
+  expect(own.status).toBe(200);
+  expect(await own.json()).toMatchObject({ session: { clientPlatform: "ios" } });
+  expect((await worker.fetch("/api/v1/me", bearer)).status).toBe(200);
+  expect(await expiry()).toBeGreaterThan(aged);
+
+  expect(await statuses(cookie)).toEqual(
+    Object.fromEntries(Object.keys(requests).map((path) => [path, 200])),
+  );
+
+  const ended = await worker.fetch("/api/auth/sign-out", {
+    ...json({}),
+    headers: { ...headers, ...bearer.headers },
+  });
+  expect(ended.status).toBe(200);
+  expect((await worker.fetch("/api/v1/me", bearer)).status).toBe(401);
 });
 
 it("holds one connection however many uploads wait, and frees the slot when a connection is reset", async () => {

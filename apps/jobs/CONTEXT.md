@@ -77,6 +77,9 @@ are in [docs/operations.md](../../docs/operations.md#resource-identities).
   previous catalog as it was; nothing is staged in the database. A thirty-minute lease
   on one row, fenced by a UUID per run, stops a stale attempt from publishing, and the
   scheduled timestamp stops a replay from replacing an identical or newer snapshot.
+  An attempt killed before it releases the lease blocks the next ones until it expires, so
+  the step's five retries wait 2, 4, 8, 16 and 32 minutes: a lasting failure is reported
+  about an hour late.
   When IGDB gives a slug to another game, that game gets it and the row that still held
   it becomes `<slug>-<igdb id>`; two games IGDB returns under one slug fail the run
   before any write. Each Workflow step returns only status and counts. Cold

@@ -5,6 +5,8 @@
  * and error code), not just the service function.
  */
 import { createNativeSession, slideNativeSession } from "@my-tuums/auth";
+import { user } from "@my-tuums/db/schema";
+import { eq } from "drizzle-orm";
 import { appealToken, auth, db, matchCardToken, steamGameCardToken, webOrigin } from "./runtime.js";
 import { testEmailSender, testMessageNotifier, testStorage, type TestUser } from "./harness.js";
 import { createLinkFetchTransport } from "../link-card-node.js";
@@ -63,6 +65,28 @@ export function restRequest(
 }
 
 type Json = string | number | boolean | null | readonly Json[] | { readonly [key: string]: Json };
+
+/**
+ * Fills an account's public profile and answers what the wire must show of it:
+ * the user card, and the card with the profile fields. No field is null, and only
+ * the two handles are equal (a trigger keeps them so): a dropped or mixed-up field differs.
+ */
+export async function fillProfile({ id, session }: TestUser) {
+  const { name, username, createdAt } = session.user;
+  const shown = {
+    image: `/media/avatars/${id}.png`,
+    bio: `Bio of ${id}`,
+    bannerImage: `/media/banners/${id}.png`,
+  };
+  await db.update(user).set(shown).where(eq(user.id, id));
+  const { image, bio, bannerImage } = shown;
+  const handle = username ?? null;
+  const card = { id, name, username: handle, displayUsername: handle, image };
+  return {
+    card,
+    profile: { ...card, bio, bannerImage, createdAt: createdAt.toISOString(), isPrivate: false },
+  };
+}
 
 /** A JSON body for `restRequest`. */
 export function jsonRequest(method: string, body: Json): RequestInit {

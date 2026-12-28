@@ -306,7 +306,9 @@ export class GameSyncWorkflow extends WorkflowEntrypoint<PgJobsEnv, JobParams> {
       "sync-catalog",
       {
         timeout: "30 minutes",
-        retries: { limit: 2, delay: "1 minute", backoff: "exponential" },
+        // An attempt killed before it releases the catalog lease holds it for up to
+        // 30 minutes, so the waits (2, 4, 8, 16, 32 minutes) must outlast it.
+        retries: { limit: 5, delay: "2 minutes", backoff: "exponential" },
       },
       () =>
         safeStep("sync-catalog", "Game catalog sync is temporarily unavailable", async () => {

@@ -13,14 +13,8 @@ import { insertPostSteamGameCard } from "../steam-game-card.js";
 import { api } from "../testing/api.js";
 import { fakeGaming } from "../testing/gaming.js";
 import { contextFor, createTestUser, truncateAll, type TestUser } from "../testing/harness.js";
-import {
-  cardScene,
-  create,
-  created,
-  lockWaiters,
-  reason,
-  seedLink,
-} from "../testing/post-cards.js";
+import { waitForBlocked } from "../testing/locks.js";
+import { cardScene, create, created, reason, seedLink } from "../testing/post-cards.js";
 import { jsonRequest, restRequest } from "../testing/rest.js";
 import {
   appealToken,
@@ -315,7 +309,7 @@ describe("achievements turned off", () => {
     try {
       await Promise.race([isInserted, publishing]);
       withdrawing = setAchievements(author, linkId, false);
-      await lockWaiters(1);
+      await waitForBlocked(local.pool);
     } finally {
       release();
       await publishing;
@@ -342,7 +336,7 @@ describe("achievements turned off", () => {
       await changing.query("begin");
       await changing.query(statement, [linkId]);
       const posting = create(author, { content: "hi", steamGameCardToken: token });
-      await lockWaiters(1);
+      await waitForBlocked(local.pool);
       await changing.query("commit");
       expect(await reason(await posting)).toEqual(INVALID);
     } finally {
