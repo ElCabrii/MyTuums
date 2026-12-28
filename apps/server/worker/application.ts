@@ -93,6 +93,7 @@ export async function createWorkerApplicationPg(
     rateLimiter: options.rateLimiter,
     appealToken: options.appealToken,
     matchCardToken: options.matchCardToken,
+    steamGameCardToken: options.steamGameCardToken,
     emailSender: options.emailSender,
     messageNotifier: options.messageNotifier,
     linkTransport: options.linkTransport,

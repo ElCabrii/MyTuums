@@ -51,6 +51,7 @@ describe("the match a post shows", () => {
       matchCard: postMatch(
         lolMatch({ unit: { id: "Ahri", name: "Ahri", iconKey: "lol/units/ahri" } }),
       ),
+      steamGameCard: null,
     };
     const { container } = await renderWithProviders(
       <PostCard post={makePost({ matchCard: null, quotedPostId: id, quoted })} />,

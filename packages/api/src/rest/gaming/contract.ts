@@ -5,6 +5,7 @@ import {
   SEARCH_QUERY_MAX_LENGTH,
 } from "../../constants.js";
 import { matchCardSchema, postMatchCardSchema, riotGameSchema } from "../match-card.js";
+import { postSteamGameCardSchema } from "../steam-game-card.js";
 import { errorResponse, isoDateTime, jsonResponse, pageOf, usernameParam } from "../schema.js";
 import { userCardSchema } from "../user-card.js";
 
@@ -251,6 +252,18 @@ export const matchCardTokenSchema = z.object({
   matchCard: postMatchCardSchema,
 });
 
+export const createSteamGameCardBodySchema = z.object({
+  /** From the library, `GET /api/v1/users/{username}/steam-library`. */
+  appId: z.number().int().min(1).max(2_147_483_647),
+});
+export const steamGameCardTokenSchema = z.object({
+  /** Send it as `steamGameCardToken` when creating the post. Only the caller can use it. */
+  token: z.string(),
+  expiresAt: isoDateTime,
+  /** What the post will show. */
+  steamGameCard: postSteamGameCardSchema,
+});
+
 const linkIdParam = z.object({ linkId: z.string().min(1).max(64) });
 const body = <Schema extends z.ZodType>(schema: Schema) => ({
   content: { "application/json": { schema } },
@@ -455,6 +468,24 @@ export const createMatchCardRoute = createRoute({
   },
 });
 
+/** `POST /api/v1/me/gaming-accounts/{linkId}/steam-game-cards` — a Steam game to put in a post. */
+export const createSteamGameCardRoute = createRoute({
+  operationId: "createSteamGameCard",
+  method: "post",
+  path: "/api/v1/me/gaming-accounts/{linkId}/steam-game-cards",
+  summary: "Get one of the signed-in user's Steam games ready to post",
+  description:
+    "Choosing a game is the owner's consent to show it, its play time and, while `syncAchievements` is on, its achievement counts to everyone who can see the post, so show the consent text before this call. Answers the card and a signed token for `createPost`, valid for ten minutes. Nothing is stored until the post is created.",
+  tags: ["gaming"],
+  request: { params: linkIdParam, body: body(createSteamGameCardBodySchema) },
+  responses: {
+    201: jsonResponse(steamGameCardTokenSchema, "The card and its token"),
+    ...writeErrors,
+    404: errorResponse("No such linked Steam account, or no such game in its library"),
+    503: errorResponse("Gaming is unavailable (`GAMING_UNAVAILABLE`), or writes are paused"),
+  },
+});
+
 /** `GET /api/v1/users/{username}/gaming` — a profile's gaming cards. */
 export const userGamingRoute = createRoute({
   operationId: "getUserGaming",
@@ -538,6 +569,7 @@ export const gamingRoutes = [
   ownGameDataRoute,
   followedGamePlayersRoute,
   createMatchCardRoute,
+  createSteamGameCardRoute,
   userMatchesRoute,
   sharedMatchesRoute,
 ] as const;

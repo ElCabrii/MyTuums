@@ -904,7 +904,7 @@ view-history store to leak.
   fallback credentials. Email templates receive the deployment origin explicitly,
   including notices that contain no action link.
 - `BETTER_AUTH_SECRET` belongs only to the app's authentication sessions.
-  `APPEAL_TOKEN_SECRET` independently keys appeal links and match-card tokens and is shared by the app
+  `APPEAL_TOKEN_SECRET` independently keys appeal links, match-card and Steam-game-card tokens and is shared by the app
   and jobs Workers. Rotating the latter invalidates outstanding appeal links;
   rotate it consistently on both Workers. Pending notices hold private content
   in Postgres for at most 24 hours, are deleted after acknowledged delivery, and cascade
@@ -1060,14 +1060,19 @@ joined members drops out of Message requests; neither reveals the block.
   or a manual edit can cause, it cannot tell: raising the revisions is a step of
   [every restore](operations.md#maintenance).
 - **An opt-out in Gaming reaches Core within a day.** The daily check deletes a link that Gaming
-  says has ended, with its posted match cards, unless so many ended at once that Gaming itself looks wrong.
-- **A client cannot invent a match.** `createPost` takes a card only inside a token that Core signed
-  (HMAC-SHA256, `APPEAL_TOKEN_SECRET`, purpose `match-card`) for that person, that link and ten minutes, and
+  says has ended, with the match cards or Steam games it posted, unless so many ended at once that Gaming itself looks wrong.
+- **A client cannot invent a match or a Steam game.** `createPost` takes a card only inside a token that Core signed
+  (HMAC-SHA256, `APPEAL_TOKEN_SECRET`, purpose `match-card` or `steam-game-card`) for that person, that link and ten minutes, and
   the publishing transaction checks the link again under its lock. The token is readable by its owner, whose
-  match it is; it can be used more than once until it expires.
+  match or game it is; it can be used more than once until it expires.
 - **A posted match card is a copy with an end.** Nothing can change it, and it is deleted with the link,
   with the post, and 13 months after the match at the latest (`post_match_card`). It is hidden wherever the
   post's attachments are, and never copied into a report, a notification or a feed snapshot.
+- **A posted Steam game is a copy that its owner agreed to, post by post.** The composer shows that text
+  with the games, and the card keeps its version (`post_steam_game_card.consent_version`). It shows even when the
+  account is visible to its owner only, as the text says, and never holds the Steam name. It is deleted with the link and
+  with the post. Turning achievements off erases its two counts in the same transaction, a post being
+  published at that moment included; nothing else can change it.
 - **Logs hold counts, method names and durations.** `gaming_call_failed`,
   `gaming_intents_delivered` and `gaming_links_reconciled` have closed fields (`packages/observability/src/gaming.ts`).
 

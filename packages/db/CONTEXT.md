@@ -93,6 +93,11 @@ stay text.
   does. A new way to empty a post must set that column. `removed_at` keeps the card, because
   a removal can be undone. `pruneExpiredPostMatchCards` (`packages/api`) deletes the rest 13
   months after `match_started_at`.
+- **`post_steam_game_card` goes with its link and its post in the same way, and loses its achievement
+  counts with the consent** (migration `0022_post_steam_game_card`). It has no age limit. When
+  `achievements_consented_at` becomes null, `post_steam_game_card_achievements_withdrawn` erases both
+  counts on every card of the link, in that transaction; `post_steam_game_card_immutable` refuses any other
+  update. An insert must hold the link `FOR SHARE`: under `FOR KEY SHARE` the withdrawal does not wait for it.
 - **Connections are explicit.** No database is constructed at module import;
   callers supply the environment's `DATABASE_URL` and get one client per request
   or Workflow step, not a pool (`withRequestDatabase`). Test databases are guarded
@@ -159,7 +164,8 @@ hand-written `0013_search_fold_plpgsql.sql`), and later files
 Drizzle-generated except where noted as hand-written. `0018_post_hashtags_gin.sql`
 is both: the generated index needs the hand-written function above it. So is
 `0019_post_match_card.sql`: the generated table, then its two triggers, and
-`0020_steam_achievements.sql`: the generated columns, then both triggers of `0017` again.
+`0020_steam_achievements.sql`: the generated columns, then both triggers of `0017` again, and
+`0022_post_steam_game_card.sql`: the generated table, then its three triggers.
 
 `scripts/migrate.ts` runs them under a 10-second `lock_timeout`: every later query
 on a table waits behind a blocked schema change, so a migration stuck behind a long
@@ -172,10 +178,10 @@ early in a deploy ([what to do then](../../docs/operations.md#migrations)).
 
 ## Postgres layout
 
-The schema and migrations live in `src/schema/` and `drizzle-pg/`. 45 tables (the design's 43 minus `rate_limit`,
+The schema and migrations live in `src/schema/` and `drizzle-pg/`. 46 tables (the design's 43 minus `rate_limit`,
 `post_media_upload` and the three `game_catalog_*` tables, plus
 `game_catalog_lease`, `environment_identity`, `native_authorization_code` and the
-three gaming tables and `post_match_card`), auth tables hand-copied from the `auth` CLI's pg-adapter
+three gaming tables, `post_match_card` and `post_steam_game_card`), auth tables hand-copied from the `auth` CLI's pg-adapter
 output with `timestamptz(3)`, and text IDs throughout.
 
 | Path                           | What it is                                                                                                                                |

@@ -14,7 +14,15 @@ import { randomUUID } from "node:crypto";
 import { AppError } from "../errors.js";
 import { beforeEach, vi } from "vitest";
 import { and, eq, sql, type SQL } from "drizzle-orm";
-import { auth, db, testHelpers, webOrigin, appealToken, matchCardToken } from "./runtime.js";
+import {
+  auth,
+  db,
+  testHelpers,
+  webOrigin,
+  appealToken,
+  matchCardToken,
+  steamGameCardToken,
+} from "./runtime.js";
 import {
   follow,
   mediaIntent,
@@ -317,6 +325,7 @@ export async function createTestUser(overrides?: {
       webOrigin,
       appealToken,
       matchCardToken,
+      steamGameCardToken,
       session,
       requestId: "test-request-id",
       rateLimiter: forwardingRateLimiter,
@@ -400,6 +409,7 @@ export async function createPasswordTestUser(): Promise<
       webOrigin,
       appealToken,
       matchCardToken,
+      steamGameCardToken,
       session,
       requestId: "test-request-id",
       rateLimiter: forwardingRateLimiter,
@@ -419,6 +429,7 @@ export const anonContext: Context = {
   webOrigin,
   appealToken,
   matchCardToken,
+  steamGameCardToken,
   session: null,
   requestId: "test-request-id",
   rateLimiter: forwardingRateLimiter,
@@ -447,6 +458,7 @@ export function contextFor(
     webOrigin,
     appealToken,
     matchCardToken,
+    steamGameCardToken,
     session: user.session,
     requestId: "test-request-id",
     rateLimiter,
@@ -559,6 +571,7 @@ export async function freshSessionFor(testUser: TestUser): Promise<TestUser> {
       webOrigin,
       appealToken,
       matchCardToken,
+      steamGameCardToken,
       session,
       requestId: "test-request-id",
       rateLimiter: forwardingRateLimiter,

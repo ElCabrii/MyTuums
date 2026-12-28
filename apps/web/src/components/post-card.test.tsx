@@ -5,6 +5,7 @@ import { QueryClient } from "@tanstack/react-query";
 import { createStore } from "jotai";
 import { makeAuthor, makePost } from "@/test/factories";
 import { renderWithProviders } from "@/test/render";
+import { steamGame } from "@/test/steam-fixtures";
 import { postListQueryKeyPrefix } from "@/lib/query-definitions";
 import { installPostRest, postRest, resetPostRest } from "@/test/post-rest";
 import { quoteDialogAtom, deletePostDialogAtom, editPostDialogAtom } from "@/atoms/dialog-targets";
@@ -452,6 +453,23 @@ describe("PostCard", () => {
   });
 
   describe("content rendering", () => {
+    it("links a Steam game only to a page MyTuums has, and never says it was not played", async () => {
+      const post = makePost({ steamGameCard: steamGame() });
+      const { unmount } = await renderWithProviders(<PostCard post={post} />);
+      expect(screen.getByRole("link", { name: "Half-Life" })).toHaveAttribute(
+        "href",
+        "/games/half-life",
+      );
+      unmount();
+
+      // Steam answers no play time both for an unplayed game and for a hidden one.
+      const hidden = steamGame({ game: null, playtimeMinutes: 0, achievements: null });
+      await renderWithProviders(<PostCard post={{ ...post, steamGameCard: hidden }} />);
+      expect(screen.getByText("Half-Life")).toBeInTheDocument();
+      expect(screen.queryByRole("link", { name: "Half-Life" })).toBeNull();
+      expect(screen.getByText(m.post_steam_in_library())).toBeInTheDocument();
+    });
+
     it.each([
       ["post", null],
       ["reply", "parent-1"],
@@ -669,6 +687,7 @@ describe("PostCard", () => {
           deleted: false,
           removedReason: null,
           matchCard: null,
+          steamGameCard: null,
           attachments: [],
           author: quotedAuthor,
         },
@@ -698,6 +717,7 @@ describe("PostCard", () => {
           deleted: false,
           removedReason: null,
           matchCard: null,
+          steamGameCard: null,
           attachments: [],
           author: makeAuthor({ name: "נועם כהן" }),
         },
@@ -732,6 +752,7 @@ describe("PostCard", () => {
           deleted: false,
           removedReason: null,
           matchCard: null,
+          steamGameCard: null,
           attachments: [
             {
               id: "quoted-video",
@@ -806,6 +827,7 @@ describe("PostCard", () => {
           deleted: false,
           removedReason: "spam",
           matchCard: null,
+          steamGameCard: null,
           attachments: [],
           author: makeAuthor(),
         },
@@ -829,6 +851,7 @@ describe("PostCard", () => {
           deleted: true,
           removedReason: null,
           matchCard: null,
+          steamGameCard: null,
           attachments: [],
           author: makeAuthor(),
         },

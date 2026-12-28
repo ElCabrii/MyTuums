@@ -622,7 +622,7 @@ describe("managing a link", () => {
     expect(await saved(true)).toMatchObject({ syncAchievements: true });
     const consent = await consentOf(linkId);
     expect(consent?.at).toBeInstanceOf(Date);
-    expect(consent?.version).toBe("2026-12-27.3");
+    expect(consent?.version).toBe("2026-12-28.1");
     expect(await intentOf(linkId)).toMatchObject({
       revision: 2,
       payload: { syncAchievements: true },

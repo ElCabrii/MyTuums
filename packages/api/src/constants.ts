@@ -283,7 +283,8 @@ export const EXPIRED_SESSION_RETENTION_MONTHS = 12;
 export const MATCH_CARD_RETENTION_MONTHS = 13;
 /**
  * The longest match-card token `createPost` reads. A card with every trait of a
- * Teamfight Tactics board is under 3 KiB once encoded.
+ * Teamfight Tactics board is under 3 KiB once encoded, and a Steam game card,
+ * whose token has the same bound, is smaller.
  */
 export const MATCH_CARD_TOKEN_MAX_LENGTH = 16 * 1024;
 

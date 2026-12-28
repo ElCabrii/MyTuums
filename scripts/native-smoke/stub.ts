@@ -83,6 +83,15 @@ const createdPost = (form: ReturnType<typeof postForm.parse>): CreatedPost => ({
       traits: [],
     },
   },
+  // Every nullable field of it null: an unmatched game whose owner has achievements off.
+  steamGameCard: {
+    appId: 70,
+    name: "Half-Life",
+    playtimeMinutes: 14_940,
+    achievements: null,
+    capturedAt: "2026-12-01T08:00:00.000Z",
+    game: null,
+  },
   author: { id: "account-1", name: "Ann", username: null, displayUsername: null, image: null },
   likeCount: 0,
   replyCount: 0,

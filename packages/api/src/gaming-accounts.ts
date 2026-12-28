@@ -9,8 +9,10 @@ import {
 } from "./constants.js";
 import { AppError } from "./errors.js";
 import type { GamingClient } from "./gaming-client.js";
+import { activeGamingLink } from "./match-card.js";
 import { base64Url, codeChallengeOf, sha256 } from "./native-auth.js";
 import { stripNul } from "./sql.js";
+import type { SteamGameCardTokenSigner } from "./steam-game-card.js";
 import { lockUserState, withTransactionRetry } from "./transactions.js";
 import { userCardColumns, viewerIsFollowing } from "./users.js";
 import { deactivated, privateUserHidden, visibleUser } from "./visibility.js";
@@ -27,12 +29,12 @@ type Provider = GamingAccountRow["provider"];
 
 /** The consent text each provider's linking shows. Change it when the text changes meaning. */
 const GAMING_CONSENT_VERSION = {
-  steam: "2026-12-27.1",
+  steam: "2026-12-28.1",
   riot: "2026-12-26.1",
 } satisfies Record<Provider, string>;
 
 /** The texts beside the Achievements and "Show on game pages" switches, under the same rule. */
-const ACHIEVEMENTS_CONSENT_VERSION = "2026-12-27.3";
+const ACHIEVEMENTS_CONSENT_VERSION = "2026-12-28.1";
 const GAME_PAGES_CONSENT_VERSION = "2026-12-27.1";
 
 /** Every field Steam's positive assertion carries; Gaming then checks each value. */
@@ -713,6 +715,17 @@ export async function readFollowedGamePlayers(
   };
 }
 
+/** The catalog's page and cover of these games, by IGDB ID. A game it does not have is missing. */
+export async function catalogGames(db: PgDatabase, igdbIds: number[]) {
+  if (igdbIds.length === 0)
+    return new Map<number, { slug: string; coverMediaPath: string | null }>();
+  const pages = await db
+    .select({ igdbId: game.igdbId, slug: game.slug, coverMediaPath: game.coverMediaPath })
+    .from(game)
+    .where(sql`${game.igdbId} = any(${sql.param(igdbIds)}::int[])`);
+  return new Map(pages.map(({ igdbId, ...page }) => [igdbId, page]));
+}
+
 export async function readSteamLibrary(
   db: PgDatabase,
   gaming: GamingClient,
@@ -755,15 +768,10 @@ export async function readSteamLibrary(
     }
   }
   const { items, nextCursor, sync } = library.data;
-  const ids = items.flatMap(({ igdbId }) => igdbId ?? []);
-  const games =
-    ids.length === 0
-      ? []
-      : await db
-          .select({ igdbId: game.igdbId, slug: game.slug, coverMediaPath: game.coverMediaPath })
-          .from(game)
-          .where(sql`${game.igdbId} = any(${sql.param(ids)}::int[])`);
-  const pages = new Map(games.map((page) => [page.igdbId, page]));
+  const pages = await catalogGames(
+    db,
+    items.flatMap(({ igdbId }) => igdbId ?? []),
+  );
   return {
     items: items.map((item) => ({
       ...item,
@@ -772,5 +780,38 @@ export async function readSteamLibrary(
     })),
     nextCursor,
     sync,
+  };
+}
+
+/**
+ * One game of the caller's own Steam account, with the token that lets `createPost` show it. Whom
+ * the account is shown to does not matter: its owner chooses to post the game.
+ */
+export async function createSteamGameCardToken(
+  db: PgDatabase,
+  gaming: GamingClient,
+  signer: SteamGameCardTokenSigner,
+  { userId, linkId, appId }: { userId: string; linkId: string; appId: number },
+) {
+  const [link] = await activeGamingLink(db, "steam", { userId, linkId });
+  if (!link) throw noSuchLink();
+  const library = await gaming.call("getSteamLibrary", { linkId, appId, sort: "name", limit: 1 });
+  if (!library.ok && library.error.code !== "NOT_FOUND") throw gamingUnavailable();
+  // A Gaming older than contract 1.5.0 ignores `appId` and answers the library's first game.
+  const item = library.ok && library.data.items.find((found) => found.appId === appId);
+  const capturedAt = library.ok && library.data.sync.lastSyncedAt;
+  if (!item || !capturedAt) throw new AppError("NOT_FOUND", { message: "No such game." });
+  const { igdbId, playtimeMinutes } = item;
+  const card = {
+    appId,
+    name: stripNul(item.name),
+    playtimeMinutes,
+    achievements: (hasAchievements(link) && item.achievements) || null,
+    capturedAt,
+  };
+  const pages = await catalogGames(db, igdbId === null ? [] : [igdbId]);
+  return {
+    steamGameCard: { ...card, game: (igdbId !== null && pages.get(igdbId)) || null },
+    ...(await signer.sign({ userId, linkId, steamGameCard: { ...card, igdbId } })),
   };
 }

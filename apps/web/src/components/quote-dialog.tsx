@@ -12,9 +12,10 @@ import {
   quoteDraftAtom,
 } from "@/atoms/quote-composer";
 import { quoteDialogAtom } from "@/atoms/dialog-targets";
-import { clearMatchDraft } from "@/atoms/match-draft";
+import { clearPostCardDraft } from "@/atoms/post-card-draft";
 import { clearVideoDraft } from "@/atoms/video-upload";
 import { PostMatchCard } from "@/components/match-summary";
+import { PostSteamGameCard } from "@/components/post-steam-game-card";
 import { usePublishState } from "@/hooks/use-publish-state";
 import { viewerAtom } from "@/atoms/session";
 import { handleOf } from "@/lib/user";
@@ -53,7 +54,7 @@ export function QuoteDialog() {
         setAttachments([]);
         // A quote still to be sent owns its video: cancelling the upload would delete it.
         clearVideoDraft("quote-composer", pending.length === 0);
-        clearMatchDraft("quote-composer");
+        clearPostCardDraft("quote-composer");
         for (const failed of mutations.findAll({ mutationKey: createQuoteKey, status: "error" }))
           mutations.remove(failed);
         setQuoted(null);
@@ -128,6 +129,9 @@ function QuoteDialogBody({ quoted }: { quoted: Post }) {
             )}
             <PostAttachmentGrid attachments={quoted.attachments} />
             {quoted.matchCard && <PostMatchCard card={quoted.matchCard.card} className="mt-2" />}
+            {quoted.steamGameCard && (
+              <PostSteamGameCard card={quoted.steamGameCard} isLinked={false} className="mt-2" />
+            )}
           </div>
         )}
 

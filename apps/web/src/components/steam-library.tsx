@@ -41,13 +41,7 @@ export function SteamLibrary({
   const [chosenSort, setSort] = useState<SteamLibraryQuery["sort"]>("playtime");
   const sort = chosenSort === "achievements" && !hasAchievements ? "playtime" : chosenSort;
   const [matchedOnly, setMatchedOnly] = useState(false);
-  const [filter, setFilter] = useState("");
   const [q, setQ] = useState("");
-
-  useEffect(() => {
-    const timer = setTimeout(() => setQ(filter.trim()), FILTER_DEBOUNCE_MS);
-    return () => clearTimeout(timer);
-  }, [filter]);
 
   const library = useAtomValue(
     userSteamLibraryAtomFamily({ username, linkId, sort, matchedOnly, q }),
@@ -81,23 +75,12 @@ export function SteamLibrary({
           {m.steam_matched_only()}
         </label>
       </div>
-      <div className="relative">
-        <Search className="text-muted-foreground absolute top-2.5 left-2.5 h-4 w-4" />
-        <Input
-          type="search"
-          aria-label={m.steam_search_placeholder()}
-          placeholder={m.steam_search_placeholder()}
-          maxLength={100}
-          className="pl-9"
-          value={filter}
-          onChange={(event) => setFilter(event.target.value)}
-        />
-      </div>
+      <LibrarySearch onSearch={setQ} />
       <PaginatedState
         query={library}
         errorMessage={m.steam_load_error()}
         emptyIcon={Gamepad2}
-        emptyMessage={emptyMessage(syncStatus, matchedOnly || q !== "")}
+        emptyMessage={libraryEmptyMessage(syncStatus, { isFiltered: matchedOnly || q !== "" })}
         isEmpty={games.length === 0}
         loadingFallback={<GamesSkeleton />}
         listClassName="space-y-4"
@@ -117,8 +100,39 @@ export function SteamLibrary({
 type LibraryItem = GetUserSteamLibrary200["items"][number];
 type SyncStatus = GetUserSteamLibrary200["sync"]["status"];
 
-function emptyMessage(status: SyncStatus | undefined, isFiltered: boolean): string {
-  if (status === "provider_private") return m.steam_private_other();
+/** The search box of a library, here and in the composer. */
+export function LibrarySearch({ onSearch }: { onSearch: (q: string) => void }) {
+  const [filter, setFilter] = useState("");
+
+  useEffect(() => {
+    const timer = setTimeout(() => onSearch(filter.trim()), FILTER_DEBOUNCE_MS);
+    return () => clearTimeout(timer);
+  }, [filter, onSearch]);
+
+  return (
+    <div className="relative">
+      <Search className="text-muted-foreground absolute top-2.5 left-2.5 h-4 w-4" />
+      <Input
+        type="search"
+        aria-label={m.steam_search_placeholder()}
+        placeholder={m.steam_search_placeholder()}
+        maxLength={100}
+        className="pl-9"
+        value={filter}
+        onChange={(event) => setFilter(event.target.value)}
+      />
+    </div>
+  );
+}
+
+/** Why a library shows no game. `isOwn` tells its owner what to do about a private one. */
+export function libraryEmptyMessage(
+  status: SyncStatus | undefined,
+  { isFiltered, isOwn = false }: { isFiltered: boolean; isOwn?: boolean },
+): string {
+  if (status === "provider_private") {
+    return isOwn ? m.steam_private_own() : m.steam_private_other();
+  }
   if (status === "never" || status === "queued" || status === "running") return m.steam_syncing();
   if (status === "failed") return m.steam_sync_failed();
   return isFiltered ? m.steam_filter_empty() : m.steam_empty();

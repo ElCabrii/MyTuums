@@ -39,9 +39,11 @@ export function localizeGamingError(
   return message || localizeApiError(error, fallback);
 }
 
-/** Whether a post was refused for its match only, so a new token can still save it. */
-export const isMatchCardRefused = (error: Error) =>
-  detailsOf(error)?.reason === "MATCH_CARD_INVALID";
+const POST_CARD_REASONS = new Set(["MATCH_CARD_INVALID", "STEAM_GAME_CARD_INVALID"]);
+
+/** Whether a post was refused for its match or its game only, so a new token can still save it. */
+export const isPostCardRefused = (error: Error) =>
+  POST_CARD_REASONS.has(detailsOf(error)?.reason ?? "");
 
 /**
  * What an outage becomes when the API answers it as an empty page. An error, not a

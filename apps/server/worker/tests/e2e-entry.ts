@@ -4,6 +4,7 @@ import { createAuthRateLimitStorage } from "@my-tuums/auth/rate-limit-storage";
 import {
   createAppealTokenSigner,
   createMatchCardTokenSigner,
+  createSteamGameCardTokenSigner,
   createR2Storage,
   createStreamService,
   type ApiServices,
@@ -81,6 +82,7 @@ async function application(env: Env) {
     },
     appealToken: createAppealTokenSigner(E2E_AUTH_SECRET),
     matchCardToken: createMatchCardTokenSigner(E2E_AUTH_SECRET),
+    steamGameCardToken: createSteamGameCardTokenSigner(E2E_AUTH_SECRET),
     emailSender: { send: sendEmail },
     messageNotifier: createMessageNotifier(env.MESSAGE_HUB),
     videoWorkflow: env.VIDEO_WORKFLOW,

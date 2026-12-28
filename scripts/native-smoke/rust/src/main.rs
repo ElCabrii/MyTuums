@@ -52,7 +52,7 @@ fn main() {
         "rust: an account's null fields decode",
     );
 
-    let post = posts_api::create_post(&config, "hello", None, None, None, None, None, None).unwrap();
+    let post = posts_api::create_post(&config, "hello", None, None, None, None, None, None, None).unwrap();
     check(
         post.content == "hello" && post.parent_id.is_none() && post.video_id.is_none(),
         "rust: a post without optional parts",
@@ -62,6 +62,11 @@ fn main() {
         card.unit.as_ref().unwrap().name == "Ahri" && card.placement.is_none(),
         "rust: the match a post shows",
     );
-    let reply = posts_api::create_post(&config, "reply", Some(&post.id), None, None, None, None, None).unwrap();
+    let steam = post.steam_game_card.as_ref().unwrap();
+    check(
+        steam.name == "Half-Life" && steam.achievements.is_none() && steam.game.is_none(),
+        "rust: the Steam game a post shows",
+    );
+    let reply = posts_api::create_post(&config, "reply", Some(&post.id), None, None, None, None, None, None).unwrap();
     check(reply.parent_id.as_ref() == Some(&post.id), "rust: an id goes back as the server wrote it");
 }

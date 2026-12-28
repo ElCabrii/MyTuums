@@ -9,7 +9,7 @@ import {
   myGamingAccountsAtom,
   sharedMatchesAtomFamily,
 } from "@/atoms/gaming";
-import type { MatchDraft } from "@/atoms/match-draft";
+import type { PostCardDraft } from "@/atoms/post-card-draft";
 import { MatchFacts, MatchSide, MatchSummary } from "@/components/match-summary";
 import { MatchesSkeleton } from "@/components/matches-skeleton";
 import { PaginatedState, type PaginatedStateQuery } from "@/components/paginated-state";
@@ -102,7 +102,7 @@ export function RiotMatches({
 }
 
 /** The viewer's own matches in the composer. Choosing one gets the token a post needs. */
-export function OwnMatches({ onCreated }: { onCreated: (match: MatchDraft) => void }) {
+export function OwnMatches({ onCreated }: { onCreated: (match: PostCardDraft) => void }) {
   const [game, setGame] = useState<Game>();
   const matches = useAtomValue(matchesAtomFamily({ username: null, game }));
   const accounts = useAtomValue(myGamingAccountsAtom);

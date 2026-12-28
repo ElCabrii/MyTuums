@@ -6,7 +6,7 @@ import type { CreatePostBody } from "@/api/generated/model";
 import { postListQueryKeyPrefix, threadQueryKeyPrefix } from "@/lib/query-definitions";
 import { store } from "@/lib/store";
 import { isStillAuthor, viewerIdAtom } from "@/atoms/session";
-import { clearMatchDraft, publishPost } from "@/atoms/match-draft";
+import { clearPostCardDraft, publishPost } from "@/atoms/post-card-draft";
 import { clearVideoDraft } from "@/atoms/video-upload";
 import type { ComposerAttachment } from "./composer.js";
 
@@ -57,7 +57,7 @@ export const createReplyAtomFamily = atomFamily((parentId: string) =>
           store.set(replyDraftAtomFamily(parentId), "");
           store.set(replyAttachmentsAtomFamily(parentId), []);
           clearVideoDraft(`reply:${parentId}`);
-          clearMatchDraft(`reply:${parentId}`);
+          clearPostCardDraft(`reply:${parentId}`);
         }
 
         // Two prefixes, because a reply lands in two different caches:

@@ -27,7 +27,8 @@ export function GameCover({
 }) {
   if (!cover) {
     return (
-      <div
+      // A span: the picker of the composer puts it in a button.
+      <span
         role="img"
         aria-label={name}
         className={cn(
@@ -36,7 +37,7 @@ export function GameCover({
         )}
       >
         <Gamepad2 className={fallbackClassName ?? "h-8 w-8"} aria-hidden />
-      </div>
+      </span>
     );
   }
 

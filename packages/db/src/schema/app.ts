@@ -1153,6 +1153,43 @@ export const postMatchCard = pgTable(
 );
 
 /**
+ * The Steam game a post shows, copied once so that no post ever waits for Gaming. It goes with the link
+ * (an unlink, the account) and with the post, deleted or tombstoned. Triggers (0022) refuse every update
+ * but one: turning achievements off erases both counts. Never store the Steam name or ID here.
+ */
+export const postSteamGameCard = pgTable(
+  "post_steam_game_card",
+  {
+    postId: text("post_id")
+      .primaryKey()
+      .references(() => post.id, { onDelete: "cascade" }),
+    linkId: text("link_id")
+      .notNull()
+      .references(() => userGamingAccount.linkId, { onDelete: "cascade" }),
+    appId: integer("app_id").notNull(),
+    /** The game's name on Steam. */
+    name: text("name").notNull(),
+    /** No foreign key: the catalog may not have the game yet, and the card does not depend on it. */
+    igdbId: integer("igdb_id"),
+    playtimeMinutes: integer("playtime_minutes").notNull(),
+    achievementsUnlocked: integer("achievements_unlocked"),
+    achievementsTotal: integer("achievements_total"),
+    /** When Gaming read the data from Steam. */
+    capturedAt: ts("captured_at").notNull(),
+    consentVersion: text("consent_version").notNull(),
+    /** Also when the consent was given. */
+    createdAt: ts("created_at").notNull().defaultNow(),
+  },
+  (t) => [
+    check(
+      "post_steam_game_card_achievements",
+      sql`(${t.achievementsUnlocked} is null) = (${t.achievementsTotal} is null) and (${t.achievementsTotal} is null or (${t.achievementsTotal} > 0 and ${t.achievementsUnlocked} between 0 and ${t.achievementsTotal}))`,
+    ),
+    index("post_steam_game_card_link_idx").on(t.linkId),
+  ],
+);
+
+/**
  * A sign-in at a gaming provider that has not finished. Publishing the link
  * inserts `user_gaming_account` first, then deletes this row: deleting a
  * `verifying` row without a published link tells Gaming to undo it.

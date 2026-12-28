@@ -10,6 +10,7 @@ import { toast } from "sonner";
 import {
   completeGamingLink,
   createMatchCard,
+  createSteamGameCard,
   refreshGamingAccount,
   removeGamingAccount,
   startGamingLink,
@@ -18,6 +19,7 @@ import {
 import type {
   CompleteGamingLinkBody,
   CreateMatchCard201,
+  CreateSteamGameCard201,
   GetUserGaming200,
   ListGamingAccounts200,
   RefreshGamingAccount202,
@@ -27,6 +29,7 @@ import type {
   UpdateGamingAccountBody,
 } from "@/api/generated/model";
 import { protectedProductReadyAtom } from "@/atoms/query-readiness";
+import { POST_CACHE_KEYS } from "@/lib/post-cache";
 import {
   followedGamePlayersQueryOptions,
   gamingAccountsQueryOptions,
@@ -34,10 +37,8 @@ import {
   isUserGamingKey,
   matchesQueryOptions,
   ownGameDataQueryOptions,
-  postListQueryKeyPrefix,
   sharedMatchesQueryOptions,
   steamLibraryQueryOptions,
-  threadQueryKeyPrefix,
   userGamingQueryOptions,
   type MatchListQuery,
   type SteamLibraryQuery,
@@ -148,6 +149,11 @@ function dropOwnGameData(queryClient: QueryClient): void {
   refetchProfiles(queryClient);
 }
 
+/** Every feed, thread and post search: a post's match, game or achievement counts are gone, so they go at once too. */
+function dropPosts(queryClient: QueryClient): void {
+  for (const queryKey of POST_CACHE_KEYS) void queryClient.resetQueries({ queryKey });
+}
+
 function setAccounts(
   queryClient: QueryClient,
   update: (accounts: GamingAccount[]) => GamingAccount[],
@@ -196,7 +202,7 @@ export const updateGamingAccountAtom = atomWithMutation<
   const queryClient = get(queryClientAtom);
   return {
     mutationFn: ({ linkId, settings }) => updateGamingAccount(linkId, settings),
-    onSuccess: (saved) => {
+    onSuccess: (saved, { settings }) => {
       const before = queryClient
         .getQueryData(gamingAccountsQueryOptions().queryKey)
         ?.items.find(({ linkId }) => linkId === saved.linkId);
@@ -210,6 +216,9 @@ export const updateGamingAccountAtom = atomWithMutation<
         accounts.map((account) => (account.linkId === saved.linkId ? saved : account)),
       );
       dropOwnGameData(queryClient);
+      // The counts on its games in posts went with the setting. The cached account is no
+      // evidence of a change: a refetch may already have brought the new one.
+      if (settings.syncAchievements === false) dropPosts(queryClient);
     },
   };
 });
@@ -228,9 +237,8 @@ export const removeGamingAccountAtom = atomWithMutation<
         accounts.filter((account) => account.linkId !== linkId),
       );
       dropOwnGameData(queryClient);
-      // The matches this account had in posts went with it.
-      void queryClient.invalidateQueries({ queryKey: postListQueryKeyPrefix });
-      void queryClient.invalidateQueries({ queryKey: threadQueryKeyPrefix });
+      // The matches or games this account had in posts went with it.
+      dropPosts(queryClient);
     },
   };
 });
@@ -257,6 +265,15 @@ export const createMatchCardAtom = atomWithMutation<
   Error
 >(() => ({
   mutationFn: ({ linkId, matchId }) => createMatchCard(linkId, { matchId }),
+}));
+
+/** The same for one game of an own Steam account. */
+export const createSteamGameCardAtom = atomWithMutation<
+  CreateSteamGameCard201,
+  { linkId: string; appId: number },
+  Error
+>(() => ({
+  mutationFn: ({ linkId, appId }) => createSteamGameCard(linkId, { appId }),
 }));
 
 /** Sweeps the viewer-relative families at sign-out — see the module doc. */

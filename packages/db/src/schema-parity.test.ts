@@ -327,6 +327,11 @@ const NEW_TABLES = {
     columns: "post_id, link_id, version, game, match_id, match_started_at, card, created_at",
     reason: "the Riot match a post shows, copied once; deleted with its link and after 13 months",
   },
+  post_steam_game_card: {
+    columns:
+      "post_id, link_id, app_id, name, igdb_id, playtime_minutes, achievements_unlocked, achievements_total, captured_at, consent_version, created_at",
+    reason: "the Steam game a post shows, copied once with its consent; deleted with its link",
+  },
   gaming_link_attempt: {
     columns:
       "link_id, user_id, session_id, provider, state_hash, provider_code_verifier, status, expires_at, commit_before",
@@ -375,7 +380,7 @@ const actualColumns = async (): Promise<Map<string, Set<string>>> => {
 void test("every D1 table and column is kept, changed or dropped on purpose", async () => {
   const actual = await actualColumns();
   assert.equal(Object.keys(D1_TABLES).length, 43);
-  assert.equal(actual.size, 45);
+  assert.equal(actual.size, 46);
 
   for (const [d1Table, { columns, audit }] of d1Entries) {
     const d1Columns = list(columns);

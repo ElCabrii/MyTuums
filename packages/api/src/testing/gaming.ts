@@ -117,7 +117,7 @@ export function fakeGaming(answers: Partial<GamingInternalService> = {}) {
           }),
         },
       }),
-    getSteamLibrary: () =>
+    getSteamLibrary: (_call, { appId }) =>
       Promise.resolve({
         ok: true,
         data: {
@@ -131,7 +131,9 @@ export function fakeGaming(answers: Partial<GamingInternalService> = {}) {
             },
             { appId: 71, name: "Not in our catalog", igdbId: 999, playtimeMinutes: 20 },
             { appId: 72, name: "Unmatched", igdbId: null, playtimeMinutes: 10 },
-          ].map((item) => ({ ...item, playtime2wMinutes: 0, lastPlayedAt: null })),
+          ]
+            .filter((item) => appId === undefined || item.appId === appId)
+            .map((item) => ({ ...item, playtime2wMinutes: 0, lastPlayedAt: null })),
           nextCursor: "next",
           sync,
         },

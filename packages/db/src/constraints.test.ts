@@ -84,6 +84,7 @@ void test("the schema carries every CHECK the design keeps, and nothing else", a
     "post_attachment.post_attachment_dimensions",
     "post_attachment.post_attachment_position",
     "post_match_card.post_match_card_game",
+    "post_steam_game_card.post_steam_game_card_achievements",
     "report.report_not_self",
     "report.report_reason",
     "report.report_target_type",

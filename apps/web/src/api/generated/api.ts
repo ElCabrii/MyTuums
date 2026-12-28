@@ -117,6 +117,14 @@ import type {
   CreatePost501,
   CreatePost503,
   CreatePostBody,
+  CreateSteamGameCard201,
+  CreateSteamGameCard400,
+  CreateSteamGameCard401,
+  CreateSteamGameCard403,
+  CreateSteamGameCard404,
+  CreateSteamGameCard429,
+  CreateSteamGameCard503,
+  CreateSteamGameCardBody,
   CreatedPost,
   DeclineMessageRequest200,
   DeclineMessageRequest400,
@@ -4604,6 +4612,9 @@ if(createPostBody.isPrivate !== undefined) {
  }
 if(createPostBody.matchCardToken !== undefined) {
  formData.append(`matchCardToken`, createPostBody.matchCardToken);
+ }
+if(createPostBody.steamGameCardToken !== undefined) {
+ formData.append(`steamGameCardToken`, createPostBody.steamGameCardToken);
  }
 
   return restFetch<SubmittedVideoPost | CreatedPost>(getCreatePostUrl(),
@@ -9957,6 +9968,83 @@ export const useCreateMatchCard = <TError = ErrorType<CreateMatchCard400 | Creat
         TContext
       > => {
       return useMutation(getCreateMatchCardMutationOptions(options), queryClient);
+    }
+
+export const getCreateSteamGameCardUrl = (linkId: string,) => {
+
+
+
+
+  return `/api/v1/me/gaming-accounts/${linkId}/steam-game-cards`
+}
+
+/**
+ * Choosing a game is the owner's consent to show it, its play time and, while `syncAchievements` is on, its achievement counts to everyone who can see the post, so show the consent text before this call. Answers the card and a signed token for `createPost`, valid for ten minutes. Nothing is stored until the post is created.
+ * @summary Get one of the signed-in user's Steam games ready to post
+ */
+export const createSteamGameCard = async (linkId: string,
+    createSteamGameCardBody: CreateSteamGameCardBody, options?: Parameters<typeof restFetch>[1]): Promise<CreateSteamGameCard201> => {
+
+  return restFetch<CreateSteamGameCard201>(getCreateSteamGameCardUrl(linkId),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(createSteamGameCardBody)
+  }
+);}
+
+
+
+
+
+export const getCreateSteamGameCardMutationKey = () => ['createSteamGameCard'] as const;
+
+export const getCreateSteamGameCardMutationOptions = <TError = ErrorType<CreateSteamGameCard400 | CreateSteamGameCard401 | CreateSteamGameCard403 | CreateSteamGameCard404 | CreateSteamGameCard429 | CreateSteamGameCard503>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createSteamGameCard>>, TError,CreateSteamGameCardMutationVariables, TContext>, request?: SecondParameter<typeof restFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createSteamGameCard>>, TError,CreateSteamGameCardMutationVariables, TContext> => {
+
+const mutationKey = getCreateSteamGameCardMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createSteamGameCard>>, CreateSteamGameCardMutationVariables> = (props) => {
+          const {linkId,data} = props ?? {};
+
+          return  createSteamGameCard(linkId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateSteamGameCardMutationResult = NonNullable<Awaited<ReturnType<typeof createSteamGameCard>>>
+    export type CreateSteamGameCardMutationBody = CreateSteamGameCardBody
+    export type CreateSteamGameCardMutationError = ErrorType<CreateSteamGameCard400 | CreateSteamGameCard401 | CreateSteamGameCard403 | CreateSteamGameCard404 | CreateSteamGameCard429 | CreateSteamGameCard503>
+    export type CreateSteamGameCardMutationVariables = {linkId: string;data: CreateSteamGameCardBody}
+
+    /**
+ * Choosing a game is the owner's consent to show it, its play time and, while `syncAchievements` is on, its achievement counts to everyone who can see the post, so show the consent text before this call. Answers the card and a signed token for `createPost`, valid for ten minutes. Nothing is stored until the post is created.
+ * @summary Get one of the signed-in user's Steam games ready to post
+ */
+export const useCreateSteamGameCard = <TError = ErrorType<CreateSteamGameCard400 | CreateSteamGameCard401 | CreateSteamGameCard403 | CreateSteamGameCard404 | CreateSteamGameCard429 | CreateSteamGameCard503>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createSteamGameCard>>, TError,CreateSteamGameCardMutationVariables, TContext>, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof createSteamGameCard>>,
+        TError,
+        CreateSteamGameCardMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCreateSteamGameCardMutationOptions(options), queryClient);
     }
 
 export const getGetUserMatchesUrl = (username: string,

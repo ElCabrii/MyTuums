@@ -120,20 +120,24 @@ export function matchCardRefused() {
   });
 }
 
-/** The person's own Riot link, while nothing pauses it: no ban and no pending deletion. */
-export function activeRiotLink(
+/** The person's own link at this provider, while nothing pauses it: no ban and no pending deletion. */
+export function activeGamingLink(
   db: Pick<PgDatabase, "select">,
+  provider: "steam" | "riot",
   { userId, linkId }: Pick<Grant, "userId" | "linkId">,
 ) {
   return db
-    .select({ linkId: userGamingAccount.linkId })
+    .select({
+      linkId: userGamingAccount.linkId,
+      achievementsConsentedAt: userGamingAccount.achievementsConsentedAt,
+    })
     .from(userGamingAccount)
     .innerJoin(user, eq(user.id, userGamingAccount.userId))
     .where(
       and(
         eq(userGamingAccount.linkId, linkId),
         eq(userGamingAccount.userId, userId),
-        eq(userGamingAccount.provider, "riot"),
+        eq(userGamingAccount.provider, provider),
         not(effectivelyBanned),
         not(deactivated),
       ),
@@ -150,7 +154,9 @@ export async function insertPostMatchCard(
   postId: string,
   { matchCard, ...link }: Grant,
 ): Promise<void> {
-  const [held] = await activeRiotLink(tx, link).for("key share", { of: userGamingAccount });
+  const [held] = await activeGamingLink(tx, "riot", link).for("key share", {
+    of: userGamingAccount,
+  });
   if (!held) throw matchCardRefused();
   const matchStartedAt = new Date(matchCard.matchStartedAt);
   const stored = await tx.execute(sql`

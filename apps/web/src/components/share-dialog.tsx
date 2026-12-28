@@ -3,6 +3,7 @@ import { useAtomValue, useSetAtom } from "jotai";
 import { Copy } from "lucide-react";
 import type { Post } from "@/lib/api-types";
 import { PostMatchCard } from "@/components/match-summary";
+import { PostSteamGameCard } from "@/components/post-steam-game-card";
 import { PostAttachmentGrid } from "@/components/post-attachment-grid";
 import { shareDialogAtom } from "@/atoms/share-dialog";
 import { copyPostLink, postPermalinkUrl } from "@/lib/share";
@@ -70,6 +71,9 @@ function ShareDialogBody({ post }: { post: Post }) {
           )}
           <PostAttachmentGrid attachments={post.attachments} />
           {post.matchCard && <PostMatchCard card={post.matchCard.card} className="mt-2" />}
+          {post.steamGameCard && (
+            <PostSteamGameCard card={post.steamGameCard} isLinked={false} className="mt-2" />
+          )}
         </div>
 
         {/* The link itself: selectable in full with one click (`select-all`,

@@ -151,6 +151,37 @@ export type PostItemMatchCard = {
   card: MatchCard;
 } | null;
 
+/**
+ * @nullable
+ */
+export type PostItemSteamGameCardAchievements = {
+  unlocked: number;
+  total: number;
+} | null;
+
+/**
+ * @nullable
+ */
+export type PostItemSteamGameCardGame = {
+  slug: string;
+  /** @nullable */
+  coverMediaPath: string | null;
+} | null;
+
+/**
+ * @nullable
+ */
+export type PostItemSteamGameCard = {
+  appId: number;
+  name: string;
+  playtimeMinutes: number;
+  /** @nullable */
+  achievements: PostItemSteamGameCardAchievements;
+  capturedAt: string;
+  /** @nullable */
+  game: PostItemSteamGameCardGame;
+} | null;
+
 export type PostItemAuthor = {
   id: string;
   name: string;
@@ -235,6 +266,37 @@ export type PostItemQuotedMatchCard = {
   card: MatchCard;
 } | null;
 
+/**
+ * @nullable
+ */
+export type PostItemQuotedSteamGameCardAchievements = {
+  unlocked: number;
+  total: number;
+} | null;
+
+/**
+ * @nullable
+ */
+export type PostItemQuotedSteamGameCardGame = {
+  slug: string;
+  /** @nullable */
+  coverMediaPath: string | null;
+} | null;
+
+/**
+ * @nullable
+ */
+export type PostItemQuotedSteamGameCard = {
+  appId: number;
+  name: string;
+  playtimeMinutes: number;
+  /** @nullable */
+  achievements: PostItemQuotedSteamGameCardAchievements;
+  capturedAt: string;
+  /** @nullable */
+  game: PostItemQuotedSteamGameCardGame;
+} | null;
+
 export type PostItemQuotedAuthor = {
   id: string;
   /** @nullable */
@@ -261,6 +323,8 @@ export type PostItemQuoted = {
   attachments: PostItemQuotedAttachmentsItem[];
   /** @nullable */
   matchCard: PostItemQuotedMatchCard;
+  /** @nullable */
+  steamGameCard: PostItemQuotedSteamGameCard;
   author: PostItemQuotedAuthor;
 } | null;
 
@@ -285,6 +349,8 @@ export interface PostItem {
   attachments: PostItemAttachmentsItem[];
   /** @nullable */
   matchCard: PostItemMatchCard;
+  /** @nullable */
+  steamGameCard: PostItemSteamGameCard;
   author: PostItemAuthor;
   likeCount: number;
   replyCount: number;
@@ -415,6 +481,37 @@ export type BookmarkedPostMatchCard = {
   card: MatchCard;
 } | null;
 
+/**
+ * @nullable
+ */
+export type BookmarkedPostSteamGameCardAchievements = {
+  unlocked: number;
+  total: number;
+} | null;
+
+/**
+ * @nullable
+ */
+export type BookmarkedPostSteamGameCardGame = {
+  slug: string;
+  /** @nullable */
+  coverMediaPath: string | null;
+} | null;
+
+/**
+ * @nullable
+ */
+export type BookmarkedPostSteamGameCard = {
+  appId: number;
+  name: string;
+  playtimeMinutes: number;
+  /** @nullable */
+  achievements: BookmarkedPostSteamGameCardAchievements;
+  capturedAt: string;
+  /** @nullable */
+  game: BookmarkedPostSteamGameCardGame;
+} | null;
+
 export type BookmarkedPostAuthor = {
   id: string;
   name: string;
@@ -499,6 +596,37 @@ export type BookmarkedPostQuotedMatchCard = {
   card: MatchCard;
 } | null;
 
+/**
+ * @nullable
+ */
+export type BookmarkedPostQuotedSteamGameCardAchievements = {
+  unlocked: number;
+  total: number;
+} | null;
+
+/**
+ * @nullable
+ */
+export type BookmarkedPostQuotedSteamGameCardGame = {
+  slug: string;
+  /** @nullable */
+  coverMediaPath: string | null;
+} | null;
+
+/**
+ * @nullable
+ */
+export type BookmarkedPostQuotedSteamGameCard = {
+  appId: number;
+  name: string;
+  playtimeMinutes: number;
+  /** @nullable */
+  achievements: BookmarkedPostQuotedSteamGameCardAchievements;
+  capturedAt: string;
+  /** @nullable */
+  game: BookmarkedPostQuotedSteamGameCardGame;
+} | null;
+
 export type BookmarkedPostQuotedAuthor = {
   id: string;
   /** @nullable */
@@ -525,6 +653,8 @@ export type BookmarkedPostQuoted = {
   attachments: BookmarkedPostQuotedAttachmentsItem[];
   /** @nullable */
   matchCard: BookmarkedPostQuotedMatchCard;
+  /** @nullable */
+  steamGameCard: BookmarkedPostQuotedSteamGameCard;
   author: BookmarkedPostQuotedAuthor;
 } | null;
 
@@ -549,6 +679,8 @@ export interface BookmarkedPost {
   attachments: BookmarkedPostAttachmentsItem[];
   /** @nullable */
   matchCard: BookmarkedPostMatchCard;
+  /** @nullable */
+  steamGameCard: BookmarkedPostSteamGameCard;
   author: BookmarkedPostAuthor;
   likeCount: number;
   replyCount: number;
@@ -617,6 +749,37 @@ export type SubmittedVideoPostMatchCard = {
   card: MatchCard;
 } | null;
 
+/**
+ * @nullable
+ */
+export type SubmittedVideoPostSteamGameCardAchievements = {
+  unlocked: number;
+  total: number;
+} | null;
+
+/**
+ * @nullable
+ */
+export type SubmittedVideoPostSteamGameCardGame = {
+  slug: string;
+  /** @nullable */
+  coverMediaPath: string | null;
+} | null;
+
+/**
+ * @nullable
+ */
+export type SubmittedVideoPostSteamGameCard = {
+  appId: number;
+  name: string;
+  playtimeMinutes: number;
+  /** @nullable */
+  achievements: SubmittedVideoPostSteamGameCardAchievements;
+  capturedAt: string;
+  /** @nullable */
+  game: SubmittedVideoPostSteamGameCardGame;
+} | null;
+
 export type SubmittedVideoPostAuthor = {
   id: string;
   name: string;
@@ -656,6 +819,8 @@ export interface SubmittedVideoPost {
   attachments: SubmittedVideoPostAttachmentsItem[];
   /** @nullable */
   matchCard: SubmittedVideoPostMatchCard;
+  /** @nullable */
+  steamGameCard: SubmittedVideoPostSteamGameCard;
   author: SubmittedVideoPostAuthor;
   likeCount: number;
   replyCount: number;
@@ -710,6 +875,37 @@ export type CreatedPostMatchCard = {
   card: MatchCard;
 } | null;
 
+/**
+ * @nullable
+ */
+export type CreatedPostSteamGameCardAchievements = {
+  unlocked: number;
+  total: number;
+} | null;
+
+/**
+ * @nullable
+ */
+export type CreatedPostSteamGameCardGame = {
+  slug: string;
+  /** @nullable */
+  coverMediaPath: string | null;
+} | null;
+
+/**
+ * @nullable
+ */
+export type CreatedPostSteamGameCard = {
+  appId: number;
+  name: string;
+  playtimeMinutes: number;
+  /** @nullable */
+  achievements: CreatedPostSteamGameCardAchievements;
+  capturedAt: string;
+  /** @nullable */
+  game: CreatedPostSteamGameCardGame;
+} | null;
+
 export type CreatedPostAuthor = {
   id: string;
   name: string;
@@ -741,6 +937,8 @@ export interface CreatedPost {
   attachments: CreatedPostAttachmentsItem[];
   /** @nullable */
   matchCard: CreatedPostMatchCard;
+  /** @nullable */
+  steamGameCard: CreatedPostSteamGameCard;
   author: CreatedPostAuthor;
   likeCount: number;
   replyCount: number;
@@ -1948,6 +2146,37 @@ export type GetApiV1SearchPosts200ItemsItemMatchCard = {
   card: MatchCard;
 } | null;
 
+/**
+ * @nullable
+ */
+export type GetApiV1SearchPosts200ItemsItemSteamGameCardAchievements = {
+  unlocked: number;
+  total: number;
+} | null;
+
+/**
+ * @nullable
+ */
+export type GetApiV1SearchPosts200ItemsItemSteamGameCardGame = {
+  slug: string;
+  /** @nullable */
+  coverMediaPath: string | null;
+} | null;
+
+/**
+ * @nullable
+ */
+export type GetApiV1SearchPosts200ItemsItemSteamGameCard = {
+  appId: number;
+  name: string;
+  playtimeMinutes: number;
+  /** @nullable */
+  achievements: GetApiV1SearchPosts200ItemsItemSteamGameCardAchievements;
+  capturedAt: string;
+  /** @nullable */
+  game: GetApiV1SearchPosts200ItemsItemSteamGameCardGame;
+} | null;
+
 export type GetApiV1SearchPosts200ItemsItemAuthor = {
   id: string;
   name: string;
@@ -2024,6 +2253,37 @@ export type GetApiV1SearchPosts200ItemsItemQuotedMatchCard = {
   card: MatchCard;
 } | null;
 
+/**
+ * @nullable
+ */
+export type GetApiV1SearchPosts200ItemsItemQuotedSteamGameCardAchievements = {
+  unlocked: number;
+  total: number;
+} | null;
+
+/**
+ * @nullable
+ */
+export type GetApiV1SearchPosts200ItemsItemQuotedSteamGameCardGame = {
+  slug: string;
+  /** @nullable */
+  coverMediaPath: string | null;
+} | null;
+
+/**
+ * @nullable
+ */
+export type GetApiV1SearchPosts200ItemsItemQuotedSteamGameCard = {
+  appId: number;
+  name: string;
+  playtimeMinutes: number;
+  /** @nullable */
+  achievements: GetApiV1SearchPosts200ItemsItemQuotedSteamGameCardAchievements;
+  capturedAt: string;
+  /** @nullable */
+  game: GetApiV1SearchPosts200ItemsItemQuotedSteamGameCardGame;
+} | null;
+
 export type GetApiV1SearchPosts200ItemsItemQuotedAuthor = {
   id: string;
   /** @nullable */
@@ -2050,6 +2310,8 @@ export type GetApiV1SearchPosts200ItemsItemQuoted = {
   attachments: GetApiV1SearchPosts200ItemsItemQuotedAttachmentsItem[];
   /** @nullable */
   matchCard: GetApiV1SearchPosts200ItemsItemQuotedMatchCard;
+  /** @nullable */
+  steamGameCard: GetApiV1SearchPosts200ItemsItemQuotedSteamGameCard;
   author: GetApiV1SearchPosts200ItemsItemQuotedAuthor;
 } | null;
 
@@ -2074,6 +2336,8 @@ export type GetApiV1SearchPosts200ItemsItem = {
   attachments: GetApiV1SearchPosts200ItemsItemAttachmentsItem[];
   /** @nullable */
   matchCard: GetApiV1SearchPosts200ItemsItemMatchCard;
+  /** @nullable */
+  steamGameCard: GetApiV1SearchPosts200ItemsItemSteamGameCard;
   author: GetApiV1SearchPosts200ItemsItemAuthor;
   likeCount: number;
   replyCount: number;
@@ -7090,6 +7354,8 @@ export type CreatePostBody = {
   isPrivate?: boolean;
   /** @maxLength 16384 */
   matchCardToken?: string;
+  /** @maxLength 16384 */
+  steamGameCardToken?: string;
 };
 
 export type CreatePost400ErrorCode = typeof CreatePost400ErrorCode[keyof typeof CreatePost400ErrorCode];
@@ -18797,6 +19063,210 @@ export type CreateMatchCard503Error = {
 
 export type CreateMatchCard503 = {
   error: CreateMatchCard503Error;
+};
+
+export type CreateSteamGameCardBody = {
+  /**
+     * @minimum 1
+     * @maximum 2147483647
+     */
+  appId: number;
+};
+
+/**
+ * @nullable
+ */
+export type CreateSteamGameCard201SteamGameCardAchievements = {
+  unlocked: number;
+  total: number;
+} | null;
+
+/**
+ * @nullable
+ */
+export type CreateSteamGameCard201SteamGameCardGame = {
+  slug: string;
+  /** @nullable */
+  coverMediaPath: string | null;
+} | null;
+
+export type CreateSteamGameCard201SteamGameCard = {
+  appId: number;
+  name: string;
+  playtimeMinutes: number;
+  /** @nullable */
+  achievements: CreateSteamGameCard201SteamGameCardAchievements;
+  capturedAt: string;
+  /** @nullable */
+  game: CreateSteamGameCard201SteamGameCardGame;
+};
+
+export type CreateSteamGameCard201 = {
+  token: string;
+  expiresAt: string;
+  steamGameCard: CreateSteamGameCard201SteamGameCard;
+};
+
+export type CreateSteamGameCard400ErrorCode = typeof CreateSteamGameCard400ErrorCode[keyof typeof CreateSteamGameCard400ErrorCode];
+
+
+export const CreateSteamGameCard400ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type CreateSteamGameCard400Error = {
+  code: CreateSteamGameCard400ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type CreateSteamGameCard400 = {
+  error: CreateSteamGameCard400Error;
+};
+
+export type CreateSteamGameCard401ErrorCode = typeof CreateSteamGameCard401ErrorCode[keyof typeof CreateSteamGameCard401ErrorCode];
+
+
+export const CreateSteamGameCard401ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type CreateSteamGameCard401Error = {
+  code: CreateSteamGameCard401ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type CreateSteamGameCard401 = {
+  error: CreateSteamGameCard401Error;
+};
+
+export type CreateSteamGameCard403ErrorCode = typeof CreateSteamGameCard403ErrorCode[keyof typeof CreateSteamGameCard403ErrorCode];
+
+
+export const CreateSteamGameCard403ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type CreateSteamGameCard403Error = {
+  code: CreateSteamGameCard403ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type CreateSteamGameCard403 = {
+  error: CreateSteamGameCard403Error;
+};
+
+export type CreateSteamGameCard404ErrorCode = typeof CreateSteamGameCard404ErrorCode[keyof typeof CreateSteamGameCard404ErrorCode];
+
+
+export const CreateSteamGameCard404ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type CreateSteamGameCard404Error = {
+  code: CreateSteamGameCard404ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type CreateSteamGameCard404 = {
+  error: CreateSteamGameCard404Error;
+};
+
+export type CreateSteamGameCard429ErrorCode = typeof CreateSteamGameCard429ErrorCode[keyof typeof CreateSteamGameCard429ErrorCode];
+
+
+export const CreateSteamGameCard429ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type CreateSteamGameCard429Error = {
+  code: CreateSteamGameCard429ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type CreateSteamGameCard429 = {
+  error: CreateSteamGameCard429Error;
+};
+
+export type CreateSteamGameCard503ErrorCode = typeof CreateSteamGameCard503ErrorCode[keyof typeof CreateSteamGameCard503ErrorCode];
+
+
+export const CreateSteamGameCard503ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type CreateSteamGameCard503Error = {
+  code: CreateSteamGameCard503ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type CreateSteamGameCard503 = {
+  error: CreateSteamGameCard503Error;
 };
 
 export type GetUserMatchesParams = {

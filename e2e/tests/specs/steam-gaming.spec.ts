@@ -1,11 +1,12 @@
 import { signUpVerifiedSession } from "../../support/auth";
 import { expect, test } from "../../support/fixtures";
+import { postCardWithText } from "../../support/post-card";
 
 /**
  * A Steam account from Settings to the profile and back, through the real Worker
  * and its `GAMING_API` service binding, which `fakeGaming` answers. Only Steam's
  * own page is served here. The linking rules and who may see what are pinned in
- * rest-gaming.int.test.ts.
+ * rest-gaming.int.test.ts, and what a post may show in rest-steam-game-cards.int.test.ts.
  */
 
 // A new account every time, so a retry starts with nothing linked.
@@ -24,7 +25,7 @@ const STEAM_ASSERTION = {
   sig: "c2lnbmF0dXJl",
 };
 
-test("a linked Steam library shows on the profile until the account is unlinked", async ({
+test("a linked Steam library shows on the profile and in a post until the account is unlinked", async ({
   page,
   bobPage,
 }) => {
@@ -147,6 +148,23 @@ test("a linked Steam library shows on the profile until the account is unlinked"
   await bobPage.goBack();
   await expect(library.getByText("Half-Life", { exact: true })).toBeVisible();
 
+  // A game in a post: what Bob sees was stored with it.
+  await page.goto("/");
+  await page.getByRole("button", { name: "Add game" }).click();
+  const picker = page.getByRole("dialog", { name: "Add game" });
+  await expect(picker.getByText(/^By adding a game to your post, you agree/)).toBeVisible();
+  await picker.getByRole("button", { name: /^Half-Life/ }).click();
+  await expect(page.getByRole("button", { name: "Remove game" })).toBeVisible();
+  const text = `Back in City 17 ${Date.now().toString()}`;
+  const composer = page.getByPlaceholder(/^Share a gaming update/);
+  await composer.fill(text);
+  await page.getByRole("button", { name: "Post", exact: true }).click();
+  // The draft clears only once the post is published.
+  await expect(composer).toHaveValue("");
+  await bobPage.goto(`/@${username}`);
+  const post = postCardWithText(bobPage, text);
+  await expect(post).toContainText("Half-Life1 hr played · 12 of 50 achievements");
+
   // `fakeGaming` goes on answering the counts, as Gaming does until it hears: Core hides them at once.
   await page.goto("/settings/account");
   await page.getByRole("button", { name: "Manage Gordon" }).click();
@@ -162,6 +180,10 @@ test("a linked Steam library shows on the profile until the account is unlinked"
     await expect(shown.getByRole("button", { name: "Name", exact: true })).toBeVisible();
     await expect(viewer.getByText(/achievements/i)).toHaveCount(0);
   }
+
+  // Erased from the post too, which keeps the game and its play time.
+  await expect(post).toContainText("1 hr played");
+  await expect(post).not.toContainText("achievements");
 
   await page.goto("/games/doom");
   await expect(own.getByRole("listitem")).toHaveText("Steam142.5 hr played");
@@ -202,4 +224,9 @@ test("a linked Steam library shows on the profile until the account is unlinked"
     "true",
   );
   await expect(page.getByRole("region", { name: "Gaming accounts" })).toHaveCount(0);
+
+  // The post outlives the account, without its game.
+  await bobPage.goto(`/@${username}`);
+  await expect(post).toBeVisible();
+  await expect(bobPage.getByText("Half-Life", { exact: true })).toHaveCount(0);
 });

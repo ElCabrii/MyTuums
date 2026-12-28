@@ -7,17 +7,18 @@ import {
   POST_MAX_LENGTH,
 } from "@my-tuums/api/constants";
 import type { ComposerAttachment } from "@/atoms/composer";
-import { matchDraftAtomFamily } from "@/atoms/match-draft";
+import { postCardDraftAtomFamily, postCardToken } from "@/atoms/post-card-draft";
 import {
   draftGuard,
   selectVideoAtomFamily,
   videoDraftAtomFamily,
   type VideoSelectionVerdict,
 } from "@/atoms/video-upload";
-import { ComposerMatchDialog } from "@/components/composer-match-dialog";
+import { ComposerCardDialog } from "@/components/composer-card-dialog";
 import { ComposerMediaDialog } from "@/components/composer-media-dialog";
 import { ComposerVideo } from "@/components/composer-video";
 import { PostMatchCard } from "@/components/match-summary";
+import { PostSteamGameCard } from "@/components/post-steam-game-card";
 import { UserAvatar } from "@/components/user-avatar";
 import { Button } from "@/components/ui/button";
 import { MentionTextarea } from "@/components/mention-textarea";
@@ -73,7 +74,7 @@ export function ComposerForm({
   onSubmit: (
     content: string,
     attachments?: ComposerAttachment[],
-    extra?: { videoId?: string; matchCardToken?: string },
+    extra?: { videoId?: string; matchCardToken?: string; steamGameCardToken?: string },
   ) => void;
   isPending: boolean;
   /** Null when the last attempt didn't fail. */
@@ -112,9 +113,10 @@ export function ComposerForm({
   const attachmentsAreValidating = videoIsValidating || staging !== null;
   const videoDraft = useAtomValue(videoDraftAtomFamily(mentionScope));
   const selectedVideo = onAttachmentsChange ? videoDraft : null;
-  const [matchDraft, setMatchDraft] = useAtom(matchDraftAtomFamily(mentionScope));
-  const match = onAttachmentsChange ? matchDraft : null;
+  const [cardDraft, setCardDraft] = useAtom(postCardDraftAtomFamily(mentionScope));
+  const card = onAttachmentsChange ? cardDraft : null;
   const selectVideo = useSetAtom(selectVideoAtomFamily(mentionScope));
+  const removeCard = card?.matchCard ? m.composer_match_remove() : m.composer_steam_remove();
   const trimmed = value.trim();
   const remaining = POST_MAX_LENGTH - value.length;
   const isTooLong = remaining < 0;
@@ -123,7 +125,7 @@ export function ComposerForm({
   // choosing plus the ones the target already carries
   // (`existingAttachmentCount`). Attachment validation/pending state still
   // blocks until the selected files are known-good.
-  // A match does not count: it is deleted with its link, which would leave an empty post.
+  // A match or a Steam game does not count: it is deleted with its link, which would leave an empty post.
   const hasBody =
     trimmed.length > 0 ||
     attachments.length > 0 ||
@@ -179,8 +181,10 @@ export function ComposerForm({
         setAttachmentError(m.post_media_hint());
         return;
       }
-      if (match) {
-        setAttachmentError(m.composer_match_no_video());
+      if (card) {
+        setAttachmentError(
+          card.matchCard ? m.composer_match_no_video() : m.composer_steam_no_video(),
+        );
         return;
       }
       // Local metadata is inspected between selection and acceptance; the
@@ -243,7 +247,7 @@ export function ComposerForm({
           onSubmit(trimmed, [], {
             videoId: selectedVideo.videoId,
           });
-        else if (match) onSubmit(trimmed, attachments, { matchCardToken: match.token });
+        else if (card) onSubmit(trimmed, attachments, postCardToken(card));
         else if (attachments.length > 0) onSubmit(trimmed, attachments);
         else onSubmit(trimmed);
       }}
@@ -343,25 +347,31 @@ export function ComposerForm({
         <ComposerVideo scope={mentionScope} disabled={isPending} />
       )}
 
-      {match && (
+      {card && (
         <div className="space-y-2">
           <div className="relative">
-            <PostMatchCard card={match.matchCard.card} className="pr-11" />
+            {card.matchCard ? (
+              <PostMatchCard card={card.matchCard.card} className="pr-11" />
+            ) : (
+              <PostSteamGameCard card={card.steamGameCard} isLinked={false} className="pr-11" />
+            )}
             <Button
               type="button"
               variant="ghost"
               size="icon-sm"
               className="absolute top-1.5 right-1.5"
-              aria-label={m.composer_match_remove()}
-              title={m.composer_match_remove()}
+              aria-label={removeCard}
+              title={removeCard}
               disabled={isPending}
-              onClick={() => setMatchDraft(null)}
+              onClick={() => setCardDraft(null)}
             >
               <X />
             </Button>
           </div>
           {!hasBody && (
-            <p className="text-muted-foreground text-xs">{m.composer_match_needs_body()}</p>
+            <p className="text-muted-foreground text-xs">
+              {card.matchCard ? m.composer_match_needs_body() : m.composer_steam_needs_body()}
+            </p>
           )}
         </div>
       )}
@@ -407,7 +417,7 @@ export function ComposerForm({
       )}
 
       <div className="border-border flex flex-wrap items-center justify-between gap-3 border-t pt-3">
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {onAttachmentsChange && (
             <ComposerMediaDialog
               disabled={
@@ -419,16 +429,19 @@ export function ComposerForm({
               onSelect={(files) => void handleAttachmentSelection(files)}
             />
           )}
-          {onAttachmentsChange && (
-            <ComposerMatchDialog
-              disabled={isPending}
-              hasVideo={selectedVideo !== null || videoIsValidating}
-              onSelect={(next) => {
-                setMatchDraft(next);
-                setAttachmentError(null);
-              }}
-            />
-          )}
+          {onAttachmentsChange &&
+            (["riot", "steam"] as const).map((provider) => (
+              <ComposerCardDialog
+                key={provider}
+                provider={provider}
+                disabled={isPending}
+                hasVideo={selectedVideo !== null || videoIsValidating}
+                onSelect={(next) => {
+                  setCardDraft(next);
+                  setAttachmentError(null);
+                }}
+              />
+            ))}
           {toolbarExtra}
         </div>
         <div className="ml-auto flex items-center gap-3">

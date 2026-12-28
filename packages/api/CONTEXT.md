@@ -65,7 +65,7 @@ error-code enum for it.
 - **Services arrive on `Context`, never as module globals** (`ApiServices` in
   `src/context.ts`): database, rate limiter, object storage, video uploads, job
   dispatcher, link transport, email sender, message notifier, push public key,
-  web origin, appeal-token and match-card-token signers. The HTTP entrypoint binds them; tests substitute them.
+  web origin, appeal-token, match-card-token and Steam-game-card-token signers. The HTTP entrypoint binds them; tests substitute them.
 
 ## Start here
 
@@ -149,7 +149,7 @@ error-code enum for it.
   Gaming answers a newer revision, only the link's own revision is raised, and only while it is
   lower, so the trigger queues whatever Core holds by then. `NOT_FOUND` is only counted (`missing`): the
   owner has to unlink and sign in again. A link in `endedLinkIds` ended in Gaming, by an opt-out: it is
-  deleted, its `post_match_card` rows cascade, and the `unlinked` intent that the delete's trigger queues
+  deleted, its `post_match_card` and `post_steam_game_card` rows cascade, and the `unlinked` intent that the delete's trigger queues
   goes in the same transaction. That runs before the orphan guard and after an incomplete listing, because
   Gaming names an ended link for 90 days only (the frozen contract's comment still says seven), under a guard of its own with the same limits, measured
   against all of Core's links. Any other failure throws `GamingUnavailableError` before the
@@ -197,10 +197,16 @@ error-code enum for it.
 - **A post shows a Riot match from its own row, never from Gaming.** `src/match-card.ts` owns the
   card's shape by `version`, the signed token, the read beside the attachments and the insert.
   `createMatchCardToken` (`src/gaming-matches.ts`) asks Gaming and signs; `createPost` verifies the token and
-  `publishPost` inserts the card after `activeRiotLink` holds the link `FOR KEY SHARE`. A new post reader takes
+  `publishPost` inserts the card after `activeGamingLink` holds the link `FOR KEY SHARE`. A new post reader takes
   `postMatchCardSelection()` with `postAttachments`, under the same owner columns, so both hide together. The
   token does not count as content, in `checkPostCreate` as in `editPost`, because the card can go before the post.
   Moderation views and notifications have no `matchCard`. `rest-match-cards.int.test.ts` covers every surface.
+- **A post shows a Steam game under the same rules**, from `src/steam-game-card.ts` (`createSteamGameCardToken` in
+  `src/gaming-accounts.ts` asks Gaming and signs; `rest-steam-game-cards.int.test.ts`). Three things differ. The insert holds the
+  link `FOR SHARE`, not `FOR KEY SHARE`: turning achievements off must wait for the card, or its trigger misses the counts. A card
+  with counts is refused unless the consent to achievements is active at the insert, whenever it was signed. The page and cover are read live from the catalog through `igdb_id`; `createPost`
+  reads them for its answer before it publishes, so a failed read cannot answer an error for a published post. Change `STEAM_GAME_CARD_CONSENT_VERSION` when the
+  text `composer_steam_consent` changes meaning. A post has one card at most, a match or a game.
 - **Steam achievements are on only while `achievements_consented_at` is set.** `updateGamingAccount` writes
   it with `ACHIEVEMENTS_CONSENT_VERSION` (change that when the text `settings_gaming_achievements_consent`
   changes meaning) and never calls Gaming: the trigger queues it. `gaming-sync.ts` and

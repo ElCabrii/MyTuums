@@ -106,6 +106,7 @@ export function makePost(overrides: Partial<Post> = {}): Post {
     private: false,
     ...overrides,
     matchCard: overrides.matchCard ?? null,
+    steamGameCard: overrides.steamGameCard ?? null,
     parent: overrides.parent ?? null,
     parentPrivate: overrides.parentPrivate ?? false,
     quoted: overrides.quoted ?? null,
