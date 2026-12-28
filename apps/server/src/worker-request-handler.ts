@@ -8,7 +8,11 @@ import {
 import { isPublicMediaKey } from "@my-tuums/api/image";
 import { AppError, restErrorBody } from "@my-tuums/api/errors";
 import { getClientIp } from "@my-tuums/auth/client-ip";
-import { CROSS_SITE_WRITE_MESSAGE, isCrossSiteWrite } from "@my-tuums/api/rest/csrf";
+import {
+  CROSS_SITE_WRITE_MESSAGE,
+  hasSessionCookie,
+  isCrossSiteWrite,
+} from "@my-tuums/api/rest/csrf";
 import { MAINTENANCE_MESSAGE, MAINTENANCE_RETRY_AFTER_SECONDS } from "@my-tuums/api/maintenance";
 import type { RateLimiter, RateLimitPolicy } from "@my-tuums/api/rate-limit";
 import {
@@ -80,16 +84,6 @@ const CLIENT_ERROR_BUDGET: RateLimitPolicy = {
 };
 const clientAddress = z.union([z.ipv4(), z.ipv6()]);
 const restAppealPath = "/api/v1/appeals";
-
-/** Better Auth trims a cookie's name, so whitespace before the `=` must count here too. */
-export function hasSessionCookie(headers: Headers): boolean {
-  return (
-    headers
-      .get("cookie")
-      ?.split(";")
-      .some((part) => /^(?:__Secure-)?better-auth\.session_token\s*=/.test(part.trim())) ?? false
-  );
-}
 
 export function hasBearer(headers: Headers): boolean {
   return /^bearer\s/i.test(headers.get("authorization") ?? "");

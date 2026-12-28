@@ -211,6 +211,12 @@ it("accepts a native login only as a bearer token, never as the browser's cookie
     });
   }
   expect.soft(await expiry(), "a refused login is not extended").toBe(aged);
+  // Exempt on purpose: a native login may read itself, whichever way it is sent.
+  const exempt = await worker.fetch("/api/auth/get-session", {
+    headers: { cookie: `${name}=${token}` },
+  });
+  expect(exempt.status).toBe(200);
+  expect(await exempt.json()).toMatchObject({ session: { clientPlatform: "ios" } });
 
   const bearer = { headers: { authorization: `Bearer ${token}` } };
   const own = await worker.fetch("/api/auth/get-session", bearer);

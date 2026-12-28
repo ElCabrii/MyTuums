@@ -21,16 +21,13 @@ import {
   reportBackendFailure,
   safeErrorDetails,
 } from "@my-tuums/observability";
+import { hasSessionCookie } from "@my-tuums/api/rest/csrf";
 import { createWorkerRest } from "@my-tuums/api/rest/server";
 import { createAccessVerifier } from "../src/access.js";
 import { createPublicHeadTransform } from "../src/public-heads.js";
 import { createWorkerDocumentTransform } from "../src/worker-document.js";
 import { workerResponseHeaders } from "../src/worker-response-headers.js";
-import {
-  createWorkerRequestHandler,
-  hasBearer,
-  hasSessionCookie,
-} from "../src/worker-request-handler.js";
+import { createWorkerRequestHandler, hasBearer } from "../src/worker-request-handler.js";
 import { createWorkerMediaResolver } from "./media.js";
 
 const traceQuery = createDatabaseQueryTracer({

@@ -65,8 +65,11 @@ tests and the maintenance CLIs.
 - A native login (`session.clientPlatform`) counts only as a bearer token. Sent as the
   session cookie, the shared lookup in `worker/application.ts` reads it as signed out, before
   `slideNativeSession`, and `handleAuth` answers 403 except on `get-session` and
-  `sign-out`. `hasSessionCookie` must match every cookie spelling Better Auth reads, or
-  that 403 is skipped. Pinned by `src/native-application.test.ts`.
+  `sign-out`. So every other `/api/auth/*` request with a session cookie runs that lookup before
+  Better Auth's rate limiter, and answers a plain 500 when the database is unavailable.
+  `hasSessionCookie` (`packages/api/src/rest/csrf.ts`) must match every cookie spelling
+  Better Auth reads, or that 403 and the cross-site write check are skipped. Pinned by
+  `src/native-application.test.ts`.
 
 - Exact-host admission precedes all routes/assets. Preview requires a verified
   Access JWT; only the fixed production origin can use public mode.
