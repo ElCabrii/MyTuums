@@ -2,7 +2,7 @@ import { useEffect } from "react";
 import { useLocation, useNavigate, useRouter } from "@tanstack/react-router";
 import { useAtomValue } from "jotai";
 import { needsCompletionAtom } from "@/atoms/session";
-import { sanitizeDestination } from "@/lib/redirect";
+import { signUpDestination } from "@/lib/redirect";
 
 /** Where an incomplete session is allowed to be. */
 const ALLOWED_WITHOUT_HANDLE = new Set(["/welcome", "/privacy", "/terms", "/mentions-legales"]);
@@ -30,9 +30,8 @@ const ALLOWED_WITHOUT_HANDLE = new Set(["/welcome", "/privacy", "/terms", "/ment
  * after sign-up escape the gate.
  *
  * The page being left travels along as `?redirect=`, so finishing the sign-up
- * goes on to it: a native app's consent page, say. Home does not: it is where a
- * sign-in with no destination lands, and those end on the new profile. The
- * address is read when the effect runs, never subscribed to.
+ * goes on to it: a native app's consent page, say (`signUpDestination` has the
+ * exceptions). The address is read when the effect runs, never subscribed to.
  *
  * A hook rather than an `atomEffect`, for the same reason as
  * `use-redirect-when-signed-in.ts`: it needs the router's `navigate`, and an
@@ -52,13 +51,9 @@ export function useRequireHandle(): void {
     if (ALLOWED_WITHOUT_HANDLE.has(current)) return;
 
     // A sign-in page is no destination itself, but it carries one.
-    const destination = sanitizeDestination(href) ?? sanitizeDestination(search.redirect);
+    const redirect = signUpDestination(href) ?? signUpDestination(search.redirect);
     // `replace` so the back button doesn't bounce between the gate and the
     // page that triggered it.
-    void navigate({
-      to: "/welcome",
-      search: { redirect: destination === "/" ? undefined : (destination ?? undefined) },
-      replace: true,
-    });
+    void navigate({ to: "/welcome", search: { redirect }, replace: true });
   }, [needsCompletion, pathname, navigate, router]);
 }

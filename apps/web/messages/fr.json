@@ -1117,7 +1117,7 @@
   "video_pending_hint": "Vous seul pouvez voir cette publication en attente. Elle sera publiée lorsque votre vidéo sera prête. Vous pouvez quitter cette page.",
   "video_pending_cancel": "Annuler la publication en attente",
   "video_pending_unavailable": "Les vidéos en attente n’ont pas pu être chargées. Elles apparaîtront au retour de la connexion.",
-  "video_cancel_error": "Le post en attente n’a pas pu être annulé. Veuillez réessayer.",
+  "video_cancel_error": "La publication en attente n’a pas pu être annulée. Veuillez réessayer.",
   "notification_video_failed": "Votre vidéo n’a pas pu être traitée, donc votre publication n’a pas été mise en ligne. Veuillez créer une nouvelle publication pour réessayer.",
   "video_preview_label": "Aperçu de la vidéo",
   "video_preview_unavailable": "Votre navigateur ne peut pas afficher l’aperçu de ce fichier. Vous pouvez quand même le téléverser et le publier pour qu’il soit traité.",

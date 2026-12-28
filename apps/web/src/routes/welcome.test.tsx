@@ -65,6 +65,19 @@ describe("WelcomePage completion gate", () => {
     await waitFor(() => expect(router.state.location.href).toBe(landsOn));
   });
 
+  it.each([
+    ["the destination", NATIVE, { redirect: NATIVE }],
+    ["nothing for home", "/", {}],
+    ["nothing unsafe", "https://evil.example/", {}],
+  ])("sends a signed-out visitor to /login with %s", async (_name, redirect, search) => {
+    const { router } = await renderWithProviders(<WelcomePage />, {
+      initialPath: `/welcome?redirect=${encodeURIComponent(redirect)}`,
+    });
+
+    await waitFor(() => expect(router.state.location.pathname).toBe("/login"));
+    expect(router.state.location.search).toEqual(search);
+  });
+
   it("renders the date-of-birth form for a session without one, and names the DOB claim in the failure banner", async () => {
     vi.mocked(authClient.updateUser).mockResolvedValueOnce({
       data: null,

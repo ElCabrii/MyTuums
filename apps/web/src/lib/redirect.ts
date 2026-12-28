@@ -34,6 +34,21 @@ export function sanitizeDestination(raw: string | null | undefined): string | nu
   return raw;
 }
 
+/** Pages that need no account, whose emailed token must not be copied into another address. */
+const TOKEN_PAGE = /^\/(?:appeal|reset-password)\?(?:.*&)?token=/;
+
+/**
+ * The destination worth carrying through an unfinished sign-up, `undefined` for
+ * none. Home is none: it is where a sign-in with nowhere to go lands, and those
+ * end on the new profile. Neither is the banned screen, nor a link with a token.
+ */
+export function signUpDestination(raw: string | null | undefined): string | undefined {
+  const destination = sanitizeDestination(raw);
+  if (!destination || destination === "/" || /^\/banned(?:[?#]|$)/.test(destination))
+    return undefined;
+  return TOKEN_PAGE.test(destination) ? undefined : destination;
+}
+
 /**
  * The sanitized `?redirect=` target from the address bar — the one read every
  * sign-in handoff needs, whether it lands there from the URL bar, an OAuth

@@ -44,8 +44,9 @@ describe("useRedirectWhenSignedIn", () => {
     ["a date of birth", "/discover", { dateOfBirth: null }, { redirect: "/discover" }],
     ["a handle", "/discover", { username: null, displayUsername: null }, { redirect: "/discover" }],
     ["a handle", "https://evil.example/", { username: null, displayUsername: null }, {}],
+    ["a handle", "/", { username: null, displayUsername: null }, {}],
   ])(
-    "sends a session without %s to /welcome, taking %s along only when it is safe",
+    "sends a session without %s to /welcome, taking %s along only when it is worth keeping",
     async (_missing, redirect, signedInAs, search) => {
       const { router } = await renderWithProviders(<RedirectProbe redirect={redirect} />, {
         signedInAs,

@@ -2,7 +2,7 @@ import { useEffect } from "react";
 import { useNavigate, useRouter } from "@tanstack/react-router";
 import { useAtomValue } from "jotai";
 import { isSignedInAtom, needsDobAtom, viewerHandleAtom } from "@/atoms/session";
-import { sanitizeDestination } from "@/lib/redirect";
+import { sanitizeDestination, signUpDestination } from "@/lib/redirect";
 
 /**
  * Shared by /login and /register: someone who already has a session has no
@@ -80,7 +80,7 @@ export function useRedirectWhenSignedIn(redirectFromSearch?: string | null): voi
       // the test process.
       void navigate({
         to: "/welcome",
-        search: { redirect: redirect ?? undefined },
+        search: { redirect: signUpDestination(redirectFromSearch) },
         replace: true,
       }).catch(() => {});
     }

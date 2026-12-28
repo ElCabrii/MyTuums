@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { sanitizeDestination } from "@/lib/redirect";
+import { sanitizeDestination, signUpDestination } from "@/lib/redirect";
 
 /**
  * The `?redirect=` param round-trips through `window.location` and through
@@ -52,5 +52,23 @@ describe("sanitizeDestination", () => {
       ["/two-factor", null],
       [`/${"a".repeat(2048)}`, null],
     ]);
+  });
+});
+
+describe("signUpDestination", () => {
+  it("carries a real destination, and nothing for home, the banned screen or a token link", () => {
+    const cases = [
+      ["/native/authorize?state=a", "/native/authorize?state=a"],
+      ["/appeal?postId=post-1", "/appeal?postId=post-1"],
+      // Only a signed-in person can use this link, so it has to survive.
+      ["/settings/email?token=t0ken", "/settings/email?token=t0ken"],
+      ["/", undefined],
+      ["/banned", undefined],
+      ["/appeal?token=t0ken", undefined],
+      ["/appeal?postId=post-1&token=t0ken", undefined],
+      ["/reset-password?token=t0ken", undefined],
+      ["https://evil.example/", undefined],
+    ] as const;
+    expect(cases.map(([input]) => [input, signUpDestination(input)])).toEqual(cases);
   });
 });

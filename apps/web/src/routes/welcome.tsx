@@ -20,6 +20,7 @@ import { AtSign, Calendar, Check, Loader2 } from "lucide-react";
 import { m } from "@/paraglide/messages.js";
 import * as z from "zod/mini";
 import { pageHead } from "@/lib/document-head";
+import { signUpDestination } from "@/lib/redirect";
 
 export const Route = createFileRoute("/welcome")({
   head: () => pageHead(m.welcome_title(), m.welcome_document_description(), "/welcome"),
@@ -89,11 +90,16 @@ export function WelcomePage() {
    * while BetterAuth's first `/get-session` is still in flight, so on a cold
    * load this would fire against a session that simply hasn't arrived yet and
    * eject a signed-in person to `/login`.
+   *
+   * The destination goes along: a session can end here, midway through a native
+   * app's sign-in.
    */
   useEffect(() => {
     if (isSessionPending) return;
-    if (!isSignedIn) void navigate({ to: "/login", replace: true });
-  }, [isSessionPending, isSignedIn, navigate]);
+    if (isSignedIn) return;
+    const redirect = signUpDestination(redirectFromSearch);
+    void navigate({ to: "/login", search: { redirect }, replace: true });
+  }, [isSessionPending, isSignedIn, navigate, redirectFromSearch]);
 
   const needsHandle = useAtomValue(needsHandleAtom);
   const needsDob = useAtomValue(needsDobAtom);
