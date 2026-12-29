@@ -35,7 +35,9 @@ with interaction controls replaced by a sign-in link.
   reports the email address as unverified; the person is told to verify it with
   the provider and sign in again.
 - **Google One Tap.** _Configuration-dependent_ on `VITE_GOOGLE_CLIENT_ID`;
-  it is offered only to visitors who have had a session before.
+  it is offered only to visitors who have had a session before. Closing the prompt
+  shows nothing; once an account is picked, a refused sign-in says why in the
+  sign-in form, and a banned account goes to `/banned`.
 - OAuth sign-ups arrive without a handle or date of birth, so `/welcome`
   claims both before the account can be used, then goes on to the page the
   person was opening (a native app's consent page included), or to their new

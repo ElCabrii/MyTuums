@@ -155,7 +155,7 @@ async function checkSettings(
       sql`select link.link_id as "linkId", link.revision,
           link.public_stats_profile as "publicProfile",
           link.achievements_consented_at is not null as "syncAchievements",
-          coalesce(owner.banned, false) or owner.deletion_requested_at is not null as paused
+          owner.banned or owner.deletion_requested_at is not null as paused
         from user_gaming_account link join "user" owner on owner.id = link.user_id
         where link.link_id > ${after ?? ""}
           and not exists (select 1 from gaming_sync_intent where link_id = link.link_id)

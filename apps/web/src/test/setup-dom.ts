@@ -1,6 +1,9 @@
+import { createElement } from "react";
 import { afterEach } from "vitest";
 import { createInMemoryStorage } from "./memory-storage";
 import { resetBetweenFiles } from "./reset-between-files";
+
+const isFirstFileInWorker = !globalThis.__pristine;
 
 /**
  * Setup for the `dom` Vitest project ("*.test.tsx" plus the "*.dom.test.ts"
@@ -109,8 +112,20 @@ if (!globalThis.matchMedia) {
  * tests; nothing in this project runs without them.
  */
 await import("@testing-library/jest-dom/vitest");
-const { cleanup } = await import("@testing-library/react");
+const { cleanup, render, screen } = await import("@testing-library/react");
 afterEach(() => cleanup());
+
+/**
+ * A worker's first render, role query and click load and compile React, jsdom's
+ * stylesheet and user-event: up to ten times the cost of the next ones. Paid
+ * here, it does not count against the 5 s limit of whichever test comes first.
+ */
+if (isFirstFileInWorker) {
+  const { default: userEvent } = await import("@testing-library/user-event");
+  render(createElement("button", { type: "button" }, "warm-up"));
+  await userEvent.setup().click(screen.getByRole("button", { name: "warm-up" }));
+  cleanup();
+}
 
 /**
  * The `localStorage` shim above has no per-test lifetime of its own, so a

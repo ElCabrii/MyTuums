@@ -109,6 +109,8 @@ const oauthErrorMessages = {
   state_mismatch: () => m.auth_oauth_expired(),
   state_not_found: () => m.auth_oauth_expired(),
   state_invalid: () => m.auth_oauth_expired(),
+  // Not a redirect code: `lib/one-tap.ts` gives it to a 429, which has none.
+  too_many_requests: () => m.api_error_too_fast(),
   // The stopgap for issue #74: `/login` navigates straight to `/banned` on
   // this code (see `login.tsx`) rather than ever calling `localizeOAuthError`
   // with it, so this entry only fires if some future path still falls

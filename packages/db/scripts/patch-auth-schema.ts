@@ -1,6 +1,6 @@
-// Preserve the Postgres design's timestamptz(3), defaults, the account unique
-// index and the account-deletion purge index on the user table; refuse non-Postgres
-// output and the unused database rate-limit table.
+// Preserve the Postgres design's timestamptz(3), defaults, NOT NULL on user.banned,
+// the account unique index and the account-deletion purge index on the user table;
+// refuse non-Postgres output and the unused database rate-limit table.
 
 import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -48,6 +48,11 @@ body = body.replace(
   '  index,\n} from "drizzle-orm/pg-core";',
   '  index,\n  uniqueIndex,\n} from "drizzle-orm/pg-core";',
 );
+// The admin plugin declares `banned` optional and has no option to change that. "Not banned" must
+// be false only: under a NULL, `not bannedOf(user)` is NULL and hides the account.
+const banned = 'banned: boolean("banned").default(false),';
+if (!body.includes(banned)) throw new Error("Expected generated user.banned column");
+body = body.replace(banned, 'banned: boolean("banned").default(false).notNull(),');
 // The purge and the reminder walk only accounts waiting for deletion, so the
 // index holds just those rows (the generator cannot express a partial index).
 body = body.replace(

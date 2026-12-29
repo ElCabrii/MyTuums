@@ -1730,6 +1730,35 @@ describe("sessions, passkeys and linked accounts", () => {
     ).rejects.toMatchObject({ body: { code: "BANNED_USER" } });
   });
 
+  // `user.banned` is NOT NULL, but Better Auth declares the field optional: an upgrade that wrote
+  // null for "not banned" would break these paths (issue #577).
+  it("Better Auth writes banned as true or false on sign-up, ban, unban and an expired ban", async () => {
+    const { email } = await signUp();
+    const userId = await idOf(email);
+    const banned = async () => {
+      const [row] = await db
+        .select({ banned: user.banned, banExpires: user.banExpires })
+        .from(user)
+        .where(eq(user.id, userId));
+      return row;
+    };
+    expect(await banned()).toEqual({ banned: false, banExpires: null });
+
+    const admin = await signUp();
+    await db.update(user).set({ role: "admin" }).where(eq(user.email, admin.email));
+    await auth.api.banUser({ body: { userId }, headers: admin.headers });
+    expect(await banned()).toEqual({ banned: true, banExpires: null });
+    await auth.api.unbanUser({ body: { userId }, headers: admin.headers });
+    expect(await banned()).toEqual({ banned: false, banExpires: null });
+
+    await db
+      .update(user)
+      .set({ banned: true, banExpires: new Date(Date.now() - 1000) })
+      .where(eq(user.id, userId));
+    await auth.api.signInEmail({ body: { email, password: PASSWORD } });
+    expect(await banned()).toEqual({ banned: false, banExpires: null });
+  });
+
   it("keeps session expiry to the millisecond", async () => {
     const { email, headers } = await signUp();
 

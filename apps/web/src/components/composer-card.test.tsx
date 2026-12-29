@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { RestApiError } from "@/api/rest-client";
@@ -11,6 +11,9 @@ import {
 } from "@/atoms/post-card-draft";
 import { videoDraftAtomFamily } from "@/atoms/video-upload";
 import { PostComposer } from "@/components/post-composer";
+// The picker loads these two on demand. Loaded here, their compilation is not timed as part of a test.
+import "@/components/composer-steam-games";
+import "@/components/riot-matches";
 import { queryClient } from "@/lib/query-client";
 import { store } from "@/lib/store";
 import { m } from "@/paraglide/messages.js";
@@ -18,6 +21,15 @@ import { lolMatch, postMatch } from "@/test/match-fixtures";
 import { steamGame } from "@/test/steam-fixtures";
 import { installPostRest, postRest } from "@/test/post-rest";
 import { renderWithProviders } from "@/test/render";
+
+// The selected video's preview watches its place on screen.
+vi.stubGlobal(
+  "IntersectionObserver",
+  class {
+    observe() {}
+    disconnect() {}
+  },
+);
 
 /** What the gaming routes answer in this file, and what they were asked. */
 let accounts: { linkId: string; provider: "steam" | "riot"; displayName: string }[];
@@ -87,6 +99,12 @@ const addMatch = () => screen.findByRole("button", { name: m.composer_match_add(
 const publishButton = () => screen.getByRole("button", { name: m.post_action() });
 const sentTokens = () => postRest.create.mock.calls.map(([{ body }]) => body["matchCardToken"]);
 
+/** Pasted, not typed: each key re-renders the whole composer, and no test here is about keys. */
+async function write(user: ReturnType<typeof userEvent.setup>, text: string) {
+  await user.click(screen.getByRole("textbox"));
+  await user.paste(text);
+}
+
 async function chooseMatch(user: ReturnType<typeof userEvent.setup>) {
   await user.click(await addMatch());
   const dialog = await screen.findByRole("dialog", { name: m.composer_match_add() });
@@ -136,7 +154,7 @@ describe("a match in the composer", () => {
     expect(publishButton()).toBeDisabled();
     expect(screen.getByText(m.composer_match_needs_body())).toBeInTheDocument();
 
-    await user.type(screen.getByRole("textbox"), "What a game");
+    await write(user, "What a game");
     expect(screen.queryByText(m.composer_match_needs_body())).toBeNull();
     await user.click(publishButton());
     await waitFor(() => expect(screen.queryByText("Wukong")).toBeNull());
@@ -150,7 +168,7 @@ describe("a match in the composer", () => {
     await renderComposer();
     const user = userEvent.setup();
     await chooseMatch(user);
-    await user.type(screen.getByRole("textbox"), "Just words");
+    await write(user, "Just words");
     await user.click(screen.getByRole("button", { name: m.composer_match_remove() }));
     expect(screen.queryByText("Wukong")).toBeNull();
     await user.click(publishButton());
@@ -162,7 +180,7 @@ describe("a match in the composer", () => {
     await renderComposer();
     const user = userEvent.setup();
     await chooseMatch(user);
-    await user.type(screen.getByRole("textbox"), "Slow typing");
+    await write(user, "Slow typing");
     await user.click(publishButton());
     await waitFor(() => expect(screen.queryByText("Wukong")).toBeNull());
     expect(sentTokens()).toEqual(["token-1", "token-2"]);
@@ -184,7 +202,7 @@ describe("a match in the composer", () => {
     const user = userEvent.setup();
     await chooseMatch(user);
     then();
-    await user.type(screen.getByRole("textbox"), "Still here");
+    await write(user, "Still here");
     await user.click(publishButton());
     expect(await screen.findByRole("alert")).toHaveTextContent(m.composer_match_dropped());
     expect(sentTokens()).toEqual(tokens);
@@ -309,7 +327,7 @@ describe("a Steam game in the composer", () => {
     expect(screen.queryByRole("link", { name: "Half-Life" })).toBeNull();
     expect(screen.getByText(m.composer_steam_needs_body())).toBeInTheDocument();
 
-    await user.type(screen.getByRole("textbox"), "Again");
+    await write(user, "Again");
     await user.click(publishButton());
     await waitFor(() => expect(screen.queryByText("Half-Life")).toBeNull());
     expect(sentGameTokens()).toEqual(["token-2", "token-3"]);

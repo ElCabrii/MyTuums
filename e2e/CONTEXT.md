@@ -63,8 +63,9 @@ See [../TESTING_STRATEGY.md](../TESTING_STRATEGY.md).
   to an unrelated developer process. The setup process, authentication project,
   each browser worker and the backend dispose their own registry clients.
 - The test Worker supplies a synthetic signed Access assertion and edge IP to
-  the real application boundary. Certificate lookup and synthetic Stream upload creation are the only permitted
-  outbound requests; both are fulfilled locally. This models an already-authenticated Access visitor;
+  the real application boundary. Certificate lookup, synthetic Stream upload creation and Discord's token and
+  profile routes (always the same person, with an unverified address) are the only permitted
+  outbound requests; all are fulfilled locally. This models an already-authenticated Access visitor;
   production-entrypoint tests separately prove missing/invalid assertions fail.
 - `GAMING_API` is a real service binding, answered over RPC by `fakeGaming`, the fake
   the API suites use (`GamingFixture` in `../apps/server/worker/tests/e2e-stream.ts`).

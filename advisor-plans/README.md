@@ -65,14 +65,10 @@ Status values: TODO | IN PROGRESS | DONE | BLOCKED (with one-line reason) | REJE
   total, and that a notice older than a day is dropped: raise the batch when
   the delivery summary shows it full.
 - **Web tests can still time out on a very busy machine** (tests, S, investigate).
-  With the four-worker cap, one of two full runs at a load above 20 on 16 cores
-  still failed four tests, among them `composer-pending.test.tsx` and
-  `gaming-callback-page.test.tsx`; the other run passed.
-- **Refused provider sign-ins** (auth): the refused link from Settings (#534) is
-  not verified end to end, because no local stack has a synthetic OAuth provider.
-  A refused Google One Tap sign-in stays silent on screen (owner decision pending).
-- **`user.banned` is nullable**, which is why two spellings of "not banned" exist
-  (plan 020). NOT NULL needs a migration and the owner's approval.
+  Since #577 the composer tests are clearly faster, the heaviest single one taking about half the CPU
+  time, and every file, `gaming-callback-page` included, shares the one-time warm-up in
+  `apps/web/src/test/setup-dom.ts`. A test that opens a dialog and a select can still pass 5 seconds
+  when eight busy loops share its two cores.
 
 ## Done outside the numbered plans
 
@@ -102,6 +98,8 @@ Status values: TODO | IN PROGRESS | DONE | BLOCKED (with one-line reason) | REJE
   - Two likes crossing one badge limit are covered by `post-reactions.concurrent.int.test.ts`,
     moved out of `posts.concurrent.int.test.ts`, which already had the test.
 
+- Refused provider sign-ins (#577): a refused Google One Tap sign-in says why on the sign-in page, and
+  the refused link from Settings (#534) runs end to end against a synthetic Discord.
 - D1 copy tooling, frozen migrations and remaining fixtures removed; the owner waived the retention gate.
 
 - REST layout consistency (done): games, search, notifications, push and users moved to `rest/<area>/{contract,routes,wire}.ts`, matching the other areas; the shared user card is `packages/api/src/rest/user-card.ts`; three REST suites use `packages/api/src/testing/rest.ts`'s `restRequest`, and the other three keep their own wiring on purpose (games captures failure events, moderation and posts run on the anonymous test services). OpenAPI is byte-identical.

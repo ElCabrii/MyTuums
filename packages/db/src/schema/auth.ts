@@ -33,7 +33,7 @@ export const user = pgTable(
     username: text("username").unique(),
     displayUsername: text("display_username"),
     role: text("role"),
-    banned: boolean("banned").default(false),
+    banned: boolean("banned").default(false).notNull(),
     banReason: text("ban_reason"),
     banExpires: timestamp("ban_expires", { withTimezone: true, precision: 3, mode: "date" }),
     twoFactorEnabled: boolean("two_factor_enabled").default(false),

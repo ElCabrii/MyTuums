@@ -220,8 +220,8 @@ maintenance. Everything in it is untrusted: anyone can forge a report, and a for
   `packages/auth/src/social.ts`) runs before the `user` row is written and
   acts only on `create-user`, so a refusal leaves no `user` or `account` row,
   sends no email and issues no session; the browser lands on the sign-in page
-  with `?error=provider_email_unverified` (Google One Tap fails silently, the
-  Google button shows the message). Better Auth takes `emailVerified` from the
+  with `?error=provider_email_unverified` (Google One Tap, which does not leave the
+  page, shows the same message there). Better Auth takes `emailVerified` from the
   provider's claim (Google: the ID token's `email_verified`) and treats a
   missing claim as unverified. A returning person (provider account already
   linked), a link made from Settings, password sign-up, and a Discord or

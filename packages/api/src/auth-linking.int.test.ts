@@ -178,7 +178,9 @@ async function signInThrough(
 }
 
 const rowsFor = async (provider: string, accountId: string, email: string | null) => ({
-  users: email ? await db.select({ id: user.id }).from(user).where(eq(user.email, email)) : [],
+  users: email
+    ? await db.select({ id: user.id, banned: user.banned }).from(user).where(eq(user.email, email))
+    : [],
   accounts: await db
     .select({ id: account.id })
     .from(account)
@@ -218,6 +220,7 @@ describe("first sign-up through a provider", () => {
       expect(result.hasSession).toBe(true);
       const rows = await rowsFor(provider, result.accountId, email);
       expect([rows.users.length, rows.accounts.length]).toEqual([1, 1]);
+      expect(rows.users[0].banned).toBe(false);
       expect(authEmails.filter((mail) => mail.to === email)).toEqual([]);
     },
   );
