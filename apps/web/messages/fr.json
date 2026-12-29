@@ -653,7 +653,7 @@
   "moderation_dismiss_error": "Impossible de classer le dossier.",
   "moderation_dismiss_done": "Dossier classé — les auteurs des signalements ont été prévenus.",
   "moderation_dismiss_title": "Classer sans agir",
-  "moderation_case_removed_badge": "Supprimé",
+  "moderation_case_removed_badge": "Supprimée",
   "moderation_case_suspended_until": "Suspendu jusqu'au {date}",
   "moderation_case_banned_badge": "Banni",
   "moderation_case_joined": "Inscrit en {date}",
