@@ -65,8 +65,10 @@ Status values: TODO | IN PROGRESS | DONE | BLOCKED (with one-line reason) | REJE
   total, and that a notice older than a day is dropped: raise the batch when
   the delivery summary shows it full.
 - **Web tests can still time out on a very busy machine** (tests, S, investigate).
-  The composer tests seen failing cost a third less CPU since #577, but a test that opens a dialog
-  and a select can still pass 5 seconds when eight busy loops share its two cores.
+  Since #577 the composer tests are clearly faster, the heaviest single one taking about half the CPU
+  time, and every file, `gaming-callback-page` included, shares the one-time warm-up in
+  `apps/web/src/test/setup-dom.ts`. A test that opens a dialog and a select can still pass 5 seconds
+  when eight busy loops share its two cores.
 - **`user.banned` is nullable**, which is why two spellings of "not banned" exist
   (plan 020). NOT NULL needs a migration and the owner's approval.
 

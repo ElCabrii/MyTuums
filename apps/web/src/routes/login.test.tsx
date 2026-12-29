@@ -8,13 +8,6 @@ import { authClient, installTestAuthClient } from "@/lib/auth-client";
 import { stampReturningVisitor } from "@/lib/returning-visitor";
 import { m } from "@/paraglide/messages.js";
 
-// Before the imports: One Tap's client keeps the `fetch` it finds when it loads.
-const answer = vi.hoisted(() => {
-  const answer = vi.fn<typeof fetch>();
-  vi.stubGlobal("fetch", answer);
-  return answer;
-});
-
 /**
  * Regression coverage for issue #74: a banned sign-in must land on `/banned`
  * instead of the generic `?error=` banner, on every entry path that can
@@ -90,6 +83,8 @@ describe("LoginPage — banned account routing (issue #74)", () => {
 
 // Which failures are reported at all is `one-tap.dom.test.ts`'s. One test: a document prompts once.
 it("shows why a One Tap sign-in was refused, and sends a banned account to /banned (issue #577)", async () => {
+  const answer = vi.fn<typeof fetch>();
+  vi.stubGlobal("fetch", answer);
   const initialize =
     vi.fn<(options: { callback: (answer: { credential: string }) => void }) => void>();
   Object.assign(window, {

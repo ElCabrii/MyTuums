@@ -48,21 +48,32 @@ it.each([
   await vi.waitFor(() => expect(onRefused.mock.calls).toEqual([[reason]]));
 });
 
-it("reports a sign-in whose answer never came", async () => {
+const dismiss = (reason: string) =>
+  google.prompt.mock.lastCall?.[0]({
+    isDismissedMoment: () => true,
+    getDismissedReason: () => reason,
+  });
+
+// Google does not promise which of the two it calls first.
+it.each([
+  ["the account", [pickAccount, () => dismiss("credential_returned")]],
+  ["the closed prompt", [() => dismiss("credential_returned"), pickAccount]],
+])("reports a lost connection once when Google announces %s first", async (_first, moments) => {
   request.mockRejectedValue(new TypeError("Failed to fetch"));
   await prompt();
   await vi.waitFor(() => expect(google.prompt).toHaveBeenCalled());
-  pickAccount();
-  await vi.waitFor(() => expect(onRefused.mock.calls).toEqual([[""]]));
+  for (const moment of moments) {
+    moment();
+    await new Promise((resolve) => setTimeout(resolve));
+  }
+  expect(request).toHaveBeenCalledOnce();
+  expect(onRefused.mock.calls).toEqual([[""]]);
 });
 
 it("says nothing when the person closes the prompt", async () => {
   await prompt();
   await vi.waitFor(() => expect(google.prompt).toHaveBeenCalled());
-  google.prompt.mock.lastCall?.[0]({
-    isDismissedMoment: () => true,
-    getDismissedReason: () => "cancel_called",
-  });
+  dismiss("cancel_called");
   await new Promise((resolve) => setTimeout(resolve));
   expect(onRefused).not.toHaveBeenCalled();
   expect(request).not.toHaveBeenCalled();

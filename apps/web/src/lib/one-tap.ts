@@ -76,25 +76,30 @@ export function promptOneTap(onRefused: (reason: string) => void): void {
   // gate recorded survives a One Tap sign-in too.
   const destination = postSignInDestination();
 
-  // The plugin's only request carries the picked account, so a rejection before
-  // it is a prompt that never worked, and one after it is a lost sign-in.
-  let accountPicked = false;
-
   void oneTapAuthClient
     .oneTap(
       { callbackURL: destination ?? "/" },
       {
-        onRequest: () => {
-          accountPicked = true;
+        // The plugin's only request carries the picked account, so a failure here is
+        // a lost sign-in. The promise below cannot tell: Google may announce
+        // `credential_returned` first, and the plugin resolves it on that.
+        customFetchImpl: async (...request: Parameters<typeof fetch>) => {
+          try {
+            return await fetch(...request);
+          } catch (cause) {
+            onRefused("");
+            throw cause;
+          }
         },
         // Most refusals are a bare message ("account not linked"), with no code.
-        onError: ({ error }: { error: { code?: string; message?: string } }) =>
-          onRefused(error.code ?? error.message ?? ""),
+        onError: ({ error }: { error: { status: number; code?: string; message?: string } }) =>
+          onRefused(
+            error.status === 429 ? "too_many_requests" : (error.code ?? error.message ?? ""),
+          ),
       },
     )
     .catch((cause: unknown) => {
       // A dismissal resolves. A warning only: a content blocker stops the script too.
       reportClientError({ level: "warn", area: "auth", action: "one_tap_failed", error: cause });
-      if (accountPicked) onRefused("");
     });
 }
