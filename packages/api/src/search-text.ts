@@ -32,11 +32,12 @@ export function containsText(column: SQLWrapper, query: string) {
  * only answers `LIKE`. Escape after the fold, never before, because the fold turns `％` into `%`.
  * The query gets no sub-select: the planner must see the pattern to know how common it is.
  *
- * The index needs three letters or digits in a row. Without them it would hand over every post
- * and be slower than no index, so those searches keep `containsText`.
+ * The index needs three letters or digits in a row, each with any combining marks. Without them it
+ * would hand over every post and be slower than no index, so those searches keep `containsText`.
+ * `\p{Nd}` and not `\p{N}`: the index ignores `²` and `①`.
  */
 export function containsPostText(content: SQLWrapper, query: string) {
-  if (query.includes("\u0000") || !/[\p{L}\p{Nd}]{3}/u.test(query)) {
+  if (query.includes("\u0000") || !/(?:[\p{L}\p{Nd}]\p{M}*){3}/u.test(query)) {
     return containsText(content, query);
   }
   return sql`public.mytuums_search_fold(${content}) like

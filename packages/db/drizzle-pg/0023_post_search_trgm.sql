@@ -8,7 +8,7 @@ CREATE EXTENSION IF NOT EXISTS pg_trgm;
 
 -- An index needs IMMUTABLE. The body is unchanged and names its dictionary, so a result only
 -- changes with the accent rules or the Unicode tables of Postgres itself: after a major upgrade,
--- or a migration that changes the fold, `reindex index post_search_idx`.
+-- or a migration that changes the fold, `reindex index post_search_idx`, then `analyze post`.
 ALTER FUNCTION public.mytuums_search_fold(text) IMMUTABLE;
 --> statement-breakpoint
 

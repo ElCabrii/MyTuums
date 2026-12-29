@@ -17,6 +17,21 @@ it.each(SEARCH_TEXT_CASES)(
   },
 );
 
+// Without three of them the index hands over every post, which is slower than not using it.
+it.each([
+  ["abc", true],
+  ["e\u0301e\u0301e\u0301", true],
+  ["हिन्दी", true],
+  ["ab", false],
+  ["a\u0301\u0301", false],
+  ["²³¹", false],
+])("post text %j has the three letters or digits the index needs: %s", async (query, indexed) => {
+  const plan = await db.execute<{ "QUERY PLAN": string }>(
+    sql`explain (costs off) select 1 from post where ${containsPostText(sql`content`, query)}`,
+  );
+  expect(plan.rows.some((row) => row["QUERY PLAN"].includes("~~"))).toBe(indexed);
+});
+
 it("handles use a literal lowercase prefix, with no substring or wildcard expansion", async () => {
   const rows = await selectRows<{ matching: number; wildcard: number; substring: number }>(
     db,

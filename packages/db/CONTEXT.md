@@ -171,7 +171,7 @@ is both: the generated index needs the hand-written function above it. So is
 **`post_search_idx` and `post_search_stats` go together.** Drizzle Kit does not see the
 statistics, so a migration that rebuilds `post` or changes the indexed expression must
 create them again and `ANALYZE post`, or a search for a common word reads every match. One
-that changes what `mytuums_search_fold` returns must also `reindex index post_search_idx`.
+that changes what `mytuums_search_fold` returns must also `reindex index post_search_idx`, then `ANALYZE post`.
 
 `scripts/migrate.ts` runs them under a 10-second `lock_timeout`: every later query
 on a table waits behind a blocked schema change, so a migration stuck behind a long

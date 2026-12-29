@@ -377,8 +377,16 @@ MIGRATION_DATABASE_URL=... pnpm db:grant --app-role=pscale_api_ebowcjhh0opt --en
 MIGRATION_DATABASE_URL=... pnpm db:grant --app-role=mytuums_production_app --environment=production
 ```
 
-After a major Postgres upgrade, run `reindex index concurrently post_search_idx` as the
-migration login: the index stores text folded by Postgres's accent rules and Unicode tables.
+After a major Postgres upgrade, run both of these as the migration login:
+
+```sql
+reindex index concurrently public.post_search_idx;
+analyze public.post;
+```
+
+The index stores text folded by Postgres's accent rules and Unicode tables. The upgrade does not
+carry over the contents of `post_search_stats`, and until the `analyze` a search for a common word
+reads every match (3 → 78 ms with 100,000 posts).
 
 `pnpm db:grant` refuses a pooled address, asks the operator to type the
 database host, and is idempotent; rerunning it changes nothing. A later
