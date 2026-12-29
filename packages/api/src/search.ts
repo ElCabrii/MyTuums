@@ -6,7 +6,12 @@ import { z } from "zod";
 import { SEARCH_PAGE_SIZE, SEARCH_PAGE_SIZE_MAX, SEARCH_QUERY_MAX_LENGTH } from "./constants.js";
 import { createCursorCodec } from "./cursor.js";
 import { keysetPage } from "./pagination.js";
-import { containsText, foldHandleQuery, matchesUsernamePrefix } from "./search-text.js";
+import {
+  containsPostText,
+  containsText,
+  foldHandleQuery,
+  matchesUsernamePrefix,
+} from "./search-text.js";
 import { gameMentionsFor, matchesGameQuery } from "./games.js";
 import { postSelection } from "./posts.js";
 import { publicUserColumns, viewerHasRequested, viewerIsFollowing } from "./users.js";
@@ -136,7 +141,7 @@ export async function searchPosts(
 
   const limit = Math.min(args.limit ?? SEARCH_PAGE_SIZE, SEARCH_PAGE_SIZE_MAX);
   const filters = [
-    containsText(post.content, args.q),
+    containsPostText(post.content, args.q),
     isNull(post.parentId),
     isNull(post.removedAt),
     isNull(post.deletedAt),

@@ -4,6 +4,7 @@ import * as pgSchema from "@my-tuums/db/schema";
 import type { PgDatabase } from "@my-tuums/db";
 import { createPgTestDatabase, type PgTestDatabase } from "@my-tuums/db/testing";
 import { listPosts, type PostListInput } from "./posts.js";
+import { searchPosts } from "./search.js";
 
 /**
  * 30,000 posts and the planner's own answer for every main list: the
@@ -89,10 +90,14 @@ afterAll(async () => {
 async function listAndExplain(input: PostListInput) {
   captured.length = 0;
   await listPosts(logged, { ...input, viewerId: "u-1" });
+  return explainCaptured(JSON.stringify(input));
+}
+
+async function explainCaptured(label: string) {
   const postQueries = captured.filter(
     (entry) => entry.query.includes('from "post"') || entry.query.includes('join "post"'),
   );
-  expect(postQueries.length, JSON.stringify(input)).toBeGreaterThan(0);
+  expect(postQueries.length, label).toBeGreaterThan(0);
 
   const plans: string[] = [];
   for (const entry of postQueries) {
@@ -116,6 +121,27 @@ it("the chronological home feeds walk post_created_idx", async () => {
   for (const feed of ["global", "following"] as const) {
     const plan = await listAndExplain({ feed, limit: 20 });
     expect(plan, feed).not.toMatch(/Seq Scan on post( |$)/);
+  }
+});
+
+// Issue #574. A common word on the index fetches and sorts every match: without the statistics of
+// migration 0023 (`post_search_stats`, which drizzle-kit cannot see) that is the plan it gets.
+it("a text search uses post_search_idx for a rare word only", async () => {
+  const search = async (q: string) => {
+    captured.length = 0;
+    await searchPosts(logged, { q, viewerId: "u-1" });
+    return explainCaptured(q);
+  };
+  for (const q of ["29999", "nothing"]) expect(await search(q)).toContain("on post_search_idx");
+  expect(await listAndExplain({ feed: "global", q: "29999", limit: 20 })).toContain(
+    "on post_search_idx",
+  );
+
+  // "é" has no three letters in a row, so the index could only hand over every post.
+  for (const q of ["post", "é"]) {
+    const plan = await search(q);
+    expect(plan).not.toContain("post_search_idx");
+    expect(plan).toContain("post_created_idx");
   }
 });
 

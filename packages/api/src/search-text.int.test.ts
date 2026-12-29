@@ -2,19 +2,35 @@ import { expect, it } from "vitest";
 import { sql } from "drizzle-orm";
 import { db } from "./testing/runtime.js";
 import { selectRows } from "./testing/harness.js";
-import { containsText, matchesUsernamePrefix } from "./search-text.js";
+import { containsPostText, containsText, matchesUsernamePrefix } from "./search-text.js";
 import { SEARCH_TEXT_CASES } from "./search-text.cases.js";
 
 it.each(SEARCH_TEXT_CASES)(
   "text %j with literal query %j matches %s",
   async (text, query, expected) => {
-    const rows = await selectRows<{ matches: number }>(
+    const rows = await selectRows<{ matches: boolean; post: boolean }>(
       db,
-      sql`select ${containsText(sql`${text}`, query)} as matches`,
+      sql`select ${containsText(sql`${text}`, query)} as matches,
+        ${containsPostText(sql`${text}`, query)} as post`,
     );
-    expect(Boolean(rows[0].matches)).toBe(expected);
+    expect(rows[0]).toEqual({ matches: expected, post: expected });
   },
 );
+
+// Without three of them the index hands over every post, which is slower than not using it.
+it.each([
+  ["abc", true],
+  ["e\u0301e\u0301e\u0301", true],
+  ["हिन्दी", true],
+  ["ab", false],
+  ["a\u0301\u0301", false],
+  ["²³¹", false],
+])("post text %j has the three letters or digits the index needs: %s", async (query, indexed) => {
+  const plan = await db.execute<{ "QUERY PLAN": string }>(
+    sql`explain (costs off) select 1 from post where ${containsPostText(sql`content`, query)}`,
+  );
+  expect(plan.rows.some((row) => row["QUERY PLAN"].includes("~~"))).toBe(indexed);
+});
 
 it("handles use a literal lowercase prefix, with no substring or wildcard expansion", async () => {
   const rows = await selectRows<{ matching: number; wildcard: number; substring: number }>(
@@ -36,7 +52,7 @@ it("keeps the fold's planner cost, and folds the bound query once", async () => 
       where p.oid = 'public.mytuums_search_fold(text)'::regprocedure`,
   );
   expect(definition.rows).toEqual([
-    { lanname: "plpgsql", provolatile: "s", proparallel: "s", procost: 100, proconfig: null },
+    { lanname: "plpgsql", provolatile: "i", proparallel: "s", procost: 100, proconfig: null },
   ]);
 
   const plan = await db.execute<{ "QUERY PLAN": string }>(

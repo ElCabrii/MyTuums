@@ -160,12 +160,18 @@ stay text.
 `drizzle-pg/` is the committed Postgres migration set: `0000_init.sql` is the
 Drizzle-generated baseline, `0001_triggers.sql` the hand-written triggers,
 `0002_unaccent.sql` and `0003_search_fold.sql` the search fold (replaced by the
-hand-written `0013_search_fold_plpgsql.sql`), and later files
+hand-written `0013_search_fold_plpgsql.sql`, made `IMMUTABLE` in `0023`), and later files
 Drizzle-generated except where noted as hand-written. `0018_post_hashtags_gin.sql`
 is both: the generated index needs the hand-written function above it. So is
 `0019_post_match_card.sql`: the generated table, then its two triggers, and
 `0020_steam_achievements.sql`: the generated columns, then both triggers of `0017` again, and
-`0022_post_steam_game_card.sql`: the generated table, then its three triggers.
+`0022_post_steam_game_card.sql`: the generated table, then its three triggers, and
+`0023_post_search_trgm.sql`: `pg_trgm`, the generated index, then its statistics.
+
+**`post_search_idx` and `post_search_stats` go together.** Drizzle Kit does not see the
+statistics, so a migration that rebuilds `post` or changes the indexed expression must
+create them again and `ANALYZE post`, or a search for a common word reads every match. One
+that changes what `mytuums_search_fold` returns must also `reindex index post_search_idx`, then `ANALYZE post`.
 
 `scripts/migrate.ts` runs them under a 10-second `lock_timeout`: every later query
 on a table waits behind a blocked schema change, so a migration stuck behind a long
