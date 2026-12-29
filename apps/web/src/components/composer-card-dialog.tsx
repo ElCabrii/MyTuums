@@ -8,7 +8,7 @@ import { MatchesSkeleton } from "@/components/matches-skeleton";
 import { ResponsiveDialogContent } from "@/components/responsive-dialog-content";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import type { GamingProvider } from "@/lib/gaming-providers";
+import type { LinkableProvider } from "@/lib/gaming-providers";
 import { m } from "@/paraglide/messages.js";
 
 const OwnMatches = lazy(() =>
@@ -55,7 +55,7 @@ export function ComposerCardDialog({
   hasVideo,
   onSelect,
 }: {
-  provider: GamingProvider;
+  provider: LinkableProvider;
   disabled: boolean;
   /** The API refuses a card beside a video. */
   hasVideo: boolean;

@@ -25,7 +25,8 @@ import { deactivated, privateUserHidden, visibleUser } from "./visibility.js";
  */
 
 export type GamingAccountRow = typeof userGamingAccount.$inferSelect;
-type Provider = GamingAccountRow["provider"];
+/** What a person can link. A linked account can already be from another provider: `chesscom`. */
+type Provider = (typeof gamingLinkAttempt.$inferSelect)["provider"];
 
 /** The consent text each provider's linking shows. Change it when the text changes meaning. */
 const GAMING_CONSENT_VERSION = {
@@ -563,9 +564,10 @@ export async function readUserGaming(
     accounts: accounts.map((account) => {
       const { linkId, provider, displayName, publicStatsProfile } = account;
       const data = live.get(linkId);
+      const isSteam = provider === "steam";
       const isRiot = provider === "riot";
       // The sync state says whether the Steam library is private, so it hides with the counts.
-      const showsLibrary = !isRiot && (isOwner || account.showLibrary);
+      const showsLibrary = isSteam && (isOwner || account.showLibrary);
       return {
         linkId,
         provider,

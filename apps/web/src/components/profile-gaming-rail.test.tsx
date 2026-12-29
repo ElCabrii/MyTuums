@@ -219,6 +219,26 @@ describe("ProfileGamingRail", () => {
     },
   );
 
+  it("leaves out an account whose provider has no card, and stays away when no other is left", async () => {
+    const chess = account({
+      linkId: "link-2",
+      provider: "chesscom",
+      displayName: "gordon_plays",
+      showsLibrary: false,
+      steam: null,
+      sync: null,
+    });
+    const rendered = await renderProfile({ status: "ok", accounts: [chess, account()] });
+    const rail = await findRail();
+    expect(within(rail).getAllByRole("listitem")).toHaveLength(1);
+    expect(within(rail).getByText("Gordon")).toBeInTheDocument();
+    expect(screen.queryByText("gordon_plays")).not.toBeInTheDocument();
+
+    await refetchGaming(rendered, { status: "unavailable", accounts: [chess] });
+    await waitFor(() => expect(rail).not.toBeInTheDocument());
+    expect(screen.queryByText(m.profile_gaming_title())).not.toBeInTheDocument();
+  });
+
   it("asks nothing about a private profile the viewer does not follow", async () => {
     await renderProfile(
       { status: "ok", accounts: [account()] },

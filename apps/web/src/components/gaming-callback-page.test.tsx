@@ -5,19 +5,19 @@ import userEvent from "@testing-library/user-event";
 import { z } from "zod";
 import { installTestRestFetch, RestApiError } from "@/api/rest-client";
 import { GamingCallbackPage } from "@/components/gaming-callback-page";
-import type { GamingProvider } from "@/lib/gaming-providers";
+import type { LinkableProvider } from "@/lib/gaming-providers";
 import { m } from "@/paraglide/messages.js";
 import { setTestSession, signedInSession } from "@/test/auth-fixture";
 import { renderWithProviders } from "@/test/render";
 
-const pathOf = (provider: GamingProvider) => `/settings/gaming/callback/${provider}`;
+const pathOf = (provider: LinkableProvider) => `/settings/gaming/callback/${provider}`;
 const PATH = pathOf("steam");
 const RETURNED = "?state=s3cret&openid.mode=id_res&openid.sig=a%2Bb&openid.sig=twice";
 
 const rest = vi.fn<(url: string, options: RequestInit) => Promise<object>>();
 
 /** Opens the page as the provider's redirect does; the component reads the real address bar. */
-function open(search: string, provider: GamingProvider = "steam", signedIn = true) {
+function open(search: string, provider: LinkableProvider = "steam", signedIn = true) {
   window.history.replaceState(null, "", `${pathOf(provider)}${search}`);
   return renderWithProviders(
     <StrictMode>

@@ -8,7 +8,7 @@ import { LoadingStatus } from "@/components/loading-status";
 import { PageCard } from "@/components/page-card";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { localizeGamingError } from "@/lib/gaming-error";
-import { PROVIDER_NAMES, type GamingProvider } from "@/lib/gaming-providers";
+import { PROVIDER_NAMES, type LinkableProvider } from "@/lib/gaming-providers";
 import { m } from "@/paraglide/messages.js";
 import { cn } from "cn";
 
@@ -16,14 +16,14 @@ import { cn } from "cn";
 const CONFIRMATIONS = {
   steam: ([name, value]) => name === "openid.mode" && value === "id_res",
   riot: ([name, value]) => name === "code" && value !== "",
-} satisfies Record<GamingProvider, (entry: [string, string]) => boolean>;
+} satisfies Record<LinkableProvider, (entry: [string, string]) => boolean>;
 
 /**
  * The return address as raw pairs: the server refuses a repeated field, so none
  * may be merged here. Null when the provider did not confirm a sign-in (it was
  * cancelled) or the page was opened without one.
  */
-function readReturn(provider: GamingProvider) {
+function readReturn(provider: LinkableProvider) {
   const entries = [...new URLSearchParams(window.location.search)];
   const state = entries.find(([name]) => name === "state")?.[1];
   return state && entries.some(CONFIRMATIONS[provider]) ? { state, entries } : null;
@@ -34,7 +34,7 @@ function readReturn(provider: GamingProvider) {
  * MyTuums account gets it: a link opened by someone else, or a session planted by a
  * sibling subdomain, would otherwise attach the gaming account silently.
  */
-export function GamingCallbackPage({ provider: id }: { provider: GamingProvider }) {
+export function GamingCallbackPage({ provider: id }: { provider: LinkableProvider }) {
   const provider = PROVIDER_NAMES[id];
   const [signIn] = useState(() => readReturn(id));
   const handle = useAtomValue(viewerHandleAtom);

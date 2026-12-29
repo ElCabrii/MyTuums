@@ -17,6 +17,7 @@ import { RiotDisclaimer } from "@/components/riot-disclaimer";
 import { SegmentedControl, SegmentedControlItem } from "@/components/segmented-control";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { localizeGamingError } from "@/lib/gaming-error";
+import type { GamingProvider } from "@/lib/gaming-providers";
 import { RIOT_GAMES } from "@/lib/riot-match";
 import { m } from "@/paraglide/messages.js";
 import { getLocale } from "@/paraglide/runtime.js";
@@ -259,7 +260,7 @@ function GameFilter({ game, onChange }: { game: Game; onChange: (game: Game) => 
 
 /** Whose match it is, by link: only worth saying when several Riot accounts share a list. */
 function accountNames(
-  accounts: { provider: "steam" | "riot"; linkId: string; displayName: string }[],
+  accounts: { provider: GamingProvider; linkId: string; displayName: string }[],
 ): Map<string, string> {
   const riot = accounts.filter(({ provider }) => provider === "riot");
   return new Map(

@@ -43,7 +43,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { localizeApiError } from "@/lib/api-error-message";
 import { localizeGamingError, refreshCooldownSeconds } from "@/lib/gaming-error";
-import { PROVIDER_NAMES, type GamingProvider } from "@/lib/gaming-providers";
+import { PROVIDER_NAMES, type LinkableProvider } from "@/lib/gaming-providers";
 import { lostToError } from "@/lib/load-error";
 import { rowAction } from "@/lib/row-action";
 import { m } from "@/paraglide/messages.js";
@@ -60,7 +60,7 @@ const PROVIDER_TEXTS = {
     consent: () => m.settings_gaming_consent_riot(),
     unlink: () => m.settings_gaming_unlink_body_riot(),
   },
-} satisfies Record<GamingProvider, Record<"link" | "consent" | "unlink", () => string>>;
+} satisfies Record<LinkableProvider, Record<"link" | "consent" | "unlink", () => string>>;
 
 const VISIBILITIES = {
   only_me: {
@@ -121,7 +121,7 @@ function ProviderAccounts({
   provider,
   accounts,
 }: {
-  provider: GamingProvider;
+  provider: LinkableProvider;
   /** Missing while they load. */
   accounts: GamingAccount[] | undefined;
 }) {
@@ -187,7 +187,7 @@ function LinkDialog({
   nameId,
   isFirst,
 }: {
-  provider: GamingProvider;
+  provider: LinkableProvider;
   nameId: string;
   isFirst: boolean;
 }) {

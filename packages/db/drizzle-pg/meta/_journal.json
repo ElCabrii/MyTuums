@@ -176,6 +176,13 @@
       "when": 1798553640766,
       "tag": "0024_user_banned_not_null",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1798571049713,
+      "tag": "0025_chesscom_provider",
+      "breakpoints": true
     }
   ]
 }
