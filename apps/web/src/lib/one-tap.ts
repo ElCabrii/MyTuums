@@ -42,13 +42,15 @@ let oneTapPrompted = false;
 /**
  * Shows the One Tap prompt, if this deployment configured Google.
  *
- * Deliberately fire-and-forget and deliberately silent on screen on failure: One Tap is
- * an accelerator sitting above a sign-in form that already works. A blocked
- * prompt, a third-party-cookie restriction or a dismissal should leave the
- * page exactly as it was, not raise an error about a thing the person never
- * asked for.
+ * Silent until the person picks an account: One Tap is an accelerator sitting
+ * above a sign-in form that already works. A blocked prompt, a
+ * third-party-cookie restriction or a dismissal should leave the page exactly
+ * as it was, not raise an error about a thing the person never asked for.
+ *
+ * Once they picked one they did ask, so `onRefused` hears about a sign-in that
+ * failed: with the server's reason, or an empty one when no answer came.
  */
-export function promptOneTap(): void {
+export function promptOneTap(onRefused: (reason: string) => void): void {
   if (!shouldOfferOneTap) return;
 
   // The session store can notify twice in quick succession when the first
@@ -74,8 +76,25 @@ export function promptOneTap(): void {
   // gate recorded survives a One Tap sign-in too.
   const destination = postSignInDestination();
 
-  void oneTapAuthClient.oneTap({ callbackURL: destination ?? "/" }).catch((cause: unknown) => {
-    // A dismissal resolves. A warning only: a content blocker stops the script too.
-    reportClientError({ level: "warn", area: "auth", action: "one_tap_failed", error: cause });
-  });
+  // The plugin's only request carries the picked account, so a rejection before
+  // it is a prompt that never worked, and one after it is a lost sign-in.
+  let accountPicked = false;
+
+  void oneTapAuthClient
+    .oneTap(
+      { callbackURL: destination ?? "/" },
+      {
+        onRequest: () => {
+          accountPicked = true;
+        },
+        // Most refusals are a bare message ("account not linked"), with no code.
+        onError: ({ error }: { error: { code?: string; message?: string } }) =>
+          onRefused(error.code ?? error.message ?? ""),
+      },
+    )
+    .catch((cause: unknown) => {
+      // A dismissal resolves. A warning only: a content blocker stops the script too.
+      reportClientError({ level: "warn", area: "auth", action: "one_tap_failed", error: cause });
+      if (accountPicked) onRefused("");
+    });
 }
