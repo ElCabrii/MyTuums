@@ -65,12 +65,12 @@ async function openQuote(post = makePost()) {
 // Pasted text comes without key events, and React then reports its caret late:
 // on the Escape itself, which used to open the list again.
 it.each([
-  ["typed", (user: UserEvent, field: HTMLElement) => user.type(field, "Back to #hades")],
+  ["typed", (user: UserEvent, field: HTMLElement) => user.type(field, "Go #ha")],
   [
     "pasted",
     async (user: UserEvent, field: HTMLElement) => {
       await user.click(field);
-      await user.paste("Back to #hades");
+      await user.paste("Go #ha");
     },
   ],
 ])(
@@ -84,7 +84,7 @@ it.each([
     await user.keyboard("{Escape}");
     expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
     expect(screen.getByRole("dialog")).toBeInTheDocument();
-    expect(field).toHaveValue("Back to #hades");
+    expect(field).toHaveValue("Go #ha");
 
     await user.keyboard("{Escape}");
     expect(store.get(quoteDialogAtom)).toBeNull();

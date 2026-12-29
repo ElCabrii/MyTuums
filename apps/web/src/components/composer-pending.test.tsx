@@ -1,6 +1,6 @@
 import { beforeEach, expect, it } from "vitest";
 import { act, screen, waitFor } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
+import userEvent, { type UserEvent } from "@testing-library/user-event";
 import { useState, type ReactNode } from "react";
 import { RestApiError } from "@/api/rest-client";
 import { quoteDialogAtom } from "@/atoms/dialog-targets";
@@ -38,6 +38,12 @@ beforeEach(() => {
   );
 });
 
+/** Pasted, not typed: each key re-renders the whole composer, and no test here is about keys. */
+async function write(user: UserEvent, field: HTMLElement, text: string) {
+  await user.click(field);
+  await user.paste(text);
+}
+
 function Leavable({ children }: { children: ReactNode }) {
   const [shown, setShown] = useState(true);
   return (
@@ -56,7 +62,7 @@ it.each([
 ])("a %s still publishing stays locked after leaving and returning", async (_kind, ui, label) => {
   const user = userEvent.setup();
   await renderWithProviders(<Leavable>{ui}</Leavable>, { store, queryClient, signedInAs: true });
-  await user.type(screen.getByRole("textbox"), "Once only");
+  await write(user, screen.getByRole("textbox"), "Once only");
   await user.click(screen.getByRole("button", { name: label }));
   await waitFor(() => expect(postRest.create).toHaveBeenCalledOnce());
 
@@ -88,7 +94,7 @@ it.each([
       await waitFor(() => expect(queryClient.isMutating()).toBe(0));
       await user.click(screen.getByText("leave or return"));
     };
-    await user.type(screen.getByRole("textbox"), "Try me");
+    await write(user, screen.getByRole("textbox"), "Try me");
     await user.click(screen.getByRole("button", { name: label }));
     await waitFor(() => expect(postRest.create).toHaveBeenCalledOnce());
     await leaveAndReturn(refuse);
@@ -99,13 +105,13 @@ it.each([
     // The same composer, now holding something else, is not what failed.
     await user.clear(screen.getByRole("textbox"));
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
-    await user.type(screen.getByRole("textbox"), "Try me");
+    await write(user, screen.getByRole("textbox"), "Try me");
 
     // A success is the latest word, even for the very same text typed again.
     await user.click(screen.getByRole("button", { name: label }));
     await waitFor(() => expect(postRest.create).toHaveBeenCalledTimes(2));
     await leaveAndReturn(publish);
-    await user.type(screen.getByRole("textbox"), "Try me");
+    await write(user, screen.getByRole("textbox"), "Try me");
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     await user.clear(screen.getByRole("textbox"));
   },
@@ -119,7 +125,7 @@ it("a quote that failed while its dialog was closed says so for that post only, 
     await screen.findByRole("textbox");
   };
   await open("quoted-1");
-  await user.type(screen.getByRole("textbox"), "Quote");
+  await write(user, screen.getByRole("textbox"), "Quote");
   await user.click(screen.getByRole("button", { name: m.quote_action() }));
   await waitFor(() => expect(postRest.create).toHaveBeenCalledOnce());
   await user.keyboard("{Escape}");
@@ -146,7 +152,7 @@ it("a reply still publishing does not lock the reply box of another post", async
     { store, queryClient, signedInAs: true },
   );
   const [first, second] = screen.getAllByRole("textbox");
-  await user.type(first, "Reply");
+  await write(user, first, "Reply");
   await user.click(screen.getAllByRole("button", { name: m.reply_action() })[0]);
 
   await waitFor(() => expect(first).toBeDisabled());
@@ -157,7 +163,7 @@ it("a quote dialog closed and reopened while publishing stays locked, and only i
   const user = userEvent.setup();
   await renderWithProviders(<QuoteDialog />, { store, queryClient, signedInAs: true });
   act(() => store.set(quoteDialogAtom, makePost({ id: "quoted-1" })));
-  await user.type(await screen.findByRole("textbox"), "Quote");
+  await write(user, await screen.findByRole("textbox"), "Quote");
   await user.click(screen.getByRole("button", { name: m.quote_action() }));
   await waitFor(() => expect(postRest.create).toHaveBeenCalledOnce());
 
