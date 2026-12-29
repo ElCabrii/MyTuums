@@ -122,7 +122,7 @@ export function relationshipTransaction<T>(
 /** A locked account's moderation state, read after the row lock. */
 export interface LockedUserState extends LockedUser {
   role: string | null;
-  banned: boolean | null;
+  banned: boolean;
   banExpires: Date | null;
 }
 
@@ -140,7 +140,7 @@ export async function lockUserState(
     id: string;
     is_private: boolean | null;
     role: string | null;
-    banned: boolean | null;
+    banned: boolean;
     ban_expires: Date | string | null;
     deactivated: boolean;
   }>(sql`

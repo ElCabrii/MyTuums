@@ -71,8 +71,6 @@ Status values: TODO | IN PROGRESS | DONE | BLOCKED (with one-line reason) | REJE
 - **Refused provider sign-ins** (auth): the refused link from Settings (#534) is
   not verified end to end, because no local stack has a synthetic OAuth provider.
   A refused Google One Tap sign-in stays silent on screen (owner decision pending).
-- **`user.banned` is nullable**, which is why two spellings of "not banned" exist
-  (plan 020). NOT NULL needs a migration and the owner's approval.
 
 ## Done outside the numbered plans
 

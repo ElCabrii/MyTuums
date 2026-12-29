@@ -35,7 +35,7 @@ type UserModerationDetails = {
 };
 
 export interface UserModerationResult {
-  target: { id: string; role: string | null; banned: boolean | null; banExpires: Date | null };
+  target: { id: string; role: string | null; banned: boolean; banExpires: Date | null };
   actionId: string;
   changed: boolean;
   banExpires: Date | null;
