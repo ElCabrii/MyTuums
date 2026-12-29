@@ -949,8 +949,9 @@ export async function listPosts(
     const [rootReply] = await db
       .select({
         parentId: post.parentId,
-        // The test `focused` makes in `replyContinuationPages`. A NULL hides the post there, and
-        // `is true` hides it here too. An account tombstone has no author to hide.
+        // The test `focused` makes in `replyContinuationPages`. An account tombstone has no author
+        // to hide. Only a private post without an author would make this NULL, and the check
+        // `post_account_tombstone` refuses one: `is true` would hide it here, as `focused` does.
         parentVisible: sql<boolean>`(
           (${focusedPost.authorId} is null
             or not ${invisibleAuthorOf(viewerId, focusedPost.authorId, focusedAuthor)})

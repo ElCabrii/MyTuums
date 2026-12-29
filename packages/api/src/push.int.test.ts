@@ -170,6 +170,28 @@ it.each(["blocked", "read", "deleted", "banned"] as const)(
   },
 );
 
+it.each([
+  { ban: "a ban in force", expiresInMs: 60_000, alerts: 0 },
+  { ban: "an expired ban", expiresInMs: -60_000, alerts: 1 },
+])("sends $alerts alerts to a recipient with $ban", async ({ expiresInMs, alerts }) => {
+  const { viewer } = await subscribedUser();
+  const actor = await createTestUser();
+  await notificationInsert(db, { recipientId: viewer.id, actorId: actor.id, type: "follow" });
+  await db
+    .update(user)
+    .set({ banned: true, banExpires: new Date(Date.now() + expiresInMs) })
+    .where(eq(user.id, viewer.id));
+  const delivered: string[] = [];
+  await deliverPushNotifications(db, {
+    publicKey,
+    send: (endpoint) => {
+      delivered.push(endpoint);
+      return Promise.resolve("sent" as const);
+    },
+  });
+  expect(delivered).toHaveLength(alerts);
+});
+
 it("retries transient failures durably and retires expired endpoints", async () => {
   const { viewer, endpoint } = await subscribedUser();
   const actor = await createTestUser();
