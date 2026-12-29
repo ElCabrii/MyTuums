@@ -1,4 +1,4 @@
-import { and, eq, lte, or, sql } from "drizzle-orm";
+import { and, eq, lte, not, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type { PgDatabase } from "@my-tuums/db";
 import {
@@ -12,6 +12,7 @@ import {
 } from "@my-tuums/db/schema";
 import type { PushSender } from "./web-push.js";
 import { visibleNotification } from "./notification-visibility.js";
+import { bannedOf } from "./visibility.js";
 
 /**
  * Delivery obligations are minted
@@ -106,9 +107,7 @@ export async function deliverPushNotifications(db: PgDatabase, sender: PushSende
         and(
           eq(pushSubscription.id, delivery.subscriptionId),
           sql`${session.expiresAt} > clock_timestamp()`,
-          // Not `not bannedOf(recipient)`: a NULL `banned` is "not banned" here, but NULL under `bannedOf`.
-          sql`(not coalesce(${recipient.banned}, false)
-            or (${recipient.banExpires} is not null and ${recipient.banExpires} <= clock_timestamp()))`,
+          not(bannedOf(recipient)),
           sql`${notification.createdAt} > clock_timestamp() - interval '1 day'`,
           sql`(${notificationLastSeen.seenAt} is null or ${notification.createdAt} > ${notificationLastSeen.seenAt})`,
           visibleNotification(userId),

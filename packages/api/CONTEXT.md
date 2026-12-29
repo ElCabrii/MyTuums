@@ -278,7 +278,9 @@ error-code enum for it.
 - **`publicUserColumns` is a privacy boundary.** Never add `email`,
   `twoFactorEnabled`, `lastLoginMethod`, `role` or a preference column; sign-in
   method is reconnaissance. `src/users.int.test.ts` pins the exact shape. Every REST card (`src/rest/user-card.ts`) wraps these fields and adds nothing else.
-- **Every surface filters through `src/visibility.ts`.** `invisibleUser` is the
+- **Every surface filters through `src/visibility.ts`.** In SQL, "not banned" is
+  `not bannedOf(u)`: `user.banned` is never null, and `banned` alone misses that a suspension
+  expired. Only the gaming pause reads `banned` alone, on purpose. `invisibleUser` is the
   stricter per-user filter: it lets a banned-but-not-blocked profile resolve to its
   suspended stub, which `getProfileByUsername` redacts before it crosses the API.
 - **Signed appeal tokens have a 4 KiB input ceiling and a canonical

@@ -169,6 +169,13 @@
       "when": 1798508618862,
       "tag": "0023_post_search_trgm",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1798553640766,
+      "tag": "0024_user_banned_not_null",
+      "breakpoints": true
     }
   ]
 }

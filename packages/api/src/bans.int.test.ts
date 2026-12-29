@@ -12,10 +12,9 @@ it("hides exactly the bans in force", async () => {
       ('a', 'A', 'a@x', 'expired', true, now() - interval '1 day'),
       ('b', 'B', 'b@x', 'stale', false, now() - interval '1 day'),
       ('c', 'C', 'c@x', 'active', true, now() + interval '1 day'),
-      ('d', 'D', 'd@x', 'permanent', true, null),
-      ('e', 'E', 'e@x', 'unset', null, null)`);
+      ('d', 'D', 'd@x', 'permanent', true, null)`);
     const seen: Record<string, boolean> = {};
-    for (const username of ["expired", "stale", "active", "permanent", "unset"])
+    for (const username of ["expired", "stale", "active", "permanent"])
       seen[username] = await listGameFavorites(test.database, { username, viewerId: "v" }).then(
         () => true,
         () => false,
@@ -25,7 +24,6 @@ it("hides exactly the bans in force", async () => {
       stale: true,
       active: false,
       permanent: false,
-      unset: false,
     });
   } finally {
     await test.drop();

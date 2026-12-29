@@ -359,7 +359,6 @@ describe("the visibility predicates against real rows", () => {
     follower: string;
     stranger: string;
     staleBan: string;
-    nullBan: string;
     banHub: string;
   }
 
@@ -408,14 +407,13 @@ describe("the visibility predicates against real rows", () => {
       privateAccount: await insertUser({ isPrivate: true }),
       follower: await insertUser(),
       stranger: await insertUser(),
-      // The other ban shapes a database can hold: a stale expiry with
-      // banned=false (visible), and banned = NULL (hidden from lists).
+      // The other ban shape a database can hold: a stale expiry with
+      // banned=false (visible).
       staleBan: await insertUser({
         username: "zzbanstale",
         banned: false,
         banExpires: new Date("2020-01-01T00:00:00Z"),
       }),
-      nullBan: await insertUser({ username: "zzbannull", banned: null, banExpires: null }),
       banHub: await insertUser({ username: "zzhub" }),
     };
 
@@ -428,7 +426,7 @@ describe("the visibility predicates against real rows", () => {
       followingId: ids.privateAccount,
     });
 
-    const banViewers = [ids.active, ids.expired, ids.permanent, ids.staleBan, ids.nullBan];
+    const banViewers = [ids.active, ids.expired, ids.permanent, ids.staleBan];
     await db
       .insert(follow)
       .values(banViewers.map((followerId) => ({ followerId, followingId: ids.banHub })));
@@ -501,13 +499,8 @@ describe("the visibility predicates against real rows", () => {
       expect(rows.get(ids.blocked)).toBe(false);
       expect(rows.get(ids.blocker)).toBe(false);
       expect(rows.get(ids.stranger)).toBe(true);
-      // A stale expiry with banned=false is visible. banned = NULL makes the
-      // expression SQL NULL: a WHERE treats it as false (hidden), while a
-      // selected value crosses as null.
+      // A stale expiry with banned=false is visible.
       expect(rows.get(ids.staleBan)).toBe(true);
-      expect(rows.get(ids.nullBan)).toBeFalsy();
-      const listed = await db.select({ id: user.id }).from(user).where(visibleUser(ids.viewer));
-      expect(listed.map((row) => row.id)).not.toContain(ids.nullBan);
     });
 
     it("privateUserHidden hides a private account from everyone but itself and its followers", async () => {
@@ -563,7 +556,7 @@ describe("the visibility predicates against real rows", () => {
     });
   });
 
-  it("applies all five ban shapes the same way on every people filter", async () => {
+  it("applies all four ban shapes the same way on every people filter", async () => {
     const viewer = ids.stranger;
     const visibleBanIds = [ids.expired, ids.staleBan].sort();
 
@@ -582,16 +575,13 @@ describe("the visibility predicates against real rows", () => {
     const typeahead = await searchTypeahead(db, { q: "zzban", viewerId: viewer });
     expect(typeahead.users.map((item) => item.id).sort()).toEqual(visibleBanIds);
 
-    // The profile filter is the block half only: all five resolve,
+    // The profile filter is the block half only: all four resolve,
     // and only a ban in force (or permanent) redacts to the stub.
-    // `suspended` is the selected ban expression, so banned = NULL crosses as
-    // null rather than false. The list filters above are the hiding rule.
-    const expected: [string, boolean | null][] = [
+    const expected: [string, boolean][] = [
       [ids.active, true],
       [ids.permanent, true],
       [ids.expired, false],
       [ids.staleBan, false],
-      [ids.nullBan, null],
     ];
     for (const [id, suspended] of expected) {
       const [row] = await db.select({ username: user.username }).from(user).where(eq(user.id, id));
@@ -603,11 +593,11 @@ describe("the visibility predicates against real rows", () => {
     }
   });
 
-  // The parent's rule is also read as a selected value, where NULL once passed for "visible".
-  it("a banned = NULL author's post refuses the branch below its replies", async () => {
+  // Without the author's half of the parent's rule, this route answers an empty page, not a 404.
+  it("a banned author's post refuses the branch below its replies", async () => {
     const [parentId, replyId] = [randomUUID(), randomUUID()];
     await db.insert(post).values([
-      { id: parentId, authorId: ids.nullBan, content: "hidden parent" },
+      { id: parentId, authorId: ids.permanent, content: "hidden parent" },
       { id: replyId, authorId: ids.follower, content: "a visible reply", parentId },
     ]);
     await expect(

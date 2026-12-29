@@ -52,6 +52,9 @@ stay text.
   `additionalFields` (`input: false`, `returned: false`), so
   `patch-auth-schema.ts` also adds the index. `src/account-deletion.ts` is the
   shared cancel.
+- **`user.banned` is `NOT NULL DEFAULT false`** (migration `0024_user_banned_not_null`), so "not
+  banned" has one value. The generator emits it nullable and `patch-auth-schema.ts` adds the
+  constraint. Never write null to it: "not banned" is `false`.
 - **`post.author_id` is nullable for exactly one reason** (migrations
   `0011_post_account_tombstone` and `0012_account_post_tombstones`): the
   `user_posts_tombstoned` `BEFORE DELETE` trigger on `user` keeps each post of
@@ -166,7 +169,8 @@ is both: the generated index needs the hand-written function above it. So is
 `0019_post_match_card.sql`: the generated table, then its two triggers, and
 `0020_steam_achievements.sql`: the generated columns, then both triggers of `0017` again, and
 `0022_post_steam_game_card.sql`: the generated table, then its three triggers, and
-`0023_post_search_trgm.sql`: `pg_trgm`, the generated index, then its statistics.
+`0023_post_search_trgm.sql`: `pg_trgm`, the generated index, then its statistics, and
+`0024_user_banned_not_null.sql`: the backfill of `user.banned`, then the generated constraint.
 
 **`post_search_idx` and `post_search_stats` go together.** Drizzle Kit does not see the
 statistics, so a migration that rebuilds `post` or changes the indexed expression must
