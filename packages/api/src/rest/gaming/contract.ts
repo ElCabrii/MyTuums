@@ -15,7 +15,9 @@ import { userCardSchema } from "../user-card.js";
  * synced data. An error's specific cause is `details.reason`.
  */
 
-const providerSchema = z.enum(["steam", "riot"]);
+/** What an answer can hold. Wider than what can be linked, so that no answer is refused for it. */
+const providerSchema = z.enum(["steam", "riot", "chesscom"]);
+const linkableProviderSchema = z.enum(["steam", "riot"]);
 const visibilitySchema = z.enum(["everyone", "followers", "only_me"]);
 
 /** One linked account as its owner sees it, settings included. */
@@ -28,7 +30,7 @@ export const gamingAccountSchema = z.object({
   showLibrary: z.boolean(),
   showMatches: z.boolean(),
   publicStatsProfile: z.boolean(),
-  /** Steam only, so always false for Riot. */
+  /** Steam only, so always false for any other provider. */
   syncAchievements: z.boolean(),
   /** Steam only. Followers see the account on game pages, while they may also open its library. */
   showOnGamePages: z.boolean(),
@@ -37,7 +39,7 @@ export const gamingAccountSchema = z.object({
 export const gamingAccountsPageSchema = pageOf(gamingAccountSchema);
 
 export const startGamingLinkBodySchema = z.object({
-  provider: providerSchema,
+  provider: linkableProviderSchema,
   /** This one account's consent, asked again for every link. A boolean with a refinement, not `z.literal(true)`: see the account deletion contract. */
   consent: z.boolean().refine((value) => value, "Accept the linking terms by sending true."),
 });
@@ -105,7 +107,7 @@ export const userGamingAccountSchema = z.object({
   displayName: z.string(),
   /** Whether this viewer may open the library. */
   showsLibrary: z.boolean(),
-  /** Whether this viewer may read the account's matches. Always false for Steam. */
+  /** Whether this viewer may read the account's matches. Riot only, so always false for any other provider. */
   showsMatches: z.boolean(),
   steam: z
     .object({
@@ -116,7 +118,7 @@ export const userGamingAccountSchema = z.object({
     })
     .nullable(),
   sync: syncSchema.nullable(),
-  /** Riot only; empty for Steam and during an outage. */
+  /** Riot only; empty for any other provider and during an outage. */
   games: z.array(accountGameSchema),
 });
 export const userGamingSchema = z.object({

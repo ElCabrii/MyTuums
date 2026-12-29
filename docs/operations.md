@@ -765,6 +765,15 @@ not shown but stay stored, and migration `0022`'s triggers still erase them on a
 off, because they live in the database. On preview, check with a real Steam account: post a game MyTuums has a page for and
 one it has not, open the post signed out, turn achievements off, unlink.
 
+Chess.com (contract `1.6.0`) reverses the order: Core goes first. Core refuses a whole Gaming answer over one
+provider it does not know, so `0.18.0`, the first release with migration `0025_chesscom_provider`, must be live in
+production before MyTuums-Gaming accepts a Chess.com link anywhere. From the first such link on, `0.18.0` is Core's
+rollback floor: never deploy an older release, `--allow-rollback` included. Below it, everyone with a Chess.com link
+loses the data of their Steam and Riot cards as well, and their profile page can fail to open. A rollback from the
+release that adds linking (wave 2) to `0.18.0` is safe but hides linked Chess.com accounts from Settings, so nobody
+can unlink one there; `DELETE /api/v1/me/gaming-accounts/{linkId}` still works and queues the unlink. To stop new links, set
+`CHESSCOM_LINKING_STATUS` back to `coming-soon` in Gaming instead. Never narrow the two provider CHECKs again.
+
 ### Stopping the permanent erasures
 
 Every day at 04:00 UTC the pruning Workflow permanently erases what people deleted,

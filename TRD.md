@@ -86,7 +86,7 @@ See CONTEXT.md and docs/architecture.md for detailed boundaries.
   route calls it, `POST /api/v1/posts` included. In an outage profiles list the accounts without their data, the
   match lists and both gaming answers of a game's page answer 200 with `status: "unavailable"`, and the Steam library, `match-cards` and `steam-game-cards` answer 503.
   Steam and Riot link through the same two routes (`link-attempts`, `link-completions`), each with its own consent.
-  Core vendors Contract `1.5.0` (`packages/gaming-contract`): Riot in `beginLink` and `linkAccount`, an account's
+  Core vendors Contract `1.6.0` (`packages/gaming-contract`): Riot in `beginLink` and `linkAccount`, an account's
   `games[]`, `endedLinkIds` in `reconcileLinks`, and `listRecentMatches`, `getMatchCard` (with `matchStartedAt`) and
   `getSharedMatches`. Core uses all of it; a Gaming without the last three counts as an outage.
   Since `1.2.0` it also holds Steam achievements, as two counts per game and never which ones: `syncAchievements` in
@@ -101,6 +101,8 @@ achievements }], total, totalIsCapped }`, at most 12, most played first, with th
   link ID. `PATCH` takes `showOnGamePages` (Steam only, otherwise 400), and the owner's list answers it.
   Since `1.5.0` `getSteamLibrary` takes an `appId` and answers that game alone, for a game in a post. An older Gaming
   ignores it, so Core checks the `appId` of the answer.
+  Since `1.6.0` it knows the provider `chesscom` and the optional `chess` of an account. Core's answers may hold
+  `provider: "chesscom"`; linking it is still refused (400), its numbers are not read, and the web shows nothing of it.
 - A match in a post: `POST /api/v1/me/gaming-accounts/{linkId}/match-cards` with `{ matchId }` fetches the card and
   answers `{ token, expiresAt, matchCard }`. The token is HMAC-SHA256 over the user, the link, the card and an expiry
   ten minutes later, signed with `APPEAL_TOKEN_SECRET` under the purpose `match-card`. `POST /api/v1/posts` takes it as
@@ -160,6 +162,7 @@ the change. That table has no foreign key, so an unlink survives the account.
 `achievements_consented_at` and `achievements_consent_version` (nullable, migration
 `0020_steam_achievements`) are the separate consent to Steam achievements and the setting
 at once: on while set. A CHECK keeps both or neither, and only on a Steam link.
+Migration `0025_chesscom_provider` lets `provider` be `chesscom` in the first two tables; nothing writes it yet.
 `game_pages_consented_at` and `game_pages_consent_version` (nullable, migration
 `0021_game_pages_consent`) are the same for being shown to followers on game pages. Core
 alone applies that one, so changing it raises no revision and queues nothing.
@@ -248,6 +251,8 @@ Playwright HTTP and browser journeys against isolated resources.
 Follow TESTING_STRATEGY.md. Verify UI changes in a browser.
 
 ## Decisions log
+
+2026-12-29 — Chess.com, wave 1: Core accepts the provider `chesscom` in what it reads and shows nothing of it, while linking stays refused (owner approved) — Core validates every Gaming answer against its vendored contract, and one unknown provider rejects the whole answer, so a person's Steam and Riot cards would lose their data too. Core therefore goes first: contract `1.6.0`, migration `0025` (both provider CHECKs), the REST response enum and the web, which leaves out an account without a card. `0.18.0`, the first release with migration `0025_chesscom_provider`, is Core's rollback floor once Gaming's wave 2 creates Chess.com links (docs/operations.md). The widened response enum is a break for `oasdiff` (five `response-property-enum-value-added`), accepted with the `api-breaking` label because the generated clients accept unknown values: Swift through `enumUnknownDefaultCase`, Kotlin and Rust as open strings — rejected: Gaming before Core, as for every contract so far; one release for both waves, which leaves mixed Workers and open tabs that fail on the new provider.
 
 2026-12-29 — `user.banned` is `NOT NULL DEFAULT false` (migration `0024`) (owner approved) — a NULL meant "not banned" to the push worker and "hidden" to every list, because `not NULL` is NULL, so two spellings of one rule had to be kept in step (`advisor-plans/020`, #577). Now "not banned" in SQL is `not bannedOf(u)` (`packages/api/src/visibility.ts`). The migration first turns any NULL into `false`: such an account becomes visible in lists, and each of its gaming links is sent once more to MyTuums-Gaming with the same state. None is expected, since the column had the default from the start; production was not checked. Better Auth 1.7.30 declares the field optional but writes only `true` or `false`: sign-up by password and by provider, `banUser`, `unbanUser` and the end of an expired ban are tested on Postgres. The generator cannot express the constraint, so `patch-auth-schema.ts` adds it and stops if the generated column changes. A rollback needs no schema change: the runtime code of release 0.17.2 passes the full API integration suite on the migrated database. Its own `visibility.int.test.ts` and `bans.int.test.ts` insert a NULL, which the constraint refuses, so that run used this change's versions of the two files. The REST contract keeps its nullable `banned` — rejected: keeping `coalesce` in each query (the next query forgets it); a CHECK instead of NOT NULL (the types would stay nullable).
 

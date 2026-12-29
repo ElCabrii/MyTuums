@@ -46,6 +46,16 @@ const riotProofSchema = z.object({
   redirectUri: returnUrl,
 });
 
+/** Since 1.6.0. */
+const chesscomProofSchema = z.object({
+  kind: z.literal("chesscom_oauth"),
+  code: authorizationCodeSchema,
+  codeVerifier,
+  nonce: token,
+  /** The `returnTo` of `beginLink`, letter for letter. */
+  redirectUri: returnUrl,
+});
+
 const linkFields = {
   linkId: opaqueIdSchema,
   /** This user's other links, so Gaming spots a self-relink without learning who they are. */
@@ -79,6 +89,7 @@ export const gamingInternalContract = {
     z.discriminatedUnion("provider", [
       z.object({ ...linkFields, provider: z.literal("steam"), proof: steamProofSchema }),
       z.object({ ...linkFields, provider: z.literal("riot"), proof: riotProofSchema }),
+      z.object({ ...linkFields, provider: z.literal("chesscom"), proof: chesscomProofSchema }),
     ]),
     z.object({
       displayName: z.string(),

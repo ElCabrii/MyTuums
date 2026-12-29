@@ -1081,7 +1081,7 @@ export const userGamingAccount = pgTable(
     userId: text("user_id")
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
-    provider: text("provider").$type<"steam" | "riot">().notNull(),
+    provider: text("provider").$type<"steam" | "riot" | "chesscom">().notNull(),
     /** Shown when Gaming cannot be reached. */
     displayName: text("display_name").notNull(),
     visibility: text("visibility")
@@ -1108,7 +1108,7 @@ export const userGamingAccount = pgTable(
     createdAt: ts("created_at").notNull().defaultNow(),
   },
   (t) => [
-    check("user_gaming_account_provider", sql`${t.provider} in ('steam', 'riot')`),
+    check("user_gaming_account_provider", sql`${t.provider} in ('steam', 'riot', 'chesscom')`),
     check(
       "user_gaming_account_visibility",
       sql`${t.visibility} in ('everyone', 'followers', 'only_me')`,
@@ -1221,7 +1221,7 @@ export const gamingLinkAttempt = pgTable(
     commitBefore: ts("commit_before"),
   },
   (t) => [
-    check("gaming_link_attempt_provider", sql`${t.provider} in ('steam', 'riot')`),
+    check("gaming_link_attempt_provider", sql`${t.provider} in ('steam', 'riot', 'chesscom')`),
     check("gaming_link_attempt_status", sql`${t.status} in ('pending', 'verifying', 'abandoned')`),
     index("gaming_link_attempt_exp_idx").on(t.expiresAt, t.linkId),
     index("gaming_link_attempt_user_idx").on(t.userId),

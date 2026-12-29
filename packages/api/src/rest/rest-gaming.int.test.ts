@@ -420,6 +420,20 @@ describe("linking", () => {
     });
     expect(await attempts()).toEqual([]);
   });
+
+  it("refuses to link Chess.com, which answers may already hold", async () => {
+    const account = await createTestUser();
+    const { service, calls } = fakeGaming();
+    const response = await restRequest(
+      `${ACCOUNTS}/link-attempts`,
+      jsonRequest("POST", { provider: "chesscom", consent: true }),
+      account,
+      { gaming: service },
+    );
+    expect(response.status).toBe(400);
+    expect(calls).toEqual([]);
+    expect(await attempts()).toEqual([]);
+  });
 });
 
 describe("linking a Riot account", () => {
@@ -864,6 +878,69 @@ describe("a profile's gaming accounts", () => {
     expect(await card(viewer)).toMatchObject({
       showsMatches: true,
       games: [{ ...played, publicPath }],
+    });
+  });
+
+  it("keeps a Steam card whole beside a Chess.com account, which shows its name only", async () => {
+    const owner = await createTestUser();
+    const steam = await seedLink(owner, { showLibrary: true });
+    const chess = await seedLink(owner, { provider: "chesscom", showLibrary: true });
+    const { service } = fakeGaming();
+    const rating = { current: 1512, best: 1600, wins: 3, losses: 2, draws: 1 };
+    const gaming: GamingInternalService = {
+      ...service,
+      getUserGamingSummary: async (call, input) => {
+        const answer = await service.getUserGamingSummary(call, input);
+        if (!answer.ok) return answer;
+        const accounts = answer.data.accounts.map((account) =>
+          account.linkId === chess
+            ? {
+                ...account,
+                provider: "chesscom" as const,
+                displayName: "gordon_plays",
+                steam: null,
+                chess: {
+                  title: null,
+                  league: "Wood",
+                  rapid: rating,
+                  blitz: null,
+                  bullet: null,
+                  daily: null,
+                  puzzleHighest: null,
+                  puzzleRushBest: null,
+                },
+              }
+            : account,
+        );
+        return { ok: true, data: { accounts } };
+      },
+    };
+    const answer = userGamingSchema.parse(await (await readGaming(owner, owner, gaming)).json());
+    expect(answer.status).toBe("ok");
+    expect(answer.accounts).toHaveLength(2);
+    expect(answer.accounts.find(({ linkId }) => linkId === steam)).toMatchObject({
+      provider: "steam",
+      showsLibrary: true,
+      steam: { gameCount: 2 },
+    });
+    expect(answer.accounts.find(({ linkId }) => linkId === chess)).toEqual({
+      linkId: chess,
+      provider: "chesscom",
+      displayName: "gordon_plays",
+      showsLibrary: false,
+      showsMatches: false,
+      steam: null,
+      sync: null,
+      games: [],
+    });
+
+    const list = gamingAccountsPageSchema.parse(
+      await (await restRequest(ACCOUNTS, {}, owner)).json(),
+    );
+    expect(list.items.find(({ linkId }) => linkId === chess)).toMatchObject({
+      provider: "chesscom",
+      displayName: "gordon_plays",
+      syncAchievements: false,
     });
   });
 

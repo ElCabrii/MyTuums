@@ -55,6 +55,9 @@ stay text.
 - **`user.banned` is `NOT NULL DEFAULT false`** (migration `0024_user_banned_not_null`), so "not
   banned" has one value. The generator emits it nullable and `patch-auth-schema.ts` adds the
   constraint. Never write null to it: "not banned" is `false`.
+- **`gaming_link_attempt.provider` and `user_gaming_account.provider` allow the same values**
+  (`steam`, `riot` and, since migration `0025_chesscom_provider`, `chesscom`; `schema-parity.test.ts`). Widen both
+  together and never narrow them. The attempt's TypeScript type leaves out `chesscom` until it can be linked.
 - **`post.author_id` is nullable for exactly one reason** (migrations
   `0011_post_account_tombstone` and `0012_account_post_tombstones`): the
   `user_posts_tombstoned` `BEFORE DELETE` trigger on `user` keeps each post of

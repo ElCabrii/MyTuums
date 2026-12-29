@@ -14,7 +14,11 @@ const sync = {
   nextRefreshAt: null,
 } as const;
 
-const DISPLAY_NAMES = { steam: "Gordon", riot: "Faker#KR1" } satisfies Record<Provider, string>;
+const DISPLAY_NAMES = {
+  steam: "Gordon",
+  riot: "Faker#KR1",
+  chesscom: "gordon_plays",
+} satisfies Record<Provider, string>;
 
 const contract = { ...gamingInternalContract, ...gamingInternalPhase1bContract };
 

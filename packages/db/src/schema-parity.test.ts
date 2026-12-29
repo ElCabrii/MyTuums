@@ -455,3 +455,22 @@ void test("the changed foreign-key actions and unique keys are real", async () =
   assert.doesNotMatch(byName.get("appeal_action_idx") ?? "", /WHERE/);
   assert.match(byName.get("media_intent_post_upload_key") ?? "", /where/i);
 });
+
+void test("a gaming sign-in and a linked account allow the same providers", async () => {
+  const { rows } = await db.pool.query<{ conname: string; definition: string }>(
+    `select conname, pg_get_constraintdef(oid) as definition from pg_constraint
+     where conname in ('gaming_link_attempt_provider', 'user_gaming_account_provider')
+     order by conname`,
+  );
+  const providers = ["steam", "riot", "chesscom"];
+  assert.deepEqual(
+    rows.map(({ conname, definition }) => [
+      conname,
+      [...definition.matchAll(/'(\w+)'/g)].map(([, provider]) => provider),
+    ]),
+    [
+      ["gaming_link_attempt_provider", providers],
+      ["user_gaming_account_provider", providers],
+    ],
+  );
+});

@@ -4,7 +4,7 @@ import { regionSchema } from "./url.js";
 
 const count = z.int().nonnegative();
 
-export const providerSchema = z.enum(["steam", "riot"]);
+export const providerSchema = z.enum(["steam", "riot", "chesscom"]);
 export type Provider = z.infer<typeof providerSchema>;
 
 /** The Riot games of Phase 1B. */
@@ -84,6 +84,31 @@ export const accountGameDtoSchema = z.object({
 });
 export type AccountGameDto = z.infer<typeof accountGameDtoSchema>;
 
+/** One way of playing on Chess.com. Never a rank: `rankDtoSchema` is Riot's. */
+export const chessRatingDtoSchema = z.object({
+  current: count,
+  best: count.nullable(),
+  wins: count,
+  losses: count,
+  draws: count,
+});
+export type ChessRatingDto = z.infer<typeof chessRatingDtoSchema>;
+
+/** Since 1.6.0. The linked player's own numbers, as Chess.com gives them. */
+export const chessAccountDtoSchema = z.object({
+  /** Such as "GM". A text, so that a new one breaks nobody. */
+  title: z.string().max(8).nullable(),
+  league: z.string().max(32).nullable(),
+  /** A field for each, not a list with an enum: another one can then be added. Null when never played. */
+  rapid: chessRatingDtoSchema.nullable(),
+  blitz: chessRatingDtoSchema.nullable(),
+  bullet: chessRatingDtoSchema.nullable(),
+  daily: chessRatingDtoSchema.nullable(),
+  puzzleHighest: count.nullable(),
+  puzzleRushBest: count.nullable(),
+});
+export type ChessAccountDto = z.infer<typeof chessAccountDtoSchema>;
+
 export const gamingAccountDtoSchema = z.object({
   linkId: opaqueIdSchema,
   provider: providerSchema,
@@ -103,6 +128,8 @@ export const gamingAccountDtoSchema = z.object({
   sync: syncDtoSchema,
   /** Riot only, since 1.1.0. `publicPath` and `sync` above repeat the first one, for older callers. */
   games: z.array(accountGameDtoSchema).optional(),
+  /** Chess.com only, since 1.6.0. Null until the first sync, and when the player is not found. */
+  chess: chessAccountDtoSchema.nullable().optional(),
 });
 export type GamingAccountDto = z.infer<typeof gamingAccountDtoSchema>;
 

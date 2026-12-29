@@ -20,21 +20,24 @@ export interface ProviderCardProps {
   onDialogOpenChange: (open: boolean) => void;
 }
 
+interface ProviderCard {
+  Card: ComponentType<ProviderCardProps>;
+  field: "library" | "matches";
+}
+
 /**
  * One card per provider, and the search field that names the account whose dialog is
- * open. A new integration joins the profile here, never as a profile tab.
+ * open. A new integration joins the profile here, never as a profile tab. An account of
+ * a provider without a card, such as one a newer server knows, is left out.
  */
-const PROVIDER_CARDS = {
-  steam: { Card: SteamAccountCard, field: "library" },
-  riot: { Card: RiotAccountCard, field: "matches" },
-} satisfies Record<
-  ProfileGamingAccount["provider"],
-  { Card: ComponentType<ProviderCardProps>; field: "library" | "matches" }
->;
+const PROVIDER_CARDS = new Map<ProfileGamingAccount["provider"], ProviderCard>([
+  ["steam", { Card: SteamAccountCard, field: "library" }],
+  ["riot", { Card: RiotAccountCard, field: "matches" }],
+]);
 
 /**
  * The gaming accounts beside a profile's posts. It reads its own query and stays
- * away while that loads, fails or is empty, so the profile never waits for it.
+ * away while that loads, fails or has nothing to show, so the profile never waits for it.
  */
 export function ProfileGamingRail({
   username,
@@ -49,41 +52,42 @@ export function ProfileGamingRail({
   if (!gaming.data || (gaming.isError && lostToError(gaming))) return null;
 
   const { accounts, status } = gaming.data;
-  if (accounts.length === 0) return null;
+  const cards = accounts.flatMap((account) => {
+    const providerCard = PROVIDER_CARDS.get(account.provider);
+    return providerCard ? [{ account, ...providerCard }] : [];
+  });
+  if (cards.length === 0) return null;
 
   return (
     <section aria-label={m.profile_gaming_title()} className="space-y-3">
       <h2 className="text-foreground text-sm font-bold">{m.profile_gaming_title()}</h2>
       <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-1">
-        {accounts.map((account) => {
-          const { Card, field } = PROVIDER_CARDS[account.provider];
-          return (
-            <li key={account.linkId} className="min-w-0">
-              <Card
-                username={username}
-                isOwnProfile={isOwnProfile}
-                isOutage={status === "unavailable"}
-                account={account}
-                isDialogRequested={search[field] === account.linkId}
-                onDialogOpenChange={(open) =>
-                  void navigate({
-                    // Whatever was open leaves nothing of its own in the address.
-                    search: (current) => ({
-                      ...current,
-                      library: undefined,
-                      matches: undefined,
-                      matchesTab: undefined,
-                      matchesGame: undefined,
-                      [field]: open ? account.linkId : undefined,
-                    }),
-                    replace: true,
-                    resetScroll: false,
-                  })
-                }
-              />
-            </li>
-          );
-        })}
+        {cards.map(({ account, Card, field }) => (
+          <li key={account.linkId} className="min-w-0">
+            <Card
+              username={username}
+              isOwnProfile={isOwnProfile}
+              isOutage={status === "unavailable"}
+              account={account}
+              isDialogRequested={search[field] === account.linkId}
+              onDialogOpenChange={(open) =>
+                void navigate({
+                  // Whatever was open leaves nothing of its own in the address.
+                  search: (current) => ({
+                    ...current,
+                    library: undefined,
+                    matches: undefined,
+                    matchesTab: undefined,
+                    matchesGame: undefined,
+                    [field]: open ? account.linkId : undefined,
+                  }),
+                  replace: true,
+                  resetScroll: false,
+                })
+              }
+            />
+          </li>
+        ))}
       </ul>
       {status === "unavailable" && (
         <p className="text-muted-foreground text-xs">{m.profile_gaming_unavailable()}</p>
