@@ -177,6 +177,11 @@ export const post = pgTable(
     index("post_hashtags_idx")
       .using("gin", sql`public.mytuums_hashtags(${t.content})`)
       .where(sql`public.mytuums_hashtags(${t.content}) is not null`),
+    // Text search (migration 0023 adds `pg_trgm` and the statistics this index must not be without).
+    // The three conditions are the ones every post search repeats.
+    index("post_search_idx")
+      .using("gin", sql`public.mytuums_search_fold(${t.content}) public.gin_trgm_ops`)
+      .where(sql`${t.parentId} is null and ${t.removedAt} is null and ${t.deletedAt} is null`),
     index("post_removed_by_idx").on(t.removedBy),
     check(
       "post_account_tombstone",

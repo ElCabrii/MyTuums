@@ -377,6 +377,9 @@ MIGRATION_DATABASE_URL=... pnpm db:grant --app-role=pscale_api_ebowcjhh0opt --en
 MIGRATION_DATABASE_URL=... pnpm db:grant --app-role=mytuums_production_app --environment=production
 ```
 
+After a major Postgres upgrade, run `reindex index concurrently post_search_idx` as the
+migration login: the index stores text folded by Postgres's accent rules and Unicode tables.
+
 `pnpm db:grant` refuses a pooled address, asks the operator to type the
 database host, and is idempotent; rerunning it changes nothing. A later
 migration's tables are covered by the default privileges it records.

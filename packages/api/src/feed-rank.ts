@@ -64,7 +64,7 @@ import {
   SEARCH_QUERY_MAX_LENGTH,
 } from "./constants.js";
 import type { RankContinuationPosition } from "./cursor.js";
-import { containsHashtag, containsText } from "./search-text.js";
+import { containsHashtag, containsPostText } from "./search-text.js";
 import { textIn } from "./sql.js";
 import { isForeignKeyViolation, withTransactionRetry } from "./transactions.js";
 import { userCardColumns, viewerHasRequested, viewerIsFollowing } from "./users.js";
@@ -200,7 +200,7 @@ function rankPostFilters(args: RankSource) {
     isNull(post.deletedAt),
     isNull(post.removedAt),
     args.scope === "discover" ? ne(post.authorId, args.viewerId) : undefined,
-    args.q ? containsText(post.content, args.q) : undefined,
+    args.q ? containsPostText(post.content, args.q) : undefined,
     args.gameHashtagKey ? containsHashtag(post.content, args.gameHashtagKey) : undefined,
     not(invisibleAuthor(args.viewerId)),
     not(privatePostHidden(args.viewerId)),
@@ -1023,7 +1023,7 @@ export async function suggestRankAuthors(
           post.id,
           scan.map((item) => item.postId),
         ),
-        filters.q ? containsText(post.content, filters.q) : undefined,
+        filters.q ? containsPostText(post.content, filters.q) : undefined,
         isNull(post.deletedAt),
         isNull(post.removedAt),
         not(invisibleAuthor(viewerId)),

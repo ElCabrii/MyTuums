@@ -43,7 +43,7 @@ import {
   type PostAttachment,
 } from "./post-media.js";
 import { keysetPage } from "./pagination.js";
-import { containsHashtag, containsText } from "./search-text.js";
+import { containsHashtag, containsPostText } from "./search-text.js";
 import { runSql, textIn } from "./sql.js";
 import { postSteamGameCardSelection, type PostSteamGameCard } from "./steam-game-card.js";
 import { viewerIsFollowing } from "./users.js";
@@ -496,7 +496,7 @@ async function feedEventPage(
   const authoredArmFilters = [
     isNull(post.deletedAt),
     args.q || args.gameHashtagKey ? isNull(post.removedAt) : undefined,
-    args.q ? containsText(post.content, args.q) : undefined,
+    args.q ? containsPostText(post.content, args.q) : undefined,
     args.gameHashtagKey ? containsHashtag(post.content, args.gameHashtagKey) : undefined,
     args.taggedIds ? textIn(post.id, args.taggedIds) : undefined,
     args.authorId ? eq(post.authorId, args.authorId) : undefined,
@@ -519,7 +519,7 @@ async function feedEventPage(
     args.q || args.gameHashtagKey
       ? not(privatePostHiddenOf(args.viewerId, feedOriginal, feedOriginalAuthor))
       : undefined,
-    args.q ? containsText(feedOriginal.content, args.q) : undefined,
+    args.q ? containsPostText(feedOriginal.content, args.q) : undefined,
     args.gameHashtagKey ? containsHashtag(feedOriginal.content, args.gameHashtagKey) : undefined,
     args.taggedIds ? textIn(postRepost.postId, args.taggedIds) : undefined,
     args.authorId ? eq(postRepost.userId, args.authorId) : undefined,
@@ -691,7 +691,7 @@ async function hydrateRankedSlice(args: {
     .where(
       and(
         textIn(post.id, postIds),
-        args.q ? containsText(post.content, args.q) : undefined,
+        args.q ? containsPostText(post.content, args.q) : undefined,
         not(invisibleAuthor(args.viewerId)),
         not(privatePostHidden(args.viewerId)),
       ),

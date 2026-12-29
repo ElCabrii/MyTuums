@@ -118,7 +118,7 @@ the ban row. **Tested.**
 
 ## Search
 
-Use `casefold(unaccent(...))`. Do not add `pg_trgm` now.
+Use `casefold(unaccent(...))`. `pg_trgm` indexes post text only (migration 0023).
 
 ## Patterns
 
@@ -193,13 +193,23 @@ all reach the same domain code D1 reaches (`NOT_FOUND`, `BAD_REQUEST`, or an
 idempotent success), and none is a 500 or a leaked SQLSTATE. `id-sweep.int.test.ts`
 checks the list for raw database errors. **Tested.**
 
-**Search.** One SQL function owns the fold. It is a `STABLE` `plpgsql` function with qualified names (migration 0013), not an inlinable SQL one, so the planner keeps its cost and folds after the cheap joins:
+**Search.** One SQL function owns the fold. It is an `IMMUTABLE` `plpgsql` function with qualified names (migrations 0013 and 0023), not an inlinable SQL one, so the planner keeps its cost and folds after the cheap joins:
 
 ```sql
 select pg_catalog.translate(pg_catalog.casefold(public.unaccent('public.unaccent'::pg_catalog.regdictionary, value)), 'ς', 'σ')
 ```
 
-Fold the bound query through the same function too — never in JavaScript against a different dictionary. `position((select public.mytuums_search_fold($1)) in public.mytuums_search_fold(column)) > 0` is the only search predicate. `user.username` is the one column compared without its fold: handles are ASCII and a trigger lowercases them, so folding every row changed nothing and cost a third of a user search. Never build a `LIKE` pattern from visitor text.
+Fold the bound query through the same function too — never in JavaScript against a different dictionary. `position((select public.mytuums_search_fold($1)) in public.mytuums_search_fold(column)) > 0` is the search predicate for names and games. `user.username` is the one column compared without its fold: handles are ASCII and a trigger lowercases them, so folding every row changed nothing and cost a third of a user search.
+
+Post text has a second form of the same predicate, `containsPostText`, because `post_search_idx` (a `pg_trgm` GIN index on the fold, migration 0023) answers `LIKE` and not `position()`. It is the only place that builds a `LIKE` pattern from visitor text, and it escapes `\`, `%` and `_` after the fold, which turns `％` into `%`. A query without three letters or digits in a row keeps `position()`: the index would hand over every post. The planner needs `post_search_stats` to tell a common word, which it finds by walking the posts newest first, from a rare one, which it looks up. First page with 100,000 posts, 54,746 of them live and top-level, before and after, in milliseconds:
+
+| Search                                | Posts     | Chronological feed | Ranked feed, slowest statement |
+| ------------------------------------- | --------- | ------------------ | ------------------------------ |
+| No match                              | 132 → 0.2 | 200 → 0.1          | 149 → 15                       |
+| Rare word (9 results)                 | 145 → 0.7 | 195 → 3            | 151 → 16                       |
+| Common word (15,521 matches)          | 3 → 3     | 2.5 → 2.4          | 11 → 12                        |
+| Two common words (310 to 370 matches) | 10 → 24   | not measured       | not measured                   |
+| Two letters, no match                 | 138 → 147 | 207 → 200          | 143 → 143                      |
 
 **Hashtags.** `public.mytuums_hashtags(content)` (migration 0018) lists a post's distinct `#[a-z0-9]+` tags in lowercase, and the partial GIN index `post_hashtags_idx` finds the posts that hold one; a post without a tag is not in it. The list is wider than the filter: it may hold a tag that `containsHashtag` refuses (`x#doom`, `#doom-way`) and never misses one it accepts, so the index only narrows and the filter still decides. An index needs an `IMMUTABLE` function, and `collate "C"` makes this one so: only ASCII letters change case, whatever the locale or Unicode version. A migration that changes what the function returns must also `reindex` the index, which otherwise keeps the old answers. With 120,000 posts, 28,333 of them tagged, the index takes 208 kB and adds 14 µs to the insert of a post without a tag and 31 µs to one with tags.
 

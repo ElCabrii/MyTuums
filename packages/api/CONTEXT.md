@@ -414,6 +414,10 @@ error-code enum for it.
   join badges are stamped by `@my-tuums/db/stamp-join-badges` from the auth create
   hook and Founder by `@my-tuums/db/grant-founder-badge`. `getProfileByUsername` reads
   the stamped rows only; nothing is derived from live state.
+- **Post text goes through `containsPostText`, everything else through `containsText`**
+  (`src/search-text.ts`). Both give the same matches; only the first can use
+  `post_search_idx`, through a `LIKE` that escapes the query after the fold. A post search
+  must also repeat the index's conditions (`parent_id`, `removed_at` and `deleted_at` null).
 - **User matching has one definition.** `matchesUserQuery` backs the typeahead
   and user search REST routes and `searchModerationUsers`; `src/search-text.ts`
   folds accents for display text and games. Handles are ASCII and lowercased by a

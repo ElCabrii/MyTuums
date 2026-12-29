@@ -28,6 +28,22 @@ export function containsText(column: SQLWrapper, query: string) {
 }
 
 /**
+ * `containsText` for `post.content`: the same matches, but `post_search_idx` finds them, and it
+ * only answers `LIKE`. Escape after the fold, never before, because the fold turns `％` into `%`.
+ * The query gets no sub-select: the planner must see the pattern to know how common it is.
+ *
+ * The index needs three letters or digits in a row. Without them it would hand over every post
+ * and be slower than no index, so those searches keep `containsText`.
+ */
+export function containsPostText(content: SQLWrapper, query: string) {
+  if (query.includes("\u0000") || !/[\p{L}\p{Nd}]{3}/u.test(query)) {
+    return containsText(content, query);
+  }
+  return sql`public.mytuums_search_fold(${content}) like
+    ('%' || regexp_replace(public.mytuums_search_fold(${query}), '([\\\\%_])', '\\\\\\1', 'g') || '%')`;
+}
+
+/**
  * Whether `column` holds one game's tag, bounded as the tag parser
  * (`rankHashtagKeysIn` in feed-rank.ts) bounds it: `#doom` is not in
  * `#doometernal`, `#doom-way`, `#doomé` or `x#doom`. A key is `[a-z0-9]+`, so
