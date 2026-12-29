@@ -4,7 +4,8 @@ import { renderWithProviders } from "@/test/render";
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { LoginPage } from "@/components/login-page";
-import { authClient } from "@/lib/auth-client";
+import { authClient, installTestAuthClient } from "@/lib/auth-client";
+import { stampReturningVisitor } from "@/lib/returning-visitor";
 import { m } from "@/paraglide/messages.js";
 
 /**
@@ -78,4 +79,31 @@ describe("LoginPage — banned account routing (issue #74)", () => {
 
     await waitFor(() => expect(router.state.location.pathname).toBe("/banned"));
   });
+});
+
+// Which failures are reported at all is `one-tap.dom.test.ts`'s. One test: a document prompts once.
+it("shows why a One Tap sign-in was refused, and sends a banned account to /banned (issue #577)", async () => {
+  const answer = vi.fn<typeof fetch>();
+  vi.stubGlobal("fetch", answer);
+  const initialize =
+    vi.fn<(options: { callback: (answer: { credential: string }) => void }) => void>();
+  Object.assign(window, {
+    googleScriptInitialized: true,
+    google: { accounts: { id: { initialize, prompt: vi.fn() } } },
+  });
+  installTestAuthClient({ shouldOfferOneTap: true });
+  stampReturningVisitor();
+  const pickAccount = () => initialize.mock.lastCall?.[0].callback({ credential: "token" });
+
+  const { router } = await renderWithProviders(<LoginPage />, { initialPath: "/login" });
+  await waitFor(() => expect(initialize).toHaveBeenCalledOnce());
+  expect(screen.queryByRole("alert")).toBeNull();
+
+  answer.mockResolvedValueOnce(Response.json({ message: "account not linked" }, { status: 401 }));
+  pickAccount();
+  expect(await screen.findByRole("alert")).toHaveTextContent(m.auth_oauth_account_not_linked());
+
+  answer.mockResolvedValueOnce(Response.json({ code: "BANNED_USER" }, { status: 403 }));
+  pickAccount();
+  await waitFor(() => expect(router.state.location.pathname).toBe("/banned"));
 });

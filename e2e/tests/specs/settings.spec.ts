@@ -1,5 +1,6 @@
 import { expect, test } from "../../support/fixtures";
 import type { Locator } from "@playwright/test";
+import { z } from "zod";
 import { emailVerificationLinkFor } from "../../support/db";
 import { solidPng } from "../../support/image";
 import { E2E } from "../../playwright.config";
@@ -284,5 +285,45 @@ test.describe("Steam account", () => {
     expect(completions).toBe(1);
     await page.getByRole("link", { name: "Back to Settings" }).click();
     await expect(page).toHaveURL("/settings/account");
+  });
+});
+
+test.describe("a refused provider link", () => {
+  // Alice's saved login is safe here: a refusal changes nothing on her account.
+  test.use({ storageState: E2E.storageStateFor("alice") });
+
+  // #534: Better Auth used to end this on its own bare error page.
+  test("comes back from the provider to Settings, which says why", async ({ page }) => {
+    // The request the Link button sends; this build has no provider buttons.
+    const settings = `${E2E.webUrl}/settings/account`;
+    const started = await page.request.post("/api/auth/link-social", {
+      headers: { origin: E2E.webUrl },
+      data: { provider: "discord", callbackURL: settings, errorCallbackURL: settings },
+    });
+    const authorize = new URL(z.object({ url: z.string() }).parse(await started.json()).url);
+    expect(authorize.host).toBe("discord.com");
+
+    // Discord sends the browser back here with a code; the server asks Discord whose it is.
+    const callback = new URL(authorize.searchParams.get("redirect_uri") ?? "");
+    callback.searchParams.set("code", "synthetic");
+    callback.searchParams.set("state", authorize.searchParams.get("state") ?? "");
+    await page.goto(callback.href);
+
+    const refusal = page
+      .getByRole("alert")
+      .filter({ hasText: "We couldn't connect that account. Its email address must be verified" });
+    await expect(page).toHaveURL("/settings/account?error=unable_to_link_account");
+    await expect(refusal).toBeVisible();
+
+    // Still signed in, on a page that works: a reload keeps it, and a tab leaves the error behind.
+    await page.reload();
+    await expect(refusal).toBeVisible();
+    await page.getByRole("tab", { name: "Security", exact: true }).click();
+    await expect(page).toHaveURL("/settings/account?tab=security");
+    await expect(refusal).toBeHidden();
+    await page.getByRole("tab", { name: "Account", exact: true }).click();
+    await expect(page).toHaveURL("/settings/account");
+    await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();
+    await expect(refusal).toBeHidden();
   });
 });

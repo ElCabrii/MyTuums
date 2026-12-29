@@ -668,7 +668,9 @@ Both Vitest projects run with `isolate: false`: a worker runs many files, which
 is most of the suite's speed. `src/test/reset-between-files.ts`, called first by
 both setups, gives each file fresh app modules and restores stubbed globals and
 env, fake timers and the objects it is given; `setup-dom.ts` also empties the
-jsdom document, cookies and storage. Listeners on `window` or `document` and
+jsdom document, cookies and storage, and warms React, jsdom and user-event up once
+per worker, so the first test does not pay for loading them. `user.type` re-renders
+the page for every key: paste when a test is not about typing. Listeners on `window` or `document` and
 pending real timers are not reset, so a test removes its own. Neither is an
 externalized dependency: one that keeps state at module level belongs in
 `server.deps.inline` in `vitest.config.ts`. A test that only passes or fails beside another file is a

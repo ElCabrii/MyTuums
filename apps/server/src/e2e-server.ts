@@ -169,6 +169,18 @@ try {
             async handler(request) {
               if (request.url === `${E2E_ACCESS_ISSUER}/cdn-cgi/access/certs`)
                 return LocalResponse.json({ keys: [jwk] });
+              // Discord's half of a sign-in: whatever the code, someone with an unverified address.
+              if (request.url === "https://discord.com/api/oauth2/token")
+                return LocalResponse.json({ access_token: "synthetic", token_type: "Bearer" });
+              if (request.url.startsWith("https://discord.com/api/users/"))
+                return LocalResponse.json({
+                  id: "100000000000000001",
+                  username: "synthetic",
+                  discriminator: "0",
+                  avatar: null,
+                  email: "unverified@example.test",
+                  verified: false,
+                });
               if (
                 request.method !== "POST" ||
                 request.url !==
