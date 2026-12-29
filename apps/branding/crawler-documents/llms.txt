@@ -7,6 +7,11 @@ messages and groups, a game directory, reposts and quotes, likes and
 bookmarks, follows, private accounts, browser notifications, and
 human-reviewed moderation with in-app appeals.
 
+Members can link a Steam account to show their game library and achievement
+counts on their profile, and add a Steam game to a post. Game pages show
+signed-in members which people they follow own the game on Steam, among those
+who chose to appear there.
+
 - App: [https://mytuums.com](https://mytuums.com)
 - Create an account: [https://mytuums.com/register](https://mytuums.com/register)
 - Sign in: [https://mytuums.com/login](https://mytuums.com/login)
