@@ -1,4 +1,3 @@
-import { cs2MatchCardDtoSchema } from "@my-tuums/gaming-contract";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import {
@@ -10,16 +9,16 @@ import {
   userGamingAccount,
 } from "@my-tuums/db/schema";
 import { api } from "../testing/api.js";
-import { fakeGaming, matchCardFixture } from "../testing/gaming.js";
+import { cs2MatchCardFixture, fakeGaming, matchCardFixture } from "../testing/gaming.js";
 import { contextFor, createTestUser, truncateAll, type TestUser } from "../testing/harness.js";
 import { waitForBlocked } from "../testing/locks.js";
 import { cardScene, create, created, reason, seedLink, type Json } from "../testing/post-cards.js";
 import { jsonRequest, restRequest } from "../testing/rest.js";
 import { appealToken, closeDb, db, local, matchCardToken } from "../testing/runtime.js";
-import { matchCardTokenSchema } from "./gaming/contract.js";
+import { cs2MatchCardTokenSchema, matchCardTokenSchema } from "./gaming/contract.js";
 
 /**
- * A Riot match in a post: who may put one there, that creating the post never
+ * A Riot or CS2 match in a post: who may put one there, that creating the post never
  * asks Gaming anything, and every place that shows or hides it. The row's own
  * life (unlink, tombstone, 13 months) is in packages/db and content-retention.
  */
@@ -329,35 +328,175 @@ describe("where a post's match is shown", () => {
     const author = await createTestUser();
     const linkId = await seedLink(author, riot);
     const made = await created(author, { content: "from the future" });
-    const roomId = "1-6f0c2f5e-3d0b-4c55-9d3e-0a1b2c3d4e5f";
-    const finishedAt = new Date();
+    const card = cs2MatchCardFixture();
     await db.insert(postMatchCard).values({
       postId: made.id,
       linkId,
-      version: 2,
+      version: 3,
       game: "cs2",
-      matchId: roomId,
-      matchStartedAt: finishedAt,
-      card: cs2MatchCardDtoSchema.parse({
-        v: 1,
-        matchId: roomId,
-        roomId,
-        map: "de_mirage",
-        finishedAt: finishedAt.toISOString(),
-        result: "win",
-        roundsWon: 13,
-        roundsLost: 9,
-        kills: 21,
-        deaths: 14,
-        assists: 5,
-        headshotPercent: 47,
-        mvps: 3,
-        adr: 88.4,
-      }),
+      matchId: card.matchId,
+      matchStartedAt: new Date(),
+      card,
     });
     const page = await restRequest(`/api/v1/posts/${made.id}`, {}, author);
     expect(await page.json()).toMatchObject({
-      post: { content: "from the future", matchCard: null },
+      post: { content: "from the future", matchCard: null, cs2MatchCard: null },
     });
+  });
+});
+
+describe("a CS2 match", () => {
+  const MATCH = "1-0a1b2c3d-0000-4000-8000-0a1b2c3d4e5f";
+  const faceit = { provider: "faceit", displayName: "gordon_cs" } as const;
+  const mintCs2 = (
+    account: TestUser,
+    linkId: string,
+    matchId = MATCH,
+    answers: Parameters<typeof fakeGaming>[0] = {},
+  ) =>
+    restRequest(
+      `/api/v1/me/gaming-accounts/${linkId}/cs2-match-cards`,
+      jsonRequest("POST", { matchId }),
+      account,
+      { gaming: fakeGaming(answers).service },
+    );
+  async function cs2TokenFor(account: TestUser, linkId: string) {
+    const response = await mintCs2(account, linkId);
+    expect(response.status).toBe(201);
+    return cs2MatchCardTokenSchema.parse(await response.json());
+  }
+
+  it("is given for a match of the caller's own FACEIT link only", async () => {
+    const [owner, stranger] = await Promise.all([createTestUser(), createTestUser()]);
+    const linkId = await seedLink(owner, faceit);
+    const riotLink = await seedLink(owner, riot);
+    const { token, cs2MatchCard } = await cs2TokenFor(owner, linkId);
+    expect(cs2MatchCard).toMatchObject({
+      matchId: MATCH,
+      matchStartedAt: cs2MatchCard.card.finishedAt,
+      card: { matchId: MATCH, map: "de_mirage", result: "win" },
+    });
+    expect(token).not.toContain(linkId);
+
+    // Neither route takes the other provider's account.
+    expect((await mintCs2(owner, riotLink)).status).toBe(404);
+    expect((await mint(owner, linkId)).status).toBe(404);
+    expect((await mintCs2(stranger, linkId)).status).toBe(404);
+    expect((await mintCs2(owner, linkId, "no spaces")).status).toBe(400);
+    const missing = await mintCs2(owner, linkId, MATCH, {
+      getCs2MatchCard: () => Promise.resolve({ ok: false, error: { code: "NOT_FOUND" } }),
+    });
+    expect(missing.status).toBe(404);
+    const older = await restRequest(
+      `/api/v1/me/gaming-accounts/${linkId}/cs2-match-cards`,
+      jsonRequest("POST", { matchId: MATCH }),
+      owner,
+      { gaming: { ...fakeGaming().service, getCs2MatchCard: undefined } },
+    );
+    expect(await reason(older)).toEqual({ status: 503, reason: "GAMING_UNAVAILABLE" });
+  });
+
+  it("is stored whole as version 2, with the end of the map as its time", async () => {
+    const author = await createTestUser();
+    const linkId = await seedLink(author, faceit);
+    const { token, cs2MatchCard } = await cs2TokenFor(author, linkId);
+    const made = await created(author, { content: "ace", matchCardToken: token });
+    expect(made).toMatchObject({ cs2MatchCard, matchCard: null, steamGameCard: null });
+    expect(await db.select().from(postMatchCard)).toMatchObject([
+      {
+        postId: made.id,
+        linkId,
+        version: 2,
+        game: "cs2",
+        matchId: MATCH,
+        matchStartedAt: new Date(cs2MatchCard.card.finishedAt),
+        card: { v: 1, ...cs2MatchCard.card },
+      },
+    ]);
+  });
+
+  it("is refused on a Riot link, and a Riot match on a FACEIT one, whoever signed it", async () => {
+    const author = await createTestUser();
+    const [faceitLink, riotLink] = [await seedLink(author, faceit), await seedLink(author, riot)];
+    const cs2 = cs2MatchCardFixture();
+    const lol = matchCardFixture();
+    for (const grant of [
+      {
+        linkId: riotLink,
+        matchCard: {
+          version: 2 as const,
+          game: "cs2" as const,
+          matchId: cs2.matchId,
+          matchStartedAt: cs2.finishedAt,
+          card: cs2,
+        },
+      },
+      {
+        linkId: faceitLink,
+        matchCard: {
+          version: 1 as const,
+          game: lol.game,
+          matchId: lol.matchId,
+          matchStartedAt: lol.startedAt,
+          card: lol,
+        },
+      },
+    ]) {
+      const { token } = await matchCardToken.sign({ userId: author.id, ...grant });
+      const response = await create(author, { content: "hi", matchCardToken: token });
+      expect(await reason(response)).toEqual(INVALID);
+    }
+    expect(await db.select().from(post)).toEqual([]);
+  });
+
+  it("takes no video and no Steam game beside it", async () => {
+    const author = await createTestUser();
+    const { token } = await cs2TokenFor(author, await seedLink(author, faceit));
+    for (const [field, value] of [
+      ["videoId", crypto.randomUUID()],
+      ["steamGameCardToken", "any"],
+    ]) {
+      const response = await create(author, {
+        content: "hi",
+        matchCardToken: token,
+        [field]: value,
+      });
+      expect(response.status).toBe(400);
+    }
+    expect(await db.select().from(post)).toEqual([]);
+  });
+
+  it("shows on posts and quoted posts under its own name, and goes with the link", async () => {
+    let linkId = "";
+    let cs2MatchCard: Json = null;
+    const { author, quote, reader, shown, top } = await cardScene(
+      "cs2MatchCard",
+      async (account) => {
+        linkId = await seedLink(account, faceit);
+        const granted = await cs2TokenFor(account, linkId);
+        cs2MatchCard = granted.cs2MatchCard;
+        return granted.token;
+      },
+    );
+    const found = await shown();
+    expect(found.filter(({ cards }) => cards.length > 0).length).toBeGreaterThan(10);
+    for (const { path, cards } of found) expect(cards, path).toEqual(cards.map(() => cs2MatchCard));
+    // An older client reads `matchCard` alone, and must find no Riot match there.
+    const quoting = await restRequest(`/api/v1/posts/${quote.id}`, {}, reader);
+    const body = await quoting.text();
+    expect(JSON.parse(body)).toMatchObject({
+      post: { quoted: { id: top.id, matchCard: null, cs2MatchCard } },
+    });
+    expect(body).not.toContain(linkId);
+
+    const removed = await restRequest(
+      `/api/v1/me/gaming-accounts/${linkId}`,
+      { method: "DELETE" },
+      author,
+      { gaming: fakeGaming().service },
+    );
+    expect(await removed.json()).toEqual({ removed: true });
+    for (const { path, cards } of await shown()) expect(cards, path).toEqual(cards.map(() => null));
+    expect(await db.select().from(postMatchCard)).toEqual([]);
   });
 });

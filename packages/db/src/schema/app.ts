@@ -1130,7 +1130,7 @@ export const userGamingAccount = pgTable(
 );
 
 /**
- * The Riot match a post shows, copied once so that no post ever waits for Gaming.
+ * The Riot or CS2 match a post shows, copied once so that no post ever waits for Gaming.
  * It is still the player's data: it goes with the link (an unlink, an opt-out, the
  * account), with the post, deleted or tombstoned (a trigger on `post.deleted_at`),
  * and 13 months after the match. A trigger refuses every update (both in 0019).
@@ -1144,7 +1144,7 @@ export const postMatchCard = pgTable(
     linkId: text("link_id")
       .notNull()
       .references(() => userGamingAccount.linkId, { onDelete: "cascade" }),
-    /** The shape of `card`. */
+    /** The shape of `card`: 1 for a Riot match, 2 for a CS2 map from FACEIT. */
     version: smallint("version").notNull(),
     game: text("game").$type<"lol" | "tft" | "cs2">().notNull(),
     matchId: text("match_id").notNull(),
@@ -1212,7 +1212,7 @@ export const gamingLinkAttempt = pgTable(
     sessionId: text("session_id")
       .notNull()
       .references(() => session.id, { onDelete: "cascade" }),
-    provider: text("provider").$type<"steam" | "riot">().notNull(),
+    provider: text("provider").$type<"steam" | "riot" | "faceit">().notNull(),
     stateHash: text("state_hash").notNull().unique(),
     providerCodeVerifier: text("provider_code_verifier").notNull(),
     status: text("status")

@@ -10,7 +10,7 @@ import { RIOT_DISCLAIMER } from "@/components/riot-disclaimer";
 import { m } from "@/paraglide/messages.js";
 import { setTestSession, signedInSession } from "@/test/auth-fixture";
 import { createTestQueryClient, makeProfile } from "@/test/factories";
-import { lolMatch, tftMatch } from "@/test/match-fixtures";
+import { cs2Match, lolMatch, tftMatch } from "@/test/match-fixtures";
 import { queryFixtures } from "@/test/query-fixtures";
 import { renderWithProviders } from "@/test/render";
 
@@ -23,7 +23,10 @@ const account = (overrides: Partial<Account> = {}): Account => ({
   displayName: "Gordon",
   showsLibrary: true,
   showsMatches: false,
+  showsLevel: false,
   games: [],
+  faceit: null,
+  publicPath: null,
   steam: { gameCount: 2, totalPlaytimeMinutes: 600, achievementsUnlocked: null },
   sync: synced,
   ...overrides,
@@ -43,10 +46,12 @@ const requests = (part: string) =>
 
 type Answer = GetUserGaming200 | "failed" | "pending";
 let gamingAnswer: Answer;
-/** What the Riot routes answer, by the end of their path; anything else gets an empty page. */
+/** What the Riot and CS2 routes answer, by the end of their path; anything else gets an empty page. */
 interface RiotAnswers {
   matches?: object | ((search: URLSearchParams) => object);
   "shared-matches"?: object;
+  "cs2-matches"?: object;
+  "shared-cs2-matches"?: object;
   "gaming-accounts"?: object;
 }
 let riotAnswers: RiotAnswers = {};
@@ -79,9 +84,15 @@ async function renderProfile(
     if (url.endsWith("/users/bob/gaming")) return Promise.resolve({ status: "ok", accounts: [] });
     if (!url.endsWith("/gaming")) {
       const { pathname, searchParams } = new URL(url, "http://test.local");
-      const route = (["matches", "shared-matches", "gaming-accounts"] as const).find((end) =>
-        pathname.endsWith(`/${end}`),
-      );
+      const route = (
+        [
+          "matches",
+          "shared-matches",
+          "cs2-matches",
+          "shared-cs2-matches",
+          "gaming-accounts",
+        ] as const
+      ).find((end) => pathname.endsWith(`/${end}`));
       const answer = route && riotAnswers[route];
       return Promise.resolve(
         (answer instanceof Function ? answer(searchParams) : answer) ?? {
@@ -220,16 +231,16 @@ describe("ProfileGamingRail", () => {
   );
 
   it("leaves out accounts whose provider has no card, and stays away when no other is left", async () => {
-    const withoutCard = (["chesscom", "faceit"] as const).map((provider) =>
+    const withoutCard = [
       account({
-        linkId: provider,
-        provider,
+        linkId: "chesscom",
+        provider: "chesscom",
         displayName: "gordon_plays",
         showsLibrary: false,
         steam: null,
         sync: null,
       }),
-    );
+    ];
     const rendered = await renderProfile({ status: "ok", accounts: [...withoutCard, account()] });
     const rail = await findRail();
     expect(within(rail).getAllByRole("listitem")).toHaveLength(1);
@@ -603,5 +614,135 @@ describe("RiotAccountCard", () => {
     expect(await within(dialog).findByText("Wukong")).toBeInTheDocument();
     expect(within(dialog).queryByRole("tab")).toBeNull();
     expect(requests("/shared-matches")).toEqual([]);
+  });
+});
+
+describe("FaceitAccountCard", () => {
+  const numbers = {
+    level: 8,
+    elo: 1_642,
+    region: "EU",
+    lifetime: { matches: 1_912, winRatePercent: 53, headshotPercent: 46, kdRatio: 1.1 },
+  };
+  const faceit = (overrides: Partial<Account> = {}) =>
+    account({
+      provider: "faceit",
+      displayName: "gordon_cs",
+      showsLibrary: false,
+      showsMatches: true,
+      showsLevel: true,
+      steam: null,
+      faceit: numbers,
+      publicPath: "/cs2/gordon_cs",
+      ...overrides,
+    });
+  const viewMatches = () => screen.findByRole("button", { name: m.riot_view_matches() });
+  const page = (...items: object[]) => ({ status: "ok", items, nextCursor: null });
+
+  it("says the level and numbers in words, names FACEIT, and links to the stats page", async () => {
+    await renderProfile({ status: "ok", accounts: [faceit()] });
+    const rail = await findRail();
+    for (const text of [
+      "gordon_cs",
+      m.faceit_level({ level: 8 }),
+      "1,642 Elo",
+      "1,912",
+      "1.10",
+      "53%",
+      "46%",
+      m.faceit_attribution(),
+    ])
+      expect(within(rail).getByText(text)).toBeInTheDocument();
+    expect(rail.querySelector("img")).toBeNull();
+    expect(
+      within(rail).getByRole("link", {
+        name: m.riot_stats_link({ game: "CS2", site: "preview-stats.mytuums.com" }),
+      }),
+    ).toHaveAttribute("href", "https://preview-stats.mytuums.com/cs2/gordon_cs");
+  });
+
+  it.each([
+    [
+      "a first sync",
+      faceit({ faceit: null, sync: { ...synced, status: "queued" } }),
+      m.faceit_syncing,
+    ],
+    [
+      "a failed first sync",
+      faceit({ faceit: null, sync: { ...synced, status: "failed" } }),
+      m.faceit_sync_failed,
+    ],
+    ["an account without numbers", faceit({ faceit: null }), m.faceit_no_stats],
+  ] satisfies [string, Account, () => string][])("explains %s", async (_name, shown, message) => {
+    await renderProfile({ status: "ok", accounts: [shown] });
+    expect(within(await findRail()).getByText(message())).toBeInTheDocument();
+  });
+
+  it("shows the name alone when its owner shares nothing else", async () => {
+    await renderProfile(
+      {
+        status: "ok",
+        accounts: [
+          faceit({ showsLevel: false, showsMatches: false, faceit: null, publicPath: null }),
+        ],
+      },
+      {},
+      "/@alex?matches=link-1",
+    );
+    const rail = await findRail();
+    expect(within(rail).getByRole("listitem")).toHaveTextContent(/^gordon_csFACEIT$/);
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("opens the matches with a link to each room, and gives the focus back", async () => {
+    riotAnswers["cs2-matches"] = page({
+      linkId: "link-1",
+      card: cs2Match({ roomId: "1-room", adr: null }),
+    });
+    await renderProfile({ status: "ok", accounts: [faceit()] });
+    const user = userEvent.setup();
+    await user.click(await viewMatches());
+    const dialog = await screen.findByRole("dialog", { name: "gordon_cs" });
+    expect(await within(dialog).findByText("Mirage")).toBeInTheDocument();
+    expect(requests("cs2-matches")).toEqual([
+      "/api/v1/users/alex/gaming/cs2-matches?linkId=link-1",
+    ]);
+    expect(within(dialog).queryByText(/ADR/)).toBeNull();
+    // Nobody to compare with: the viewer linked no FACEIT account.
+    expect(within(dialog).queryByRole("tab")).toBeNull();
+    const room = within(dialog).getByRole("link", { name: new RegExp(m.faceit_view_match()) });
+    expect(room).toHaveAttribute("href", "https://www.faceit.com/en/cs2/room/1-room");
+    expect(room.getAttribute("rel")).toContain("noopener");
+    expect(
+      within(dialog).getByRole("link", { name: new RegExp(m.faceit_view_player()) }),
+    ).toHaveAttribute("href", "https://www.faceit.com/en/players/gordon_cs");
+
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(await viewMatches()).toHaveFocus();
+  });
+
+  it("compares with a viewer who linked FACEIT too, and names no team after a draw", async () => {
+    riotAnswers["gaming-accounts"] = { items: [{ linkId: "mine", provider: "faceit" }] };
+    riotAnswers["shared-cs2-matches"] = {
+      ...page(
+        ...([true, null] as const).map((sameTeam, index) => ({
+          matchId: `match-${String(index)}`,
+          sameTeam,
+          viewerCard: cs2Match(),
+          targetCard: cs2Match({ kills: 9 }),
+        })),
+      ),
+      total: 2,
+      totalIsCapped: false,
+    };
+    await renderProfile({ status: "ok", accounts: [faceit()] });
+    const user = userEvent.setup();
+    await user.click(await viewMatches());
+    await user.click(await screen.findByRole("tab", { name: m.riot_tab_shared() }));
+    expect(await screen.findByText(m.riot_shared_total_other({ count: "2" }))).toBeInTheDocument();
+    expect(screen.getAllByText("9 / 14 / 5")).toHaveLength(2);
+    expect(screen.getAllByText(m.riot_same_team())).toHaveLength(1);
+    expect(screen.queryByText(m.riot_opponents())).toBeNull();
   });
 });

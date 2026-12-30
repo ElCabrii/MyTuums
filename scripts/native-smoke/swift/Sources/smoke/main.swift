@@ -69,6 +69,8 @@ let post = try await PostsAPI.createPost(content: "hello", apiConfiguration: con
 check(post.content == "hello" && post.parentId == nil && post.videoId == nil, "swift: a post without optional parts")
 let card = post.matchCard?.card
 check(card?.unit?.name == "Ahri" && card?.placement == nil, "swift: the match a post shows")
+let cs2 = post.cs2MatchCard?.card
+check(cs2?.map == "de_mirage" && cs2?.adr == nil, "swift: the CS2 match a post shows")
 let steam = post.steamGameCard
 check(steam?.name == "Half-Life" && steam?.achievements == nil && steam?.game == nil, "swift: the Steam game a post shows")
 let reply = try await PostsAPI.createPost(content: "reply", parentId: post.id, apiConfiguration: config)

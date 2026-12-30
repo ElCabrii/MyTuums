@@ -1101,13 +1101,13 @@ joined members drops out of Message requests; neither reveals the block.
 **Source:** `packages/api/src/gaming-accounts.ts`, `gaming-client.ts`, `gaming-sync.ts`, `gaming-reconcile.ts`
 
 - **MyTuums-Gaming is reached only over a private Service Binding** (`GAMING_API`), and
-  learns no MyTuums user ID, handle or address. Core stores no Steam or Riot ID, token or proof. The
+  learns no MyTuums user ID, handle or address. Core stores no Steam, Riot or FACEIT ID, token or proof. The
   only shared identifier is the random link ID. It opens nothing: every route also
   checks who owns the link or who may see it.
 - **A sign-in belongs to one login.** The `state` is 256 random bits, stored as a SHA-256
   hash, bound to the account and the session that started it, valid for ten minutes and
   claimed once in one statement. Steam has no `state` of its own, so it travels in the signed
-  return address, whose exact value Gaming checks. Riot returns `state` itself; its one-use code
+  return address, whose exact value Gaming checks. Riot and FACEIT return `state` themselves; their one-use code
   only works with the PKCE verifier of the same attempt, which never reaches the browser.
 - **The browser sends the return address as raw pairs.** The server, not the browser, refuses
   a repeated `openid.*` field or `code`. Gaming then verifies the sign-in with the provider.
@@ -1117,6 +1117,9 @@ joined members drops out of Message requests; neither reveals the block.
   is applied, all before Gaming is called. Game counts, sync state and library stay hidden from others
   unless the owner shares the library. Matches, those shared with the viewer included, stay hidden until
   the owner turns on `showMatches`, and the path to the public stats page until `publicStatsProfile`.
+  A FACEIT level and its numbers are hidden from others while `showRanks` is off; it starts on, because the link itself starts private.
+- **FACEIT is asked for `openid` alone**, so neither service receives an email address, a name or a birthday. The
+  issuer (`iss`) FACEIT returns goes to Gaming with the code, which checks it.
 - **The caller's own numbers on a game's page are theirs alone.** `GET /api/v1/me/gaming-accounts/games/{slug}`
   takes no username or link ID. Core sends only the caller's own links and drops any other link from the answer.
 - **Nobody appears on a game's page to others without agreeing to exactly that.** `GET /api/v1/me/following/games/{slug}`

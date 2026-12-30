@@ -3,7 +3,7 @@ import { screen } from "@testing-library/react";
 import { PostCard } from "@/components/post-card";
 import { m } from "@/paraglide/messages.js";
 import { makeAuthor, makePost } from "@/test/factories";
-import { lolMatch, postMatch, tftMatch } from "@/test/match-fixtures";
+import { cs2Match, lolMatch, postCs2Match, postMatch, tftMatch } from "@/test/match-fixtures";
 import { installPostRest } from "@/test/post-rest";
 import { renderWithProviders } from "@/test/render";
 
@@ -51,6 +51,7 @@ describe("the match a post shows", () => {
       matchCard: postMatch(
         lolMatch({ unit: { id: "Ahri", name: "Ahri", iconKey: "lol/units/ahri" } }),
       ),
+      cs2MatchCard: null,
       steamGameCard: null,
     };
     const { container } = await renderWithProviders(
@@ -58,5 +59,27 @@ describe("the match a post shows", () => {
     );
     expect(screen.getAllByText("Ahri")).toHaveLength(1);
     expect(container.querySelector("img")).toBeNull();
+  });
+
+  it("says how a CS2 match went, names FACEIT, and links to the match there", async () => {
+    await renderWithProviders(
+      <PostCard post={makePost({ cs2MatchCard: postCs2Match(cs2Match()) })} />,
+    );
+    for (const text of [
+      "Mirage",
+      `${m.match_win()} 13–9`,
+      "21 / 14 / 5",
+      "47% HS",
+      "88.4 ADR",
+      "3 MVP",
+      "CS2",
+      "Dec 21, 2026",
+      m.faceit_attribution(),
+    ])
+      expect(screen.getByText(text)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: new RegExp(m.faceit_view_match()) })).toHaveAttribute(
+      "href",
+      "https://www.faceit.com/en/cs2/room/1-cs2",
+    );
   });
 });

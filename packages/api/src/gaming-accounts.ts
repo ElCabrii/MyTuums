@@ -25,13 +25,14 @@ import { deactivated, privateUserHidden, visibleUser } from "./visibility.js";
  */
 
 export type GamingAccountRow = typeof userGamingAccount.$inferSelect;
-/** What a person can link. A linked account can already be from another provider: `chesscom` or `faceit`. */
+/** What a person can link. A linked account can already be from another provider: `chesscom`. */
 type Provider = (typeof gamingLinkAttempt.$inferSelect)["provider"];
 
 /** The consent text each provider's linking shows. Change it when the text changes meaning. */
 const GAMING_CONSENT_VERSION = {
   steam: "2026-12-28.1",
   riot: "2026-12-26.1",
+  faceit: "2026-12-30",
 } satisfies Record<Provider, string>;
 
 /** The texts beside the Achievements and "Show on game pages" switches, under the same rule. */
@@ -65,8 +66,8 @@ async function sha256Hex(value: string): Promise<string> {
 
 /**
  * Where the provider sends the browser back. Steam OpenID has no `state` of its own,
- * so ours travels in the address it signs. Riot returns `state` itself and only
- * accepts the exact address registered with it.
+ * so ours travels in the address it signs. Riot and FACEIT return `state` themselves and
+ * only accept the exact address registered with them.
  */
 function returnToOf(provider: Provider, webOrigin: string, state: string): string {
   const callback = `${webOrigin}/settings/gaming/callback/${provider}`;
@@ -164,11 +165,14 @@ function steamProof(entries: readonly string[][]): Record<string, string> | null
   return STEAM_PROOF_FIELDS.every((name) => proof.get(name)) ? Object.fromEntries(proof) : null;
 }
 
-/** Riot's one-use code, or null when Riot refused the sign-in or the code is repeated. */
-function riotCode(entries: readonly string[][]): string | null {
+/** The provider's one-use code, or null when it refused the sign-in or the code is repeated. */
+function oauthCode(entries: readonly string[][]): string | null {
   const codes = entries.filter(([name]) => name === "code");
   return (codes.length === 1 && codes[0]?.[1]) || null;
 }
+
+/** The contract's bound on `iss`; a longer one is refused before Gaming hears of it. */
+const ISSUER_MAX_LENGTH = 256;
 
 /** What Gaming checks the sign-in with, or null when the return address does not hold it. */
 async function linkProof(
@@ -178,8 +182,8 @@ async function linkProof(
   }: { provider: GamingAccountRow["provider"]; providerCodeVerifier: string },
   { webOrigin, state, entries }: { webOrigin: string; state: string; entries: string[][] },
 ) {
-  // Left by a newer release that was rolled back. Its code must not be sent as Riot's.
-  if (provider !== "steam" && provider !== "riot") return null;
+  // Left by a newer release that was rolled back. Its code must not be sent as another provider's.
+  if (provider === "chesscom") return null;
   const returnTo = returnToOf(provider, webOrigin, state);
   if (provider === "steam") {
     const params = steamProof(entries);
@@ -190,19 +194,23 @@ async function linkProof(
       }
     );
   }
-  const code = riotCode(entries);
-  return (
-    code && {
-      provider,
-      proof: {
-        kind: "riot_rso" as const,
-        code,
-        codeVerifier: providerCodeVerifier,
-        nonce: await nonceOf(state),
-        redirectUri: returnTo,
-      },
-    }
-  );
+  const code = oauthCode(entries);
+  if (!code) return null;
+  const proof = {
+    code,
+    codeVerifier: providerCodeVerifier,
+    nonce: await nonceOf(state),
+    redirectUri: returnTo,
+  };
+  if (provider === "riot") return { provider, proof: { kind: "riot_rso" as const, ...proof } };
+  // Who FACEIT says it is (RFC 9207). Gaming checks the value.
+  const issuers = entries.filter(([name]) => name === "iss").map(([, value = ""]) => value);
+  const [issuer] = issuers;
+  if (issuers.length > 1 || (issuer && issuer.length > ISSUER_MAX_LENGTH)) return null;
+  return {
+    provider,
+    proof: { kind: "faceit_oauth" as const, ...proof, ...(issuer !== undefined && { issuer }) },
+  };
 }
 
 /**
@@ -573,12 +581,16 @@ export async function readUserGaming(
       const isRiot = provider === "riot";
       // The sync state says whether the Steam library is private, so it hides with the counts.
       const showsLibrary = isSteam && (isOwner || account.showLibrary);
+      const isFaceit = provider === "faceit";
+      const showsLevel = isFaceit && (isOwner || account.showRanks);
+      const showsMatches = (isRiot || isFaceit) && (isOwner || account.showMatches);
       return {
         linkId,
         provider,
         displayName: data?.displayName ?? displayName,
         showsLibrary,
-        showsMatches: isRiot && (isOwner || account.showMatches),
+        showsMatches,
+        showsLevel,
         steam:
           showsLibrary && data?.steam
             ? {
@@ -588,8 +600,10 @@ export async function readUserGaming(
                   : null,
               }
             : null,
-        sync: (showsLibrary && data?.sync) || null,
+        faceit: (showsLevel && data?.faceit) || null,
+        sync: ((showsLibrary || showsLevel || (isFaceit && showsMatches)) && data?.sync) || null,
         // Gaming may not have heard yet that the public profile was turned off.
+        publicPath: (isFaceit && publicStatsProfile && data?.publicPath) || null,
         games: (isRiot && data?.games ? data.games : []).map((played) => ({
           ...played,
           publicPath: publicStatsProfile ? played.publicPath : null,
@@ -605,6 +619,9 @@ async function igdbIdOf(db: PgDatabase, slug: string): Promise<number> {
   return page.igdbId;
 }
 
+/** Counter-Strike 2 at IGDB: the one game that a FACEIT account holds something of. */
+const CS2_IGDB_ID = 242_408;
+
 /**
  * What the caller's own accounts hold of one game, whatever they show to others: nobody else
  * can ask. An outage is an empty answer that says so, because the game's page does not need it.
@@ -615,9 +632,9 @@ export async function readOwnGameData(
   { userId, slug }: { userId: string; slug: string },
 ) {
   const igdbId = await igdbIdOf(db, slug);
-  // Steam only until Riot approves our production access; the contract and the answer are ready for it.
+  // Not Riot until it approves our production access; the contract and the answer are ready for it.
   const accounts = (await listGamingAccounts(db, userId)).filter(
-    ({ provider }) => provider === "steam",
+    ({ provider }) => provider === "steam" || (provider === "faceit" && igdbId === CS2_IGDB_ID),
   );
   if (accounts.length === 0) return { status: "ok" as const, items: [] };
   const answer = await gaming.call("getGameData", {
@@ -639,6 +656,7 @@ export async function readOwnGameData(
         playtimeMinutes: data.playtimeMinutes,
         achievements: hasAchievements(account) ? data.achievements : null,
         ranks: data.ranks,
+        faceit: (account.provider === "faceit" && data.faceit) || null,
       };
     }),
   };

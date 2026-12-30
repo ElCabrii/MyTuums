@@ -17,28 +17,36 @@ import {
 } from "../../gaming-accounts.js";
 import { createGamingClient } from "../../gaming-client.js";
 import {
+  createCs2MatchCardToken,
   createMatchCardToken,
+  readOwnCs2Matches,
   readOwnMatches,
+  readSharedCs2Matches,
   readSharedMatches,
+  readUserCs2Matches,
   readUserMatches,
 } from "../../gaming-matches.js";
 import { RATE_LIMITS } from "../../rate-limit.js";
-import { wirePostMatchCard } from "../match-card.js";
+import { wirePostCs2MatchCard, wirePostMatchCard } from "../match-card.js";
 import { memberGates, type RestEnv } from "../middleware.js";
 import { wirePostSteamGameCard } from "../steam-game-card.js";
 import {
   completeGamingLinkRoute,
+  createCs2MatchCardRoute,
   createMatchCardRoute,
   createSteamGameCardRoute,
   followedGamePlayersRoute,
   listGamingAccountsRoute,
+  ownCs2MatchesRoute,
   ownGameDataRoute,
   ownMatchesRoute,
   refreshGamingAccountRoute,
   removeGamingAccountRoute,
+  sharedCs2MatchesRoute,
   sharedMatchesRoute,
   startGamingLinkRoute,
   updateGamingAccountRoute,
+  userCs2MatchesRoute,
   userGamingRoute,
   userMatchesRoute,
   userSteamLibraryRoute,
@@ -47,7 +55,9 @@ import {
   wireFollowedGamePlayers,
   wireGamingAccount,
   wireOwnGameData,
+  wireRecentCs2Matches,
   wireRecentMatches,
+  wireSharedCs2Matches,
   wireSharedMatches,
   wireSteamLibrary,
   wireUserGaming,
@@ -113,6 +123,13 @@ export function registerGamingRoutes(app: OpenAPIHono<RestEnv>) {
       entries,
     });
     return c.json(wireGamingAccount(account), 200);
+  });
+
+  // Before the routes of one `{linkId}`, as the contract lists them.
+  app.openapi({ ...ownCs2MatchesRoute, middleware: protectedRead }, async (c) => {
+    const { db, gaming, userId } = caller(c);
+    const page = await readOwnCs2Matches(db, gaming, { userId, ...c.req.valid("query") });
+    return c.json(wireRecentCs2Matches(page), 200);
   });
 
   app.openapi({ ...updateGamingAccountRoute, middleware: protectedLink }, async (c) => {
@@ -199,6 +216,24 @@ export function registerGamingRoutes(app: OpenAPIHono<RestEnv>) {
     );
   });
 
+  app.openapi({ ...createCs2MatchCardRoute, middleware: protectedRead }, async (c) => {
+    const { db, gaming, userId } = caller(c);
+    const { cs2MatchCard, token, expiresAt } = await createCs2MatchCardToken(
+      db,
+      gaming,
+      c.get("services").matchCardToken,
+      { userId, linkId: c.req.valid("param").linkId, matchId: c.req.valid("json").matchId },
+    );
+    return c.json(
+      {
+        token,
+        expiresAt: expiresAt.toISOString(),
+        cs2MatchCard: wirePostCs2MatchCard(cs2MatchCard),
+      },
+      201,
+    );
+  });
+
   app.openapi({ ...createSteamGameCardRoute, middleware: protectedRead }, async (c) => {
     const { db, gaming, userId } = caller(c);
     const { steamGameCard, token, expiresAt } = await createSteamGameCardToken(
@@ -230,5 +265,19 @@ export function registerGamingRoutes(app: OpenAPIHono<RestEnv>) {
     const { username } = c.req.valid("param");
     const page = { username, viewerId: userId, ...c.req.valid("query") };
     return c.json(wireSharedMatches(await readSharedMatches(db, gaming, page)), 200);
+  });
+
+  app.openapi({ ...userCs2MatchesRoute, middleware: protectedRead }, async (c) => {
+    const { db, gaming, userId } = caller(c);
+    const { username } = c.req.valid("param");
+    const page = { username, viewerId: userId, ...c.req.valid("query") };
+    return c.json(wireRecentCs2Matches(await readUserCs2Matches(db, gaming, page)), 200);
+  });
+
+  app.openapi({ ...sharedCs2MatchesRoute, middleware: protectedRead }, async (c) => {
+    const { db, gaming, userId } = caller(c);
+    const { username } = c.req.valid("param");
+    const page = { username, viewerId: userId, ...c.req.valid("query") };
+    return c.json(wireSharedCs2Matches(await readSharedCs2Matches(db, gaming, page)), 200);
   });
 }

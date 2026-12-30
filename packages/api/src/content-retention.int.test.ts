@@ -625,8 +625,10 @@ it("deletes a match card 13 months after the match, however new, in bounded step
     started.map((matchStartedAt, index) => ({
       postId: posts[index].id,
       linkId,
-      version: 1,
-      game: "tft" as const,
+      // Riot's and FACEIT's alike.
+      ...(index % 2 === 0
+        ? { version: 1, game: "tft" as const }
+        : { version: 2, game: "cs2" as const }),
       matchId: `EUW1_${index}`,
       matchStartedAt,
       card: {},

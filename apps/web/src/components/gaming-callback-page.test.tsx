@@ -173,3 +173,23 @@ describe("GamingCallbackPage for Riot", () => {
     expect(screen.getByRole("link", { name: m.gaming_callback_back() })).toBeInTheDocument();
   });
 });
+
+describe("GamingCallbackPage for FACEIT", () => {
+  it("sends back the code with the issuer FACEIT returned", async () => {
+    rest.mockResolvedValue({ linkId: "link-1", displayName: "gordon_cs" });
+    const { router } = await open(
+      "?code=abc&state=s3cret&iss=https%3A%2F%2Fapi.faceit.com%2Fauth",
+      "faceit",
+    );
+    await userEvent.setup().click(confirmButton());
+    await waitFor(() => expect(router.state.location.pathname).toBe("/settings/account"));
+    expect(JSON.parse(z.string().parse(rest.mock.calls[0]?.[1].body))).toEqual({
+      state: "s3cret",
+      entries: [
+        ["code", "abc"],
+        ["state", "s3cret"],
+        ["iss", "https://api.faceit.com/auth"],
+      ],
+    });
+  });
+});

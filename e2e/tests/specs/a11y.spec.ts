@@ -170,10 +170,18 @@ for (const colorScheme of ["light", "dark"] as const) {
 
     test("every settings tab", async ({ page }) => {
       await page.goto("/settings/account");
-      await page.getByRole("button", { name: "Link Riot Games", exact: true }).click();
-      await expect(page.getByRole("dialog", { name: "Link a Riot Games account" })).toBeVisible();
-      await expectNoSeriousViolations(page);
-      await page.keyboard.press("Escape");
+      for (const provider of ["Riot Games", "FACEIT"]) {
+        await page.getByRole("button", { name: `Link ${provider}`, exact: true }).click();
+        const dialog = page.getByRole("dialog", { name: `Link a ${provider} account` });
+        await expect(dialog).toBeVisible();
+        // Half faded in, its text has too little contrast.
+        await dialog.evaluate((element) =>
+          Promise.all(element.getAnimations().map(({ finished }) => finished)),
+        );
+        await expectNoSeriousViolations(page);
+        await page.keyboard.press("Escape");
+        await expect(dialog).toBeHidden();
+      }
       for (const [tab, loaded] of [
         ["Account", "Linked accounts"],
         ["Security", "This device"],

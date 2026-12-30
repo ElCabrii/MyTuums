@@ -1,7 +1,12 @@
 import { lazy, Suspense, useState } from "react";
 import { useAtomValue, type Atom } from "jotai";
-import { Gamepad2, Swords } from "lucide-react";
-import { createMatchCardAtom, createSteamGameCardAtom, myGamingAccountsAtom } from "@/atoms/gaming";
+import { Crosshair, Gamepad2, Swords } from "lucide-react";
+import {
+  createCs2MatchCardAtom,
+  createMatchCardAtom,
+  createSteamGameCardAtom,
+  myGamingAccountsAtom,
+} from "@/atoms/gaming";
 import type { PostCardDraft } from "@/atoms/post-card-draft";
 import { LazyErrorBoundary } from "@/components/lazy-error-boundary";
 import { MatchesSkeleton } from "@/components/matches-skeleton";
@@ -14,6 +19,9 @@ import { m } from "@/paraglide/messages.js";
 const OwnMatches = lazy(() =>
   import("@/components/riot-matches").then((module) => ({ default: module.OwnMatches })),
 );
+const OwnCs2Matches = lazy(() =>
+  import("@/components/cs2-matches").then((module) => ({ default: module.OwnCs2Matches })),
+);
 const ComposerSteamGames = lazy(() =>
   import("@/components/composer-steam-games").then((module) => ({
     default: module.ComposerSteamGames,
@@ -21,6 +29,7 @@ const ComposerSteamGames = lazy(() =>
 );
 
 const matchToken: Atom<TokenRequest> = createMatchCardAtom;
+const cs2MatchToken: Atom<TokenRequest> = createCs2MatchCardAtom;
 const gameToken: Atom<TokenRequest> = createSteamGameCardAtom;
 interface TokenRequest {
   isPending: boolean;
@@ -37,6 +46,14 @@ const CARDS = {
     noVideo: () => m.composer_match_no_video(),
     request: matchToken,
     List: OwnMatches,
+  },
+  faceit: {
+    Icon: Crosshair,
+    add: () => m.composer_cs2_add(),
+    description: () => m.composer_cs2_description(),
+    noVideo: () => m.composer_match_no_video(),
+    request: cs2MatchToken,
+    List: OwnCs2Matches,
   },
   steam: {
     Icon: Gamepad2,

@@ -1,4 +1,4 @@
-import type { MatchCard } from "@/api/generated/model";
+import type { Cs2MatchCard, MatchCard } from "@/api/generated/model";
 
 /** A match as Gaming sends one player's side of it: queues by number, names as Riot's IDs. */
 export function lolMatch(overrides: Partial<MatchCard> = {}): MatchCard {
@@ -36,6 +36,32 @@ export function tftMatch(overrides: Partial<MatchCard> = {}): MatchCard {
     ...overrides,
   };
 }
+
+export function cs2Match(overrides: Partial<Cs2MatchCard> = {}): Cs2MatchCard {
+  return {
+    matchId: "1-cs2",
+    roomId: "1-cs2",
+    finishedAt: "2026-12-21T19:40:00.000Z",
+    map: "de_mirage",
+    result: "win",
+    roundsWon: 13,
+    roundsLost: 9,
+    kills: 21,
+    deaths: 14,
+    assists: 5,
+    headshotPercent: 47,
+    mvps: 3,
+    adr: 88.4,
+    ...overrides,
+  };
+}
+
+/** The same match as a post carries it. FACEIT gives the end of the map, not its start. */
+export const postCs2Match = (card: Cs2MatchCard) => ({
+  matchId: card.matchId,
+  matchStartedAt: card.finishedAt,
+  card,
+});
 
 /** The same match as a post carries it. */
 export const postMatch = (card: MatchCard) => ({

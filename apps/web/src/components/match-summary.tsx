@@ -1,4 +1,13 @@
-import type { MatchCard } from "@/api/generated/model";
+import type { Cs2MatchCard, MatchCard } from "@/api/generated/model";
+import { FaceitLink } from "@/components/faceit-link";
+import {
+  CS2,
+  cs2Result,
+  faceitRoomUrl,
+  formatDecimal,
+  formatPercent,
+  mapName,
+} from "@/lib/cs2-match";
 import { formatDate, formatMinutes } from "@/lib/format";
 import {
   activeTraits,
@@ -36,13 +45,21 @@ export function MatchSide({ card }: { card: MatchCard }) {
       </span>
       {stats && (
         <span className="flex flex-wrap gap-x-3 tabular-nums">
-          <span aria-hidden="true">{`${stats.kills} / ${stats.deaths} / ${stats.assists}`}</span>
-          <span className="sr-only">{kdaInWords(stats)}</span>
+          <Kda stats={stats} />
           <span title={m.match_cs_label()}>{stats.cs} CS</span>
         </span>
       )}
       {unit && traitNames}
     </span>
+  );
+}
+
+function Kda({ stats }: { stats: Parameters<typeof kdaInWords>[0] }) {
+  return (
+    <>
+      <span aria-hidden="true">{`${stats.kills} / ${stats.deaths} / ${stats.assists}`}</span>
+      <span className="sr-only">{kdaInWords(stats)}</span>
+    </>
   );
 }
 
@@ -83,6 +100,76 @@ export function PostMatchCard({ card, className }: { card: MatchCard; className?
   return (
     <div className={cn("bg-muted rounded-lg p-3", className)}>
       <MatchSummary card={card} />
+    </div>
+  );
+}
+
+/** One player's side of a CS2 match on FACEIT, in spans for the same reason. */
+export function Cs2MatchSide({ card }: { card: Cs2MatchCard }) {
+  return (
+    <span className="text-foreground block text-sm">
+      <span className="flex items-baseline justify-between gap-3">
+        <span className="min-w-0 font-medium [overflow-wrap:anywhere]">{mapName(card.map)}</span>
+        <span className="shrink-0 font-medium tabular-nums">{cs2Result(card)}</span>
+      </span>
+      <span className="flex flex-wrap gap-x-3 tabular-nums">
+        <Kda stats={card} />
+        <span title={m.match_headshots_label()}>{formatPercent(card.headshotPercent)} HS</span>
+        {card.adr !== null && (
+          <span title={m.match_adr_label()}>{formatDecimal(card.adr, 1)} ADR</span>
+        )}
+        <span title={m.match_mvps_label()}>{card.mvps} MVP</span>
+      </span>
+    </span>
+  );
+}
+
+export function Cs2MatchFacts({
+  card: { finishedAt },
+  teams,
+}: {
+  card: Cs2MatchCard;
+  /** Whether two people played it on the same side. */
+  teams?: string | undefined;
+}) {
+  return (
+    <span className="text-muted-foreground flex flex-wrap gap-x-3 text-xs tabular-nums">
+      {teams && <span>{teams}</span>}
+      <span>{CS2}</span>
+      <time dateTime={finishedAt}>{formatDate(new Date(finishedAt), getLocale())}</time>
+    </span>
+  );
+}
+
+export function Cs2MatchSummary({ card }: { card: Cs2MatchCard }) {
+  return (
+    <span className="block space-y-1">
+      <Cs2MatchSide card={card} />
+      <Cs2MatchFacts card={card} />
+    </span>
+  );
+}
+
+/** The CS2 match a post shows, with where it comes from. */
+export function PostCs2MatchCard({
+  card,
+  isLinked,
+  className,
+}: {
+  card: Cs2MatchCard;
+  /** Whether it links to FACEIT's page. Not in a dialog or the composer, which are not for reading. */
+  isLinked: boolean;
+  className?: string;
+}) {
+  return (
+    <div className={cn("bg-muted space-y-1 rounded-lg p-3", className)}>
+      <Cs2MatchSummary card={card} />
+      <p className="text-muted-foreground flex flex-wrap justify-between gap-x-3 text-xs">
+        <span>{m.faceit_attribution()}</span>
+        {isLinked && (
+          <FaceitLink href={faceitRoomUrl(card.roomId)}>{m.faceit_view_match()}</FaceitLink>
+        )}
+      </p>
     </div>
   );
 }

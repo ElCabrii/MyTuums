@@ -5,8 +5,13 @@ import type {
   readSteamLibrary,
   readUserGaming,
 } from "../../gaming-accounts.js";
-import type { readSharedMatches, readUserMatches } from "../../gaming-matches.js";
-import { wireMatchCard } from "../match-card.js";
+import type {
+  readSharedCs2Matches,
+  readSharedMatches,
+  readUserCs2Matches,
+  readUserMatches,
+} from "../../gaming-matches.js";
+import { wireCs2MatchCard, wireMatchCard } from "../match-card.js";
 import { wireUserCard } from "../user-card.js";
 
 /** The owner's view. The consent record and the sync revision stay inside. */
@@ -37,6 +42,22 @@ function wireSync(sync: SteamLibrary["sync"]) {
   };
 }
 
+function wireFaceit(faceit: UserGaming["accounts"][number]["faceit"]) {
+  return (
+    faceit && {
+      level: faceit.level,
+      elo: faceit.elo,
+      region: faceit.region,
+      lifetime: faceit.lifetime && {
+        matches: faceit.lifetime.matches,
+        winRatePercent: faceit.lifetime.winRatePercent,
+        headshotPercent: faceit.lifetime.headshotPercent,
+        kdRatio: faceit.lifetime.kdRatio,
+      },
+    }
+  );
+}
+
 export function wireUserGaming({ status, accounts }: UserGaming) {
   return {
     status,
@@ -46,12 +67,15 @@ export function wireUserGaming({ status, accounts }: UserGaming) {
       displayName: account.displayName,
       showsLibrary: account.showsLibrary,
       showsMatches: account.showsMatches,
+      showsLevel: account.showsLevel,
       steam: steam && {
         gameCount: steam.gameCount,
         totalPlaytimeMinutes: steam.totalPlaytimeMinutes,
         achievementsUnlocked: steam.achievementsUnlocked,
       },
+      faceit: wireFaceit(account.faceit),
       sync: sync && wireSync(sync),
+      publicPath: account.publicPath,
       games: games.map((played) => ({
         game: played.game,
         region: played.region,
@@ -104,6 +128,7 @@ export function wireOwnGameData({ status, items }: Awaited<ReturnType<typeof rea
         losses: rank.losses,
         capturedAt: rank.capturedAt,
       })),
+      faceit: wireFaceit(item.faceit),
     })),
   };
 }
@@ -146,6 +171,34 @@ export function wireSharedMatches(page: Awaited<ReturnType<typeof readSharedMatc
       sameTeam: match.sameTeam,
       viewerCard: wireMatchCard(match.viewerCard),
       targetCard: wireMatchCard(match.targetCard),
+    })),
+    nextCursor: page.nextCursor,
+    total: page.total,
+    totalIsCapped: page.totalIsCapped,
+  };
+}
+
+export function wireRecentCs2Matches({
+  status,
+  items,
+  nextCursor,
+}: Awaited<ReturnType<typeof readUserCs2Matches>>) {
+  return {
+    status,
+    items: items.map(({ linkId, card }) => ({ linkId, card: wireCs2MatchCard(card) })),
+    nextCursor,
+  };
+}
+
+export function wireSharedCs2Matches(page: Awaited<ReturnType<typeof readSharedCs2Matches>>) {
+  return {
+    status: page.status,
+    items: page.items.map((match) => ({
+      matchId: match.matchId,
+      finishedAt: match.finishedAt,
+      sameTeam: match.sameTeam,
+      viewerCard: wireCs2MatchCard(match.viewerCard),
+      targetCard: wireCs2MatchCard(match.targetCard),
     })),
     nextCursor: page.nextCursor,
     total: page.total,

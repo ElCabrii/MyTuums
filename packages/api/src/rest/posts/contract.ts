@@ -16,7 +16,7 @@ import {
   postKind,
   postListPageInput,
 } from "../../post-input.js";
-import { postMatchCardSchema } from "../match-card.js";
+import { postCs2MatchCardSchema, postMatchCardSchema } from "../match-card.js";
 import { postSteamGameCardSchema } from "../steam-game-card.js";
 import { errorResponse, gameMentionsSchema, isoDateTime, jsonResponse, pageOf } from "../schema.js";
 import { userCardSchema } from "../user-card.js";
@@ -60,6 +60,8 @@ const postFields = z.object({
   attachments: z.array(postAttachmentSchema),
   /** The Riot match the post shows. It goes away before the post does: see `docs/product.md`. */
   matchCard: postMatchCardSchema.nullable(),
+  /** The CS2 match the post shows, never beside a Riot one or a Steam game, and gone under the same rules. */
+  cs2MatchCard: postCs2MatchCardSchema.nullable(),
   /** The Steam game the post shows, never beside a match. It goes with an unlink, and the post stays. */
   steamGameCard: postSteamGameCardSchema.nullable(),
   author: userCardSchema,
@@ -92,6 +94,7 @@ export const searchPostItemSchema = postFields.extend({
       removedReason: z.string().nullable(),
       attachments: z.array(postAttachmentSchema),
       matchCard: postMatchCardSchema.nullable(),
+      cs2MatchCard: postCs2MatchCardSchema.nullable(),
       steamGameCard: postSteamGameCardSchema.nullable(),
       author: previewAuthor,
     })

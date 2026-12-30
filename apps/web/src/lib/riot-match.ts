@@ -60,7 +60,7 @@ const KDA = [
 ] as const;
 
 /** In words, for a screen reader. French has "0 mort" where English has "0 deaths". */
-export function kdaInWords(stats: NonNullable<MatchCard["stats"]>): string {
+export function kdaInWords(stats: Record<(typeof KDA)[number][0], number>): string {
   const plural = new Intl.PluralRules(getLocale());
   return KDA.map(([stat, one, other]) => {
     const count = stats[stat];

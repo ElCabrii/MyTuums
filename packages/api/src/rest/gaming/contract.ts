@@ -4,7 +4,13 @@ import {
   GAME_SLUG_MAX_LENGTH,
   SEARCH_QUERY_MAX_LENGTH,
 } from "../../constants.js";
-import { matchCardSchema, postMatchCardSchema, riotGameSchema } from "../match-card.js";
+import {
+  cs2MatchCardSchema,
+  matchCardSchema,
+  postCs2MatchCardSchema,
+  postMatchCardSchema,
+  riotGameSchema,
+} from "../match-card.js";
 import { postSteamGameCardSchema } from "../steam-game-card.js";
 import { errorResponse, isoDateTime, jsonResponse, pageOf, usernameParam } from "../schema.js";
 import { userCardSchema } from "../user-card.js";
@@ -17,7 +23,7 @@ import { userCardSchema } from "../user-card.js";
 
 /** What an answer can hold. Wider than what can be linked, so that no answer is refused for it. */
 const providerSchema = z.enum(["steam", "riot", "chesscom", "faceit"]);
-const linkableProviderSchema = z.enum(["steam", "riot"]);
+const linkableProviderSchema = z.enum(["steam", "riot", "faceit"]);
 const visibilitySchema = z.enum(["everyone", "followers", "only_me"]);
 
 /** One linked account as its owner sees it, settings included. */
@@ -100,15 +106,39 @@ const accountGameSchema = z.object({
   sync: syncSchema,
 });
 
-/** One linked account on a profile. `steam` and `sync` are null when the library is hidden. */
+/** What FACEIT says of a Counter-Strike 2 player. Its own numbers, never a score of ours. */
+const faceitAccountSchema = z.object({
+  /** 1 to 10 today. */
+  level: z.number().int().nullable(),
+  elo: z.number().int().nullable(),
+  /** Such as `EU`. */
+  region: z.string().nullable(),
+  /** Null for somebody who has not finished a match. */
+  lifetime: z
+    .object({
+      matches: z.number().int(),
+      winRatePercent: z.number().int(),
+      headshotPercent: z.number().int(),
+      /** The average, such as 1.34. */
+      kdRatio: z.number(),
+    })
+    .nullable(),
+});
+
+/**
+ * One linked account on a profile. `sync` is null for a Steam account with a hidden library, for a
+ * FACEIT one that shows neither its level nor its matches, and for any other provider.
+ */
 export const userGamingAccountSchema = z.object({
   linkId: z.string(),
   provider: providerSchema,
   displayName: z.string(),
   /** Whether this viewer may open the library. */
   showsLibrary: z.boolean(),
-  /** Whether this viewer may read the account's matches. Riot only, so always false for any other provider. */
+  /** Whether this viewer may read the account's matches. Riot and FACEIT only, so always false for any other provider. */
   showsMatches: z.boolean(),
+  /** Whether this viewer may read `faceit`. FACEIT only, so always false for any other provider. */
+  showsLevel: z.boolean(),
   steam: z
     .object({
       gameCount: z.number().int(),
@@ -117,7 +147,11 @@ export const userGamingAccountSchema = z.object({
       achievementsUnlocked: z.number().int().nullable(),
     })
     .nullable(),
+  /** Null while hidden, before the first sync, and when FACEIT no longer has the player. */
+  faceit: faceitAccountSchema.nullable(),
   sync: syncSchema.nullable(),
+  /** FACEIT only: the page's path on stats.mytuums.com, or null while the public profile is off. A Riot account has one for each game. */
+  publicPath: z.string().nullable(),
   /** Riot only; empty for any other provider and during an outage. */
   games: z.array(accountGameSchema),
 });
@@ -149,7 +183,7 @@ const ownGameDataItemSchema = z.object({
   playtimeMinutes: z.number().int().nullable(),
   /** Null while achievements are off or not counted yet, and for a game without any. */
   achievements: z.object({ unlocked: z.number().int(), total: z.number().int() }).nullable(),
-  /** Riot only, highest first; empty for Steam and when unranked. */
+  /** Riot only, highest first; empty for any other provider and when unranked. */
   ranks: z.array(
     z.object({
       game: riotGameSchema,
@@ -163,6 +197,8 @@ const ownGameDataItemSchema = z.object({
       capturedAt: isoDateTime,
     }),
   ),
+  /** FACEIT only, and for Counter-Strike 2 alone. */
+  faceit: faceitAccountSchema.nullable(),
 });
 export const ownGameDataSchema = z.object({
   /** `unavailable`: Gaming did not answer, so there are no items. Ask again later. */
@@ -212,16 +248,23 @@ export const steamLibraryQuerySchema = z.object({
 
 /** `unavailable`: Gaming did not answer, so the page is empty. Ask for the same page again later. */
 const matchPageStatus = { status: z.enum(["ok", "unavailable"]) };
-const matchPageQuery = {
-  game: riotGameSchema.optional(),
+const cs2MatchPageQuery = {
   cursor: gamingCursor,
   limit: z.coerce.number().int().min(1).max(50).default(10),
 };
+const matchPageQuery = { game: riotGameSchema.optional(), ...cs2MatchPageQuery };
 export const sharedMatchesQuerySchema = z.object(matchPageQuery);
 export const matchesQuerySchema = z.object({
   /** One Riot account of the caller or the profile; all of them by default. */
   linkId: z.string().min(1).max(64).optional(),
   ...matchPageQuery,
+});
+
+export const sharedCs2MatchesQuerySchema = z.object(cs2MatchPageQuery);
+export const cs2MatchesQuerySchema = z.object({
+  /** One FACEIT account of the caller or the profile; all of them by default. */
+  linkId: z.string().min(1).max(64).optional(),
+  ...cs2MatchPageQuery,
 });
 
 /** `linkId` is the account that played it. */
@@ -245,6 +288,27 @@ export const sharedMatchesPageSchema = pageOf(
   totalIsCapped: z.boolean(),
 });
 
+/** `linkId` is the account that played it. */
+export const recentCs2MatchesPageSchema = pageOf(
+  z.object({ linkId: z.string(), card: cs2MatchCardSchema }),
+).extend(matchPageStatus);
+
+export const sharedCs2MatchesPageSchema = pageOf(
+  z.object({
+    matchId: z.string(),
+    finishedAt: isoDateTime,
+    /** Null after a draw, when FACEIT's answer does not tell. */
+    sameTeam: z.boolean().nullable(),
+    viewerCard: cs2MatchCardSchema,
+    targetCard: cs2MatchCardSchema,
+  }),
+).extend({
+  ...matchPageStatus,
+  total: z.number().int(),
+  /** There are more than `total`. */
+  totalIsCapped: z.boolean(),
+});
+
 export const createMatchCardBodySchema = z.object({ matchId: z.string().min(1).max(128) });
 export const matchCardTokenSchema = z.object({
   /** Send it as `matchCardToken` when creating the post. Only the caller can use it. */
@@ -252,6 +316,18 @@ export const matchCardTokenSchema = z.object({
   expiresAt: isoDateTime,
   /** What the post will show. */
   matchCard: postMatchCardSchema,
+});
+
+export const createCs2MatchCardBodySchema = z.object({
+  /** One map, from `cs2-matches`. The contract's own pattern: Gaming refuses anything else. */
+  matchId: z.string().regex(/^[A-Za-z0-9-]{1,64}(?:\.[2-9])?$/),
+});
+export const cs2MatchCardTokenSchema = z.object({
+  /** Send it as `matchCardToken` when creating the post. Only the caller can use it. */
+  token: z.string(),
+  expiresAt: isoDateTime,
+  /** What the post will show. */
+  cs2MatchCard: postCs2MatchCardSchema,
 });
 
 export const createSteamGameCardBodySchema = z.object({
@@ -412,6 +488,24 @@ export const ownMatchesRoute = createRoute({
   },
 });
 
+/** `GET /api/v1/me/gaming-accounts/cs2-matches` — the same for CS2. */
+export const ownCs2MatchesRoute = createRoute({
+  operationId: "listOwnCs2Matches",
+  method: "get",
+  path: "/api/v1/me/gaming-accounts/cs2-matches",
+  summary: "The signed-in user's recent CS2 matches on FACEIT",
+  description: "Answers 200 with `status: unavailable` during a Gaming outage.",
+  tags: ["gaming"],
+  request: { query: cs2MatchesQuerySchema },
+  responses: {
+    200: jsonResponse(
+      recentCs2MatchesPageSchema,
+      "One page, newest first; empty without a FACEIT link",
+    ),
+    ...readErrors,
+  },
+});
+
 /** `GET /api/v1/me/gaming-accounts/games/{slug}` — what a game's page shows its reader alone. */
 export const ownGameDataRoute = createRoute({
   operationId: "getOwnGameData",
@@ -426,7 +520,7 @@ export const ownGameDataRoute = createRoute({
   responses: {
     200: jsonResponse(
       ownGameDataSchema,
-      "One item for each linked Steam account that has the game, oldest link first",
+      "One item for each linked Steam account that has the game and, for Counter-Strike 2, for each FACEIT account with a level or a match, oldest link first",
     ),
     ...readErrors,
     404: errorResponse("No such game"),
@@ -466,6 +560,24 @@ export const createMatchCardRoute = createRoute({
     201: jsonResponse(matchCardTokenSchema, "The card and its token"),
     ...writeErrors,
     404: errorResponse("No such linked Riot account, or no such match"),
+    503: errorResponse("Gaming is unavailable (`GAMING_UNAVAILABLE`), or writes are paused"),
+  },
+});
+
+/** `POST /api/v1/me/gaming-accounts/{linkId}/cs2-match-cards` — a CS2 match to put in a post. */
+export const createCs2MatchCardRoute = createRoute({
+  operationId: "createCs2MatchCard",
+  method: "post",
+  path: "/api/v1/me/gaming-accounts/{linkId}/cs2-match-cards",
+  summary: "Get one of the signed-in user's CS2 matches ready to post",
+  description:
+    "Answers the card and a signed token for `createPost`, valid for ten minutes. Nothing is stored until the post is created.",
+  tags: ["gaming"],
+  request: { params: linkIdParam, body: body(createCs2MatchCardBodySchema) },
+  responses: {
+    201: jsonResponse(cs2MatchCardTokenSchema, "The card and its token"),
+    ...writeErrors,
+    404: errorResponse("No such linked FACEIT account, or no such match"),
     503: errorResponse("Gaming is unavailable (`GAMING_UNAVAILABLE`), or writes are paused"),
   },
 });
@@ -558,10 +670,50 @@ export const sharedMatchesRoute = createRoute({
   },
 });
 
+/** `GET /api/v1/users/{username}/gaming/cs2-matches` — a profile's recent CS2 matches. */
+export const userCs2MatchesRoute = createRoute({
+  operationId: "getUserCs2Matches",
+  method: "get",
+  path: "/api/v1/users/{username}/gaming/cs2-matches",
+  summary: "The recent CS2 matches a profile shows the caller",
+  description: "Answers 200 with `status: unavailable` during a Gaming outage.",
+  tags: ["gaming"],
+  request: { params: usernameParam, query: cs2MatchesQuerySchema },
+  responses: {
+    200: jsonResponse(
+      recentCs2MatchesPageSchema,
+      "One page, newest first; empty when no match is shown to this viewer",
+    ),
+    ...readErrors,
+    404: errorResponse("No such user, or hidden"),
+  },
+});
+
+/** `GET /api/v1/users/{username}/gaming/shared-cs2-matches` — CS2 matches both people were in. */
+export const sharedCs2MatchesRoute = createRoute({
+  operationId: "getSharedCs2Matches",
+  method: "get",
+  path: "/api/v1/users/{username}/gaming/shared-cs2-matches",
+  summary: "The CS2 matches the caller and a profile's owner were both in",
+  description: "Answers 200 with `status: unavailable` during a Gaming outage.",
+  tags: ["gaming"],
+  request: { params: usernameParam, query: sharedCs2MatchesQuerySchema },
+  responses: {
+    200: jsonResponse(
+      sharedCs2MatchesPageSchema,
+      "One page, newest first; empty on the caller's own profile, without a FACEIT account of the caller, and when no match is shown to them",
+    ),
+    ...readErrors,
+    404: errorResponse("No such user, or hidden"),
+  },
+});
+
 export const gamingRoutes = [
   listGamingAccountsRoute,
   startGamingLinkRoute,
   completeGamingLinkRoute,
+  // Before `/{linkId}`, which it would otherwise read as.
+  ownCs2MatchesRoute,
   updateGamingAccountRoute,
   removeGamingAccountRoute,
   refreshGamingAccountRoute,
@@ -571,7 +723,10 @@ export const gamingRoutes = [
   ownGameDataRoute,
   followedGamePlayersRoute,
   createMatchCardRoute,
+  createCs2MatchCardRoute,
   createSteamGameCardRoute,
   userMatchesRoute,
   sharedMatchesRoute,
+  userCs2MatchesRoute,
+  sharedCs2MatchesRoute,
 ] as const;

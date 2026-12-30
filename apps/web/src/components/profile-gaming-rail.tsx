@@ -2,6 +2,7 @@ import type { ComponentType } from "react";
 import { getRouteApi } from "@tanstack/react-router";
 import { useAtomValue } from "jotai";
 import { userGamingAtomFamily, type ProfileGamingAccount } from "@/atoms/gaming";
+import { FaceitAccountCard } from "@/components/faceit-account-card";
 import { RiotAccountCard } from "@/components/riot-account-card";
 import { SteamAccountCard } from "@/components/steam-account-card";
 import { lostToError } from "@/lib/load-error";
@@ -33,6 +34,7 @@ interface ProviderCard {
 const PROVIDER_CARDS = new Map<ProfileGamingAccount["provider"], ProviderCard>([
   ["steam", { Card: SteamAccountCard, field: "library" }],
   ["riot", { Card: RiotAccountCard, field: "matches" }],
+  ["faceit", { Card: FaceitAccountCard, field: "matches" }],
 ]);
 
 /**
