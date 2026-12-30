@@ -627,7 +627,7 @@ describe("linking a FACEIT account", () => {
     });
     expect(await codeChallengeOf(codeVerifier)).toBe(input.codeChallenge);
     expect(await db.select().from(userGamingAccount)).toMatchObject([
-      { consentVersion: "2026-12-30" },
+      { consentVersion: "2026-12-30.1" },
     ]);
   });
 

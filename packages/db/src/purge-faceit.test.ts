@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import { after, before, beforeEach, test } from "node:test";
 import { purgeFaceit } from "../scripts/purge-faceit.js";
 import { resolveMaintenanceEnvironment } from "../scripts/maintenance-environment.js";
@@ -72,20 +74,19 @@ const countsOf = (attempts: number, links: number, cards: number) =>
 
 void test("it only counts without --apply, and names nobody", async () => {
   await seed();
-  assert.equal(
-    await run(false),
-    `${countsOf(1, 1, 1)}\nNothing was changed. Add --apply to delete them.`,
-  );
+  assert.deepEqual(await run(false), {
+    report: `${countsOf(1, 1, 1)}\nNothing was changed. Add --apply to delete them.`,
+    isComplete: true,
+  });
   assert.equal((await column("select link_id as value from user_gaming_account")).length, 2);
 });
 
 void test("it removes all of FACEIT and tells Gaming, keeps the post and every other provider", async () => {
   const postId = await seed();
-  const report = await run(true);
-  assert.equal(
-    report,
-    `Deleted.\nFACEIT sign-ins in progress: 1\nFACEIT linked accounts: 1\nLeft.\n${countsOf(0, 0, 0)}`,
-  );
+  assert.deepEqual(await run(true), {
+    report: `Deleted.\nFACEIT sign-ins in progress: 1\nFACEIT linked accounts: 1\nLeft.\n${countsOf(0, 0, 0)}`,
+    isComplete: true,
+  });
   assert.deepEqual(await column("select provider as value from user_gaming_account"), ["riot"]);
   assert.deepEqual(await column("select provider as value from gaming_link_attempt"), ["riot"]);
   assert.deepEqual(await column("select post_id as value from post_match_card"), []);
@@ -98,9 +99,47 @@ void test("it removes all of FACEIT and tells Gaming, keeps the post and every o
   );
   // A second run, as after a restored backup, finds nothing.
   assert.match(
-    await run(true),
+    (await run(true)).report,
     /^Deleted\.\nFACEIT sign-ins in progress: 0\nFACEIT linked accounts: 0\n/,
   );
+});
+
+void test("the command fails when something is left, as when a sign-in begins meanwhile", async () => {
+  await seed();
+  const command = () =>
+    spawnSync(
+      process.execPath,
+      [
+        "--import",
+        "tsx",
+        fileURLToPath(new URL("../scripts/purge-faceit.ts", import.meta.url)),
+        "--environment=local",
+        "--apply",
+      ],
+      {
+        env: { ...process.env, DATABASE_URL: pgTestUrl(database.name) },
+        input: "127.0.0.1\n",
+        encoding: "utf8",
+      },
+    );
+  // The attempts are deleted first, so one that comes while the links go is missed.
+  await database.pool.query(`
+    create function begin_faceit() returns trigger language plpgsql as $$ begin
+      insert into gaming_link_attempt
+        (link_id, user_id, session_id, provider, state_hash, provider_code_verifier, status, expires_at)
+      values ('faceit-begun-002', old.user_id, 'session', 'faceit', 'late', 'verifier', 'verifying', now());
+      return null;
+    end $$;
+    create trigger begin_faceit after delete on user_gaming_account
+      for each row when (old.provider = 'faceit') execute function begin_faceit()`);
+  try {
+    const first = command();
+    assert.match(first.stdout, /Left\.\nFACEIT sign-ins in progress: 1\n[^]*Not finished\./);
+    assert.equal(first.status, 1);
+  } finally {
+    await database.pool.query("drop function begin_faceit cascade");
+  }
+  assert.equal(command().status, 0);
 });
 
 void test("it changes nothing after another answer, or on another environment's database", async () => {

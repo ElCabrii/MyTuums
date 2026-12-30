@@ -114,13 +114,41 @@ export function Cs2MatchSide({ card }: { card: Cs2MatchCard }) {
       </span>
       <span className="flex flex-wrap gap-x-3 tabular-nums">
         <Kda stats={card} />
-        <span title={m.match_headshots_label()}>{formatPercent(card.headshotPercent)} HS</span>
+        <Stat
+          label={m.match_headshots_label()}
+          value={formatPercent(card.headshotPercent)}
+          unit="HS"
+        />
         {card.adr !== null && (
-          <span title={m.match_adr_label()}>{formatDecimal(card.adr, 1)} ADR</span>
+          <Stat label={m.match_adr_label()} value={formatDecimal(card.adr, 1)} unit="ADR" />
         )}
-        <span title={m.match_mvps_label()}>{card.mvps} MVP</span>
+        <Stat label={m.match_mvps_label()} value={String(card.mvps)} unit="MVP" />
       </span>
     </span>
+  );
+}
+
+/** "47% HS" for whoever knows the letters, and "Headshots 47%" for a screen reader. */
+function Stat({ label, value, unit }: { label: string; value: string; unit: string }) {
+  return (
+    <span>
+      <span aria-hidden="true" title={label}>{`${value} ${unit}`}</span>
+      <span className="sr-only">{`${label} ${value}`}</span>
+    </span>
+  );
+}
+
+/** FACEIT's page of a match, named after the match: a list has one of these on each row. */
+export function Cs2MatchLink({ card }: { card: Cs2MatchCard }) {
+  const match = [
+    mapName(card.map),
+    cs2Result(card),
+    formatDate(new Date(card.finishedAt), getLocale()),
+  ].join(", ");
+  return (
+    <FaceitLink href={faceitRoomUrl(card.roomId)} label={m.faceit_view_match_label({ match })}>
+      {m.faceit_view_match()}
+    </FaceitLink>
   );
 }
 
@@ -166,9 +194,7 @@ export function PostCs2MatchCard({
       <Cs2MatchSummary card={card} />
       <p className="text-muted-foreground flex flex-wrap justify-between gap-x-3 text-xs">
         <span>{m.faceit_attribution()}</span>
-        {isLinked && (
-          <FaceitLink href={faceitRoomUrl(card.roomId)}>{m.faceit_view_match()}</FaceitLink>
-        )}
+        {isLinked && <Cs2MatchLink card={card} />}
       </p>
     </div>
   );

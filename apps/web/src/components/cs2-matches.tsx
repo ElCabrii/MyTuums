@@ -15,8 +15,13 @@ import {
   SharedMatch,
   SharedTotal,
 } from "@/components/match-list";
-import { Cs2MatchFacts, Cs2MatchSide, Cs2MatchSummary } from "@/components/match-summary";
-import { faceitPlayerUrl, faceitRoomUrl } from "@/lib/cs2-match";
+import {
+  Cs2MatchFacts,
+  Cs2MatchLink,
+  Cs2MatchSide,
+  Cs2MatchSummary,
+} from "@/components/match-summary";
+import { faceitPlayerUrl } from "@/lib/cs2-match";
 import { m } from "@/paraglide/messages.js";
 
 /** The CS2 matches of one FACEIT account of a profile, and those the viewer was in too. */
@@ -95,7 +100,9 @@ function RecentMatches({ username, linkId }: { username: string; linkId: string 
       {items.map(({ card }) => (
         <li key={card.matchId} className="bg-muted space-y-1 rounded-lg p-3">
           <Cs2MatchSummary card={card} />
-          <RoomLink roomId={card.roomId} />
+          <p className="text-xs">
+            <Cs2MatchLink card={card} />
+          </p>
         </li>
       ))}
     </MatchList>
@@ -130,20 +137,14 @@ function SharedMatches({ username }: { username: string }) {
                         : m.riot_opponents()
                   }
                 />
-                <RoomLink roomId={targetCard.roomId} />
+                <p className="text-xs">
+                  <Cs2MatchLink card={targetCard} />
+                </p>
               </>
             }
           />
         ))}
       </MatchList>
     </>
-  );
-}
-
-function RoomLink({ roomId }: { roomId: string }) {
-  return (
-    <p className="text-xs">
-      <FaceitLink href={faceitRoomUrl(roomId)}>{m.faceit_view_match()}</FaceitLink>
-    </p>
   );
 }

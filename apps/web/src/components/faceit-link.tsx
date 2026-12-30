@@ -1,10 +1,20 @@
 import { ExternalLink } from "lucide-react";
 
 /** A link to FACEIT's own site. Text only: its logo and level icons are not ours to use. */
-export function FaceitLink({ href, children }: { href: string; children: string }) {
+export function FaceitLink({
+  href,
+  label,
+  children,
+}: {
+  href: string;
+  /** What a screen reader says, when the text alone does not tell two links apart. It starts with the text. */
+  label?: string;
+  children: string;
+}) {
   return (
     <a
       href={href}
+      aria-label={label}
       target="_blank"
       rel="noopener noreferrer nofollow"
       // A post opens its own page when it is pressed.

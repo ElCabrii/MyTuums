@@ -38,15 +38,16 @@ async function countOf(client: pg.Client, from: string): Promise<number> {
   return rows[0]?.count ?? 0;
 }
 
-async function counts(client: pg.Client): Promise<string> {
-  const lines = [];
+async function counts(client: pg.Client): Promise<{ text: string; total: number }> {
+  const found: [string, number][] = [];
   for (const [label, table] of DELETIONS)
-    lines.push(`FACEIT ${label}: ${await countOf(client, `${table} where provider = 'faceit'`)}`);
+    found.push([`FACEIT ${label}`, await countOf(client, `${table} where provider = 'faceit'`)]);
   // A card goes with its link, so none of them can outlive the accounts.
-  lines.push(
-    `CS2 matches in posts: ${await countOf(client, "post_match_card where game = 'cs2'")}`,
-  );
-  return lines.join("\n");
+  found.push(["CS2 matches in posts", await countOf(client, "post_match_card where game = 'cs2'")]);
+  return {
+    text: found.map(([label, count]) => `${label}: ${count}`).join("\n"),
+    total: found.reduce((total, [, count]) => total + count, 0),
+  };
 }
 
 /** Its own transaction for each batch: a run that is cut off is finished by the next one. */
@@ -62,7 +63,7 @@ async function deleteAll(client: pg.Client, table: string): Promise<number> {
   }
 }
 
-/** The command body, injectable so that tests can give a local target and answer the prompt. */
+/** The report, and whether `--apply` left nothing. The command body, injectable so that tests can give a local target and answer the prompt. */
 export async function purgeFaceit({
   environment,
   apply,
@@ -73,7 +74,7 @@ export async function purgeFaceit({
   apply: boolean;
   target?: PgTarget;
   confirm?: (question: string) => Promise<string>;
-}): Promise<string> {
+}): Promise<{ report: string; isComplete: boolean }> {
   const tool = environment === "local" ? "development" : environment;
   const record = assertToolTarget(tool, target);
   const client = new pg.Client({ connectionString: target.url });
@@ -87,16 +88,27 @@ export async function purgeFaceit({
         throw new PgTargetError(`The database does not say it is ${environment}; refusing.`);
     }
     const found = await counts(client);
-    if (!apply) return `${found}\nNothing was changed. Add --apply to delete them.`;
+    if (!apply) {
+      const report = `${found.text}\nNothing was changed. Add --apply to delete them.`;
+      return { report, isComplete: true };
+    }
     await confirmTargetWrite(
       target,
-      (question) => confirm(`${found}\nThis cannot be undone. ${question}`),
+      (question) => confirm(`${found.text}\nThis cannot be undone. ${question}`),
       targetConfirmation(tool, target, record),
     );
     const deleted = [];
     for (const [label, table] of DELETIONS)
       deleted.push(`FACEIT ${label}: ${await deleteAll(client, table)}`);
-    return `Deleted.\n${deleted.join("\n")}\nLeft.\n${await counts(client)}`;
+    const left = await counts(client);
+    const isComplete = left.total === 0;
+    return {
+      report:
+        `Deleted.\n${deleted.join("\n")}\nLeft.\n${left.text}` +
+        // Somebody linked an account meanwhile: Gaming is still open.
+        (isComplete ? "" : "\nNot finished. Close FACEIT in Gaming, then run it again."),
+      isComplete,
+    };
   } finally {
     await client.end();
   }
@@ -114,7 +126,9 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     const environment = resolveMaintenanceEnvironment(values.environment, values.remote);
     const target = resolvePgTarget();
     console.log(`Database: ${targetLabel(target)}`);
-    console.log(await purgeFaceit({ environment, apply: values.apply, target }));
+    const { report, isComplete } = await purgeFaceit({ environment, apply: values.apply, target });
+    console.log(report);
+    if (!isComplete) process.exitCode = 1;
   } catch (error) {
     // Only our own refusals are printed: a driver's error can hold a row.
     console.error(

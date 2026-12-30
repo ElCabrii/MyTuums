@@ -77,9 +77,17 @@ describe("the match a post shows", () => {
       m.faceit_attribution(),
     ])
       expect(screen.getByText(text)).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: new RegExp(m.faceit_view_match()) })).toHaveAttribute(
-      "href",
-      "https://www.faceit.com/en/cs2/room/1-cs2",
-    );
+    // The letters are for the eye; these are the words behind them.
+    for (const words of [
+      `${m.match_headshots_label()} 47%`,
+      `${m.match_adr_label()} 88.4`,
+      `${m.match_mvps_label()} 3`,
+    ])
+      expect(screen.getByText(words)).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", {
+        name: `${m.faceit_view_match()}: Mirage, ${m.match_win()} 13–9, Dec 21, 2026`,
+      }),
+    ).toHaveAttribute("href", "https://www.faceit.com/en/cs2/room/1-cs2");
   });
 });

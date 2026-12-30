@@ -32,7 +32,7 @@ type Provider = (typeof gamingLinkAttempt.$inferSelect)["provider"];
 const GAMING_CONSENT_VERSION = {
   steam: "2026-12-28.1",
   riot: "2026-12-26.1",
-  faceit: "2026-12-30",
+  faceit: "2026-12-30.1",
 } satisfies Record<Provider, string>;
 
 /** The texts beside the Achievements and "Show on game pages" switches, under the same rule. */
