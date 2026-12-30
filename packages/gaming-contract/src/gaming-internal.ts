@@ -1,4 +1,5 @@
 import * as z from "zod";
+import { cs2MatchCardDtoSchema, cs2MatchIdSchema, sharedCs2MatchDtoSchema } from "./cs2.js";
 import {
   accountGameDataDtoSchema,
   gamingAccountDtoSchema,
@@ -56,6 +57,17 @@ const chesscomProofSchema = z.object({
   redirectUri: returnUrl,
 });
 
+/**
+ * Since 1.7.0. Seen live on 2026-12-30: the scope `openid` alone gives `guid` and `nickname`. The ID
+ * token does not echo `nonce`, so PKCE, `state`, `iss`, `aud` and `exp` protect the sign-in, and
+ * `guid`, `sub` and the Data API's `player_id` are one ID.
+ */
+const faceitProofSchema = chesscomProofSchema.extend({
+  kind: z.literal("faceit_oauth"),
+  /** The `iss` of the return address (RFC 9207). FACEIT sends "https://api.faceit.com/auth". */
+  issuer: z.string().max(256).optional(),
+});
+
 const linkFields = {
   linkId: opaqueIdSchema,
   /** This user's other links, so Gaming spots a self-relink without learning who they are. */
@@ -90,6 +102,7 @@ export const gamingInternalContract = {
       z.object({ ...linkFields, provider: z.literal("steam"), proof: steamProofSchema }),
       z.object({ ...linkFields, provider: z.literal("riot"), proof: riotProofSchema }),
       z.object({ ...linkFields, provider: z.literal("chesscom"), proof: chesscomProofSchema }),
+      z.object({ ...linkFields, provider: z.literal("faceit"), proof: faceitProofSchema }),
     ]),
     z.object({
       displayName: z.string(),
@@ -206,6 +219,30 @@ export const gamingInternalPhase1bContract = {
       igdbId: z.int32().positive(),
     }),
     z.object({ items: z.array(accountGameDataDtoSchema) }),
+  ),
+  /** The three below since 1.7.0: CS2 on FACEIT, by the rules of the three Riot ones above. */
+  listCs2Matches: rpcMethod(
+    z.object({ linkIds, cursor: cursorSchema.optional(), limit: pageLimit }),
+    pageSchema(cs2MatchCardDtoSchema.extend({ linkId: opaqueIdSchema })),
+    ["BAD_CURSOR"],
+  ),
+  getCs2MatchCard: rpcMethod(
+    z.object({ linkId: opaqueIdSchema, matchId: cs2MatchIdSchema }),
+    cs2MatchCardDtoSchema,
+    ["NOT_FOUND"],
+  ),
+  getSharedCs2Matches: rpcMethod(
+    z.object({
+      viewerLinkIds: linkIds,
+      targetLinkIds: linkIds,
+      cursor: cursorSchema.optional(),
+      limit: pageLimit,
+    }),
+    pageSchema(sharedCs2MatchDtoSchema).extend({
+      total: z.int().nonnegative(),
+      totalIsCapped: z.boolean(),
+    }),
+    ["BAD_CURSOR"],
   ),
 };
 

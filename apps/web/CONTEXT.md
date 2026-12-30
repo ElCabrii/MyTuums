@@ -106,7 +106,7 @@ app's build from the same origin.
 - **Gaming accounts sit beside the profile, never among its tabs, and never hold it up.**
   `src/components/profile-gaming-rail.tsx` reads `userGamingAtomFamily` on its own and
   renders nothing while it loads, fails or has no card to show. A new provider adds its card to
-  `PROVIDER_CARDS` there; an account without one is left out (`chesscom` today, which `LinkableProvider`
+  `PROVIDER_CARDS` there; an account without one is left out (`chesscom` and `faceit` today, which `LinkableProvider`
   in `src/lib/gaming-providers.ts` leaves out too). `steam-account-card.tsx` opens the library, a lazy chunk, in a
   dialog that `?library=<linkId>` on the profile route controls, and `riot-account-card.tsx`
   opens the matches the same way with `?matches=`, `matchesTab` and `matchesGame`; a refetch

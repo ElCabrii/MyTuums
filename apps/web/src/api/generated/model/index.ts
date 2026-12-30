@@ -17596,6 +17596,7 @@ export const ListGamingAccounts200ItemsItemProvider = {
   steam: 'steam',
   riot: 'riot',
   chesscom: 'chesscom',
+  faceit: 'faceit',
 } as const;
 
 export type ListGamingAccounts200ItemsItemVisibility = typeof ListGamingAccounts200ItemsItemVisibility[keyof typeof ListGamingAccounts200ItemsItemVisibility];
@@ -17909,6 +17910,7 @@ export const CompleteGamingLink200Provider = {
   steam: 'steam',
   riot: 'riot',
   chesscom: 'chesscom',
+  faceit: 'faceit',
 } as const;
 
 export type CompleteGamingLink200Visibility = typeof CompleteGamingLink200Visibility[keyof typeof CompleteGamingLink200Visibility];
@@ -18122,6 +18124,7 @@ export const UpdateGamingAccount200Provider = {
   steam: 'steam',
   riot: 'riot',
   chesscom: 'chesscom',
+  faceit: 'faceit',
 } as const;
 
 export type UpdateGamingAccount200Visibility = typeof UpdateGamingAccount200Visibility[keyof typeof UpdateGamingAccount200Visibility];
@@ -18638,6 +18641,7 @@ export const GetUserGaming200AccountsItemProvider = {
   steam: 'steam',
   riot: 'riot',
   chesscom: 'chesscom',
+  faceit: 'faceit',
 } as const;
 
 /**
@@ -19293,6 +19297,7 @@ export const GetOwnGameData200ItemsItemProvider = {
   steam: 'steam',
   riot: 'riot',
   chesscom: 'chesscom',
+  faceit: 'faceit',
 } as const;
 
 /**

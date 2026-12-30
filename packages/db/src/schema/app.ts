@@ -1081,7 +1081,7 @@ export const userGamingAccount = pgTable(
     userId: text("user_id")
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
-    provider: text("provider").$type<"steam" | "riot" | "chesscom">().notNull(),
+    provider: text("provider").$type<"steam" | "riot" | "chesscom" | "faceit">().notNull(),
     /** Shown when Gaming cannot be reached. */
     displayName: text("display_name").notNull(),
     visibility: text("visibility")
@@ -1108,7 +1108,10 @@ export const userGamingAccount = pgTable(
     createdAt: ts("created_at").notNull().defaultNow(),
   },
   (t) => [
-    check("user_gaming_account_provider", sql`${t.provider} in ('steam', 'riot', 'chesscom')`),
+    check(
+      "user_gaming_account_provider",
+      sql`${t.provider} in ('steam', 'riot', 'chesscom', 'faceit')`,
+    ),
     check(
       "user_gaming_account_visibility",
       sql`${t.visibility} in ('everyone', 'followers', 'only_me')`,
@@ -1143,15 +1146,15 @@ export const postMatchCard = pgTable(
       .references(() => userGamingAccount.linkId, { onDelete: "cascade" }),
     /** The shape of `card`. */
     version: smallint("version").notNull(),
-    game: text("game").$type<"lol" | "tft">().notNull(),
+    game: text("game").$type<"lol" | "tft" | "cs2">().notNull(),
     matchId: text("match_id").notNull(),
-    /** What the 13 months count from, whenever the card was posted. */
+    /** What the 13 months count from, whenever the card was posted. For `cs2`, when the map ended: FACEIT gives no start. */
     matchStartedAt: ts("match_started_at").notNull(),
     card: jsonb("card").notNull(),
     createdAt: ts("created_at").notNull().defaultNow(),
   },
   (t) => [
-    check("post_match_card_game", sql`${t.game} in ('lol', 'tft')`),
+    check("post_match_card_game", sql`${t.game} in ('lol', 'tft', 'cs2')`),
     index("post_match_card_link_idx").on(t.linkId),
     index("post_match_card_started_idx").on(t.matchStartedAt),
   ],
@@ -1221,7 +1224,10 @@ export const gamingLinkAttempt = pgTable(
     commitBefore: ts("commit_before"),
   },
   (t) => [
-    check("gaming_link_attempt_provider", sql`${t.provider} in ('steam', 'riot', 'chesscom')`),
+    check(
+      "gaming_link_attempt_provider",
+      sql`${t.provider} in ('steam', 'riot', 'chesscom', 'faceit')`,
+    ),
     check("gaming_link_attempt_status", sql`${t.status} in ('pending', 'verifying', 'abandoned')`),
     index("gaming_link_attempt_exp_idx").on(t.expiresAt, t.linkId),
     index("gaming_link_attempt_user_idx").on(t.userId),

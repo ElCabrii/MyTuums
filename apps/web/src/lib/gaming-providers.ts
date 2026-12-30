@@ -5,6 +5,7 @@ export const PROVIDER_NAMES = {
   steam: "Steam",
   riot: "Riot Games",
   chesscom: "Chess.com",
+  faceit: "FACEIT",
 } satisfies Record<GetUserGaming200["accounts"][number]["provider"], string>;
 
 export type GamingProvider = keyof typeof PROVIDER_NAMES;

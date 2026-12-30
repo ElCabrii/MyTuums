@@ -56,8 +56,9 @@ stay text.
   banned" has one value. The generator emits it nullable and `patch-auth-schema.ts` adds the
   constraint. Never write null to it: "not banned" is `false`.
 - **`gaming_link_attempt.provider` and `user_gaming_account.provider` allow the same values**
-  (`steam`, `riot` and, since migration `0025_chesscom_provider`, `chesscom`; `schema-parity.test.ts`). Widen both
-  together and never narrow them. The attempt's TypeScript type leaves out `chesscom` until it can be linked.
+  (`steam`, `riot`, `chesscom` since migration `0025_chesscom_provider` and `faceit` since `0027_faceit_provider`;
+  `schema-parity.test.ts`). Widen both together and never narrow them. The attempt's TypeScript type leaves out
+  `chesscom` and `faceit` until they can be linked.
 - **`post.author_id` is nullable for exactly one reason** (migrations
   `0011_post_account_tombstone` and `0012_account_post_tombstones`): the
   `user_posts_tombstoned` `BEFORE DELETE` trigger on `user` keeps each post of
@@ -98,7 +99,8 @@ stay text.
   `post_match_card_released` deletes it when `post.deleted_at` is set, which every tombstone
   does. A new way to empty a post must set that column. `removed_at` keeps the card, because
   a removal can be undone. `pruneExpiredPostMatchCards` (`packages/api`) deletes the rest 13
-  months after `match_started_at`.
+  months after `match_started_at`. Migration `0027_faceit_provider` also allows `game = 'cs2'`, which nothing
+  writes yet: a CS2 map from FACEIT will be `version` 2, with the end of the map in `match_started_at`.
 - **`post_steam_game_card` goes with its link and its post in the same way, and loses its achievement
   counts with the consent** (migration `0022_post_steam_game_card`). It has no age limit. When
   `achievements_consented_at` becomes null, `post_steam_game_card_achievements_withdrawn` erases both
@@ -174,7 +176,9 @@ is both: the generated index needs the hand-written function above it. So is
 `0022_post_steam_game_card.sql`: the generated table, then its three triggers, and
 `0023_post_search_trgm.sql`: `pg_trgm`, the generated index, then its statistics, and
 `0024_user_banned_not_null.sql`: the backfill of `user.banned`, then the generated constraint, and
-`0026_user_search_trgm.sql`: the generated indexes, then the statistics of the name index.
+`0026_user_search_trgm.sql`: the generated indexes, then the statistics of the name index, and
+`0027_faceit_provider.sql`: the generated statements, reordered to lock the attempts, then the links, then
+the match cards, as publishing a link, posting a card and an unlink do, so that they do not deadlock with it.
 
 **`post_search_idx` and `post_search_stats` go together.** Drizzle Kit does not see the
 statistics, so a migration that rebuilds `post` or changes the indexed expression must

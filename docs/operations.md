@@ -779,6 +779,16 @@ release that adds linking (wave 2) to `0.18.0` is safe but hides linked Chess.co
 can unlink one there; `DELETE /api/v1/me/gaming-accounts/{linkId}` still works and queues the unlink. To stop new links, set
 `CHESSCOM_LINKING_STATUS` back to `coming-soon` in Gaming instead. Never narrow the two provider CHECKs again.
 
+FACEIT (contract `1.7.0`) follows the same order, and moves the floor up. `0.19.0`, the first release with migration
+`0027_faceit_provider`, must be live in production before MyTuums-Gaming accepts a FACEIT link anywhere. While any FACEIT
+link exists, `0.19.0` is Core's rollback floor: never deploy an older release, `--allow-rollback` included. Below it,
+everyone with a FACEIT link loses the data of their Steam and Riot cards as well, and their profile page can fail to open.
+A rollback from the release that adds FACEIT linking (wave 2) to `0.19.0` is safe but hides linked FACEIT accounts from
+Settings, so nobody can unlink one there; `DELETE /api/v1/me/gaming-accounts/{linkId}` still works and queues the unlink.
+Posts with a CS2 card then show without it, and the card stays stored under the same erasure rules. To stop new
+links, set `FACEIT_LINKING_STATUS` to `coming-soon` in Gaming, which wave 2 adds; the floor stays, because the links do.
+Never narrow the provider CHECKs or the one on `post_match_card.game` again.
+
 ### Stopping the permanent erasures
 
 Every day at 04:00 UTC the pruning Workflow permanently erases what people deleted,

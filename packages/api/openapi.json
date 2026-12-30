@@ -35300,7 +35300,8 @@
                             "enum": [
                               "steam",
                               "riot",
-                              "chesscom"
+                              "chesscom",
+                              "faceit"
                             ]
                           },
                           "displayName": {
@@ -35903,7 +35904,8 @@
                       "enum": [
                         "steam",
                         "riot",
-                        "chesscom"
+                        "chesscom",
+                        "faceit"
                       ]
                     },
                     "displayName": {
@@ -36310,7 +36312,8 @@
                       "enum": [
                         "steam",
                         "riot",
-                        "chesscom"
+                        "chesscom",
+                        "faceit"
                       ]
                     },
                     "displayName": {
@@ -37286,7 +37289,8 @@
                             "enum": [
                               "steam",
                               "riot",
-                              "chesscom"
+                              "chesscom",
+                              "faceit"
                             ]
                           },
                           "displayName": {
@@ -38494,7 +38498,8 @@
                             "enum": [
                               "steam",
                               "riot",
-                              "chesscom"
+                              "chesscom",
+                              "faceit"
                             ]
                           },
                           "displayName": {
