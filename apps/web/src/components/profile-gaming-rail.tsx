@@ -2,6 +2,7 @@ import type { ComponentType } from "react";
 import { getRouteApi } from "@tanstack/react-router";
 import { useAtomValue } from "jotai";
 import { userGamingAtomFamily, type ProfileGamingAccount } from "@/atoms/gaming";
+import { ChessAccountCard } from "@/components/chess-account-card";
 import { RiotAccountCard } from "@/components/riot-account-card";
 import { SteamAccountCard } from "@/components/steam-account-card";
 import { lostToError } from "@/lib/load-error";
@@ -22,7 +23,7 @@ export interface ProviderCardProps {
 
 interface ProviderCard {
   Card: ComponentType<ProviderCardProps>;
-  field: "library" | "matches";
+  field: "library" | "matches" | "ratings";
 }
 
 /**
@@ -33,6 +34,7 @@ interface ProviderCard {
 const PROVIDER_CARDS = new Map<ProfileGamingAccount["provider"], ProviderCard>([
   ["steam", { Card: SteamAccountCard, field: "library" }],
   ["riot", { Card: RiotAccountCard, field: "matches" }],
+  ["chesscom", { Card: ChessAccountCard, field: "ratings" }],
 ]);
 
 /**
@@ -77,6 +79,7 @@ export function ProfileGamingRail({
                     ...current,
                     library: undefined,
                     matches: undefined,
+                    ratings: undefined,
                     matchesTab: undefined,
                     matchesGame: undefined,
                     [field]: open ? account.linkId : undefined,

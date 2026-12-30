@@ -10,7 +10,7 @@ import {
   userBlock,
   userGamingAccount,
 } from "@my-tuums/db/schema";
-import type { GamingInternalService } from "@my-tuums/gaming-contract";
+import type { GamingAccountDto, GamingInternalService } from "@my-tuums/gaming-contract";
 import { z } from "zod";
 import { base64Url, codeChallengeOf } from "../native-auth.js";
 import { fakeGaming } from "../testing/gaming.js";
@@ -420,34 +420,27 @@ describe("linking", () => {
     });
     expect(await attempts()).toEqual([]);
   });
-
-  it("refuses to link Chess.com, which answers may already hold", async () => {
-    const account = await createTestUser();
-    const { service, calls } = fakeGaming();
-    const response = await restRequest(
-      `${ACCOUNTS}/link-attempts`,
-      jsonRequest("POST", { provider: "chesscom", consent: true }),
-      account,
-      { gaming: service },
-    );
-    expect(response.status).toBe(400);
-    expect(calls).toEqual([]);
-    expect(await attempts()).toEqual([]);
-  });
 });
 
-describe("linking a Riot account", () => {
+describe("linking a Riot or Chess.com account", () => {
   const riotReturnTo = `${webOrigin}/settings/gaming/callback/riot`;
   const CODE = "r".repeat(3_000);
 
-  /** Starts a Riot sign-in and keeps what Gaming was asked, as Riot returns `state` by itself. */
-  async function startRiot(account: TestUser, answers: Partial<GamingInternalService> = {}) {
+  /** Starts a sign-in and keeps what Gaming was asked, as these providers return `state` themselves. */
+  async function startOAuth(
+    account: TestUser,
+    answers: Partial<GamingInternalService> = {},
+    provider: "riot" | "chesscom" = "riot",
+  ) {
     const begun: Parameters<GamingInternalService["beginLink"]>[1][] = [];
     const proofs: Parameters<GamingInternalService["linkAccount"]>[1][] = [];
     const { service, calls } = fakeGaming({
       beginLink: (_call, input) => {
         begun.push(input);
-        return Promise.resolve({ ok: true, data: { authorizeUrl: "https://auth.riot.test/" } });
+        return Promise.resolve({
+          ok: true,
+          data: { authorizeUrl: `https://auth.${provider}.test/` },
+        });
       },
       linkAccount: (_call, input) => {
         proofs.push(input);
@@ -460,7 +453,7 @@ describe("linking a Riot account", () => {
     });
     const response = await restRequest(
       `${ACCOUNTS}/link-attempts`,
-      jsonRequest("POST", { provider: "riot", consent: true }),
+      jsonRequest("POST", { provider, consent: true }),
       account,
       { gaming: service },
     );
@@ -470,7 +463,7 @@ describe("linking a Riot account", () => {
 
   it("proves the sign-in with the attempt's own verifier and nonce, and starts private", async () => {
     const account = await createTestUser();
-    const { service, proofs, input } = await startRiot(account);
+    const { service, proofs, input } = await startOAuth(account);
     expect(input).toMatchObject({ provider: "riot", returnTo: riotReturnTo });
 
     const response = await complete(account, service, input.state, [
@@ -510,12 +503,78 @@ describe("linking a Riot account", () => {
     });
   });
 
-  it("needs its own consent", async () => {
+  it("proves a Chess.com sign-in as Chess.com's, records its own consent text, and unlinks", async () => {
+    const account = await createTestUser();
+    const { service, calls, proofs, input } = await startOAuth(
+      account,
+      {
+        linkAccount: (_call, sent) => {
+          proofs.push(sent);
+          return Promise.resolve({
+            ok: true,
+            data: { displayName: "gordon_plays", created: true, reusedLinkId: null },
+          });
+        },
+      },
+      "chesscom",
+    );
+    // Chess.com only accepts the exact address registered with it, so it never gets a query.
+    const returnTo = `${webOrigin}/settings/gaming/callback/chesscom`;
+    expect(input).toMatchObject({ provider: "chesscom", returnTo });
+
+    const response = await complete(account, service, input.state, [["code", CODE]]);
+    expect(response.status).toBe(200);
+    const linked = gamingAccountSchema.parse(await response.json());
+    expect(linked).toMatchObject({
+      provider: "chesscom",
+      displayName: "gordon_plays",
+      visibility: "only_me",
+    });
+    const [{ provider, proof }] = proofs;
+    expect(provider).toBe("chesscom");
+    if (proof.kind !== "chesscom_oauth") throw new Error("not a Chess.com proof");
+    expect(proof).toMatchObject({ code: CODE, nonce: input.nonce, redirectUri: returnTo });
+    expect(await codeChallengeOf(proof.codeVerifier)).toBe(input.codeChallenge);
+    expect(await db.select().from(userGamingAccount)).toMatchObject([
+      { provider: "chesscom", consentVersion: "2026-12-29.1" },
+    ]);
+
+    const removal = await restRequest(
+      `${ACCOUNTS}/${linked.linkId}`,
+      { method: "DELETE" },
+      account,
+      { gaming: service },
+    );
+    expect(await removal.json()).toEqual({ removed: true });
+    expect(await intentOf(linked.linkId)).toMatchObject({ desiredState: "unlinked" });
+    expect(calls.at(-1)).toEqual({ method: "unlinkAccount", linkId: linked.linkId });
+  });
+
+  it("says that Chess.com cannot be linked while Gaming keeps it closed, and stores nothing", async () => {
+    const account = await createTestUser();
+    const { service } = fakeGaming({
+      beginLink: () => Promise.resolve({ ok: false, error: { code: "PROVIDER_DISABLED" } }),
+    });
+    const response = await restRequest(
+      `${ACCOUNTS}/link-attempts`,
+      jsonRequest("POST", { provider: "chesscom", consent: true }),
+      account,
+      { gaming: service },
+    );
+    expect(await refusal(response)).toEqual({
+      status: 400,
+      code: "BAD_REQUEST",
+      reason: "PROVIDER_DISABLED",
+    });
+    expect(await attempts()).toEqual([]);
+  });
+
+  it.each(["riot", "chesscom"])("needs its own consent for %s", async (provider) => {
     const account = await createTestUser();
     const { service, calls } = fakeGaming();
     const response = await restRequest(
       `${ACCOUNTS}/link-attempts`,
-      jsonRequest("POST", { provider: "riot", consent: false }),
+      jsonRequest("POST", { provider, consent: false }),
       account,
       { gaming: service },
     );
@@ -536,7 +595,7 @@ describe("linking a Riot account", () => {
     ["with Steam's fields", PROOF],
   ])("ends a sign-in %s before Gaming sees it", async (_case, entries) => {
     const account = await createTestUser();
-    const { service, calls, input } = await startRiot(account);
+    const { service, calls, input } = await startOAuth(account);
     expect(await refusal(await complete(account, service, input.state, entries))).toMatchObject({
       status: 400,
       reason: "PROOF_INVALID",
@@ -547,7 +606,7 @@ describe("linking a Riot account", () => {
 
   it("publishes nothing when Gaming refuses the code", async () => {
     const account = await createTestUser();
-    const { service, input } = await startRiot(account, {
+    const { service, input } = await startOAuth(account, {
       linkAccount: () => Promise.resolve({ ok: false, error: { code: "PROOF_INVALID" } }),
     });
     const refused = await complete(account, service, input.state, [["code", CODE]]);
@@ -820,7 +879,9 @@ describe("a profile's gaming accounts", () => {
       displayName: "Gordon",
       showsLibrary: false,
       showsMatches: false,
+      showsRatings: false,
       steam: null,
+      chess: null,
       sync: null,
       games: [],
     });
@@ -868,7 +929,9 @@ describe("a profile's gaming accounts", () => {
       displayName: "Faker#KR1",
       showsLibrary: false,
       showsMatches: false,
+      showsRatings: false,
       steam: null,
+      chess: null,
       sync: null,
       games: [played],
     });
@@ -881,66 +944,108 @@ describe("a profile's gaming accounts", () => {
     });
   });
 
-  it("keeps a Steam card whole beside a Chess.com account, which shows its name only", async () => {
-    const owner = await createTestUser();
-    const steam = await seedLink(owner, { showLibrary: true });
-    const chess = await seedLink(owner, { provider: "chesscom", showLibrary: true });
-    const { service } = fakeGaming();
-    const rating = { current: 1512, best: 1600, wins: 3, losses: 2, draws: 1 };
-    const gaming: GamingInternalService = {
-      ...service,
-      getUserGamingSummary: async (call, input) => {
-        const answer = await service.getUserGamingSummary(call, input);
-        if (!answer.ok) return answer;
-        const accounts = answer.data.accounts.map((account) =>
-          account.linkId === chess
-            ? {
-                ...account,
-                provider: "chesscom" as const,
-                displayName: "gordon_plays",
-                steam: null,
-                chess: {
-                  title: null,
-                  league: "Wood",
-                  rapid: rating,
-                  blitz: null,
-                  bullet: null,
-                  daily: null,
-                  puzzleHighest: null,
-                  puzzleRushBest: null,
-                },
-              }
-            : account,
-        );
-        return { ok: true, data: { accounts } };
-      },
+  describe("Chess.com ratings", () => {
+    const rapid = { current: 1512, best: 1600, wins: 3, losses: 2, draws: 1 };
+    const chess = {
+      title: null,
+      league: "Wood",
+      rapid,
+      blitz: null,
+      bullet: null,
+      daily: null,
+      puzzleHighest: null,
+      puzzleRushBest: null,
     };
-    const answer = userGamingSchema.parse(await (await readGaming(owner, owner, gaming)).json());
-    expect(answer.status).toBe("ok");
-    expect(answer.accounts).toHaveLength(2);
-    expect(answer.accounts.find(({ linkId }) => linkId === steam)).toMatchObject({
-      provider: "steam",
-      showsLibrary: true,
-      steam: { gameCount: 2 },
-    });
-    expect(answer.accounts.find(({ linkId }) => linkId === chess)).toEqual({
-      linkId: chess,
-      provider: "chesscom",
-      displayName: "gordon_plays",
-      showsLibrary: false,
-      showsMatches: false,
-      steam: null,
-      sync: null,
-      games: [],
+    const synced = {
+      status: "ok",
+      lastSyncedAt: "2026-12-24T10:00:00.000Z",
+      nextRefreshAt: null,
+    } as const;
+
+    /** Gaming, for which this one link is a Chess.com account, whatever Core's settings say. */
+    function chessGaming(linkId: string, account: Partial<GamingAccountDto> = {}) {
+      const { service } = fakeGaming();
+      const gaming: GamingInternalService = {
+        ...service,
+        getUserGamingSummary: async (call, input) => {
+          const answer = await service.getUserGamingSummary(call, input);
+          if (!answer.ok) return answer;
+          const accounts = answer.data.accounts.map((found) =>
+            found.linkId === linkId
+              ? {
+                  ...found,
+                  provider: "chesscom" as const,
+                  displayName: "gordon_plays",
+                  steam: null,
+                  chess,
+                  sync: synced,
+                  ...account,
+                }
+              : found,
+          );
+          return { ok: true, data: { accounts } };
+        },
+      };
+      return gaming;
+    }
+    const accountsOf = async (viewer: TestUser, owner: TestUser, gaming: GamingInternalService) => {
+      const response = await readGaming(viewer, owner, gaming);
+      return userGamingSchema.parse(await response.json()).accounts;
+    };
+
+    it("shows them to their owner always, and to others only while the owner does", async () => {
+      const [owner, viewer] = await Promise.all([createTestUser(), createTestUser()]);
+      const steam = await seedLink(owner, { visibility: "everyone" });
+      const linkId = await seedLink(owner, { provider: "chesscom", visibility: "everyone" });
+      const gaming = chessGaming(linkId);
+      const shown = {
+        linkId,
+        provider: "chesscom",
+        displayName: "gordon_plays",
+        showsLibrary: false,
+        showsMatches: false,
+        showsRatings: true,
+        steam: null,
+        chess,
+        sync: synced,
+        games: [],
+      };
+      const chessOf = async (reader: TestUser) =>
+        (await accountsOf(reader, owner, gaming)).find((account) => account.linkId === linkId);
+      expect(await chessOf(viewer)).toEqual(shown);
+      // The Steam card beside it stays whole, and never has ratings.
+      const own = await accountsOf(owner, owner, gaming);
+      expect(own.find((account) => account.linkId === steam)).toMatchObject({
+        steam: { gameCount: 2 },
+        showsRatings: false,
+        chess: null,
+      });
+
+      const hidden = await restRequest(
+        `${ACCOUNTS}/${linkId}`,
+        jsonRequest("PATCH", { showRanks: false }),
+        owner,
+        { gaming },
+      );
+      expect(await hidden.json()).toMatchObject({ showRanks: false, visibility: "everyone" });
+      expect(await chessOf(viewer)).toEqual({
+        ...shown,
+        showsRatings: false,
+        chess: null,
+        sync: null,
+      });
+      expect(await chessOf(owner)).toEqual(shown);
     });
 
-    const list = gamingAccountsPageSchema.parse(
-      await (await restRequest(ACCOUNTS, {}, owner)).json(),
-    );
-    expect(list.items.find(({ linkId }) => linkId === chess)).toMatchObject({
-      provider: "chesscom",
-      displayName: "gordon_plays",
-      syncAchievements: false,
+    it("tells a player Chess.com does not have from a first sync by the sync state", async () => {
+      const owner = await createTestUser();
+      const linkId = await seedLink(owner, { provider: "chesscom" });
+      for (const status of ["queued", "ok"] as const) {
+        const gaming = chessGaming(linkId, { chess: null, sync: { ...synced, status } });
+        expect(await accountsOf(owner, owner, gaming)).toMatchObject([
+          { showsRatings: true, chess: null, sync: { status } },
+        ]);
+      }
     });
   });
 
@@ -1004,7 +1109,9 @@ describe("a profile's gaming accounts", () => {
           displayName: "Stored name",
           showsLibrary: true,
           showsMatches: false,
+          showsRatings: false,
           steam: null,
+          chess: null,
           sync: null,
           games: [],
         },

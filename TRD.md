@@ -85,7 +85,7 @@ See CONTEXT.md and docs/architecture.md for detailed boundaries.
   optional Service Binding (`GAMING_API`), outside any transaction and with a timeout per method. No other
   route calls it, `POST /api/v1/posts` included. In an outage profiles list the accounts without their data, the
   match lists and both gaming answers of a game's page answer 200 with `status: "unavailable"`, and the Steam library, `match-cards` and `steam-game-cards` answer 503.
-  Steam and Riot link through the same two routes (`link-attempts`, `link-completions`), each with its own consent.
+  Steam, Riot and Chess.com link through the same two routes (`link-attempts`, `link-completions`), each with its own consent.
   Core vendors Contract `1.6.0` (`packages/gaming-contract`): Riot in `beginLink` and `linkAccount`, an account's
   `games[]`, `endedLinkIds` in `reconcileLinks`, and `listRecentMatches`, `getMatchCard` (with `matchStartedAt`) and
   `getSharedMatches`. Core uses all of it; a Gaming without the last three counts as an outage.
@@ -101,8 +101,10 @@ achievements }], total, totalIsCapped }`, at most 12, most played first, with th
   link ID. `PATCH` takes `showOnGamePages` (Steam only, otherwise 400), and the owner's list answers it.
   Since `1.5.0` `getSteamLibrary` takes an `appId` and answers that game alone, for a game in a post. An older Gaming
   ignores it, so Core checks the `appId` of the answer.
-  Since `1.6.0` it knows the provider `chesscom` and the optional `chess` of an account. Core's answers may hold
-  `provider: "chesscom"`; linking it is still refused (400), its numbers are not read, and the web shows nothing of it.
+  Since `1.6.0` it knows the provider `chesscom`, the proof `chesscom_oauth` and the optional `chess` of an account.
+  `GET /api/v1/users/{username}/gaming` answers `showsRatings` and `chess: { title, league, rapid, blitz, bullet, daily,
+puzzleHighest, puzzleRushBest } | null`, for the owner always and for others only while `showRanks` is on. Until Gaming
+  opens Chess.com (`CHESSCOM_LINKING_STATUS`), starting a link answers 400 `PROVIDER_DISABLED`.
 - A match in a post: `POST /api/v1/me/gaming-accounts/{linkId}/match-cards` with `{ matchId }` fetches the card and
   answers `{ token, expiresAt, matchCard }`. The token is HMAC-SHA256 over the user, the link, the card and an expiry
   ten minutes later, signed with `APPEAL_TOKEN_SECRET` under the purpose `match-card`. `POST /api/v1/posts` takes it as
@@ -162,7 +164,8 @@ the change. That table has no foreign key, so an unlink survives the account.
 `achievements_consented_at` and `achievements_consent_version` (nullable, migration
 `0020_steam_achievements`) are the separate consent to Steam achievements and the setting
 at once: on while set. A CHECK keeps both or neither, and only on a Steam link.
-Migration `0025_chesscom_provider` lets `provider` be `chesscom` in the first two tables; nothing writes it yet.
+Migration `0025_chesscom_provider` lets `provider` be `chesscom` in the first two tables. `show_ranks` (default true) is
+whether others see a Chess.com account's ratings; nothing reads it for another provider.
 `game_pages_consented_at` and `game_pages_consent_version` (nullable, migration
 `0021_game_pages_consent`) are the same for being shown to followers on game pages. Core
 alone applies that one, so changing it raises no revision and queues nothing.
@@ -251,6 +254,8 @@ Playwright HTTP and browser journeys against isolated resources.
 Follow TESTING_STRATEGY.md. Verify UI changes in a browser.
 
 ## Decisions log
+
+2026-12-29 — Chess.com, wave 2, Core (step C2): a person links a Chess.com account with its own consent, and its latest ratings show in a card and a dialog on the profile (pending owner approval) — pending: the owner's review of the English and French texts (consent, link and unlink dialogs, privacy policy, legal notice), Chess.com's written permission, and the OAuth credentials; not to be marked ready or merged before all three. The review read Chess.com's live User Agreement and Privacy Policy (both of March 25, 2026): the company is `Chess.com LLC` (Orem, Utah, USA), and sections 2.B, 2.D and 4D of the agreement restrict copying or displaying its content, using its trademarks and automated access without prior written permission. The written permission must therefore cover the server-side sync, the storage and the display of this data, the use of the name "Chess.com", and "Puzzle Rush". The scopes are `openid profile` alone, tokens stay in Gaming, and only the latest numbers are kept, without games or opponents, so there is no 13-month deletion. The existing `show_ranks` column is the "Show ratings" switch, on by default because a new link is visible to its owner only: no migration. An account that Chess.com does not have is `chess: null` with a sync that is neither queued, running nor failed, because the contract has no field for it. Text only, without Chess.com's logo, pieces or feature names: "Best timed puzzle score" until Chess.com says whether "Puzzle Rush" may be used. `LEGAL_VERSION` stays, as for the earlier optional providers, and the landing site does not name Chess.com until linking is open — rejected: a new column for the switch, post cards, game archives and public pages in this version.
 
 2026-12-29 — Chess.com, wave 1: Core accepts the provider `chesscom` in what it reads and shows nothing of it, while linking stays refused (owner approved) — Core validates every Gaming answer against its vendored contract, and one unknown provider rejects the whole answer, so a person's Steam and Riot cards would lose their data too. Core therefore goes first: contract `1.6.0`, migration `0025` (both provider CHECKs), the REST response enum and the web, which leaves out an account without a card. `0.18.0`, the first release with migration `0025_chesscom_provider`, is Core's rollback floor once Gaming's wave 2 creates Chess.com links (docs/operations.md). The widened response enum is a break for `oasdiff` (five `response-property-enum-value-added`), accepted with the `api-breaking` label because the generated clients accept unknown values: Swift through `enumUnknownDefaultCase`, Kotlin and Rust as open strings — rejected: Gaming before Core, as for every contract so far; one release for both waves, which leaves mixed Workers and open tabs that fail on the new provider.
 

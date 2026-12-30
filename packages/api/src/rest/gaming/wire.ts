@@ -37,19 +37,41 @@ function wireSync(sync: SteamLibrary["sync"]) {
   };
 }
 
+type Chess = NonNullable<UserGaming["accounts"][number]["chess"]>;
+
+const wireChessRating = (rating: Chess["rapid"]) =>
+  rating && {
+    current: rating.current,
+    best: rating.best,
+    wins: rating.wins,
+    losses: rating.losses,
+    draws: rating.draws,
+  };
+
 export function wireUserGaming({ status, accounts }: UserGaming) {
   return {
     status,
-    accounts: accounts.map(({ steam, sync, games, ...account }) => ({
+    accounts: accounts.map(({ steam, chess, sync, games, ...account }) => ({
       linkId: account.linkId,
       provider: account.provider,
       displayName: account.displayName,
       showsLibrary: account.showsLibrary,
       showsMatches: account.showsMatches,
+      showsRatings: account.showsRatings,
       steam: steam && {
         gameCount: steam.gameCount,
         totalPlaytimeMinutes: steam.totalPlaytimeMinutes,
         achievementsUnlocked: steam.achievementsUnlocked,
+      },
+      chess: chess && {
+        title: chess.title,
+        league: chess.league,
+        rapid: wireChessRating(chess.rapid),
+        blitz: wireChessRating(chess.blitz),
+        bullet: wireChessRating(chess.bullet),
+        daily: wireChessRating(chess.daily),
+        puzzleHighest: chess.puzzleHighest,
+        puzzleRushBest: chess.puzzleRushBest,
       },
       sync: sync && wireSync(sync),
       games: games.map((played) => ({

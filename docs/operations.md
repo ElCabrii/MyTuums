@@ -772,7 +772,8 @@ rollback floor: never deploy an older release, `--allow-rollback` included. Belo
 loses the data of their Steam and Riot cards as well, and their profile page can fail to open. A rollback from the
 release that adds linking (wave 2) to `0.18.0` is safe but hides linked Chess.com accounts from Settings, so nobody
 can unlink one there; `DELETE /api/v1/me/gaming-accounts/{linkId}` still works and queues the unlink. To stop new links, set
-`CHESSCOM_LINKING_STATUS` back to `coming-soon` in Gaming instead. Never narrow the two provider CHECKs again.
+`CHESSCOM_LINKING_STATUS` back to `coming-soon` in Gaming instead. The release that adds linking in Core changes nothing
+until that flag is `live`: Settings offers Chess.com, and starting a link answers `PROVIDER_DISABLED`. Never narrow the two provider CHECKs again.
 
 ### Stopping the permanent erasures
 

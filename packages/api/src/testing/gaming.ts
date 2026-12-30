@@ -3,6 +3,7 @@ import {
   gamingInternalContract,
   gamingInternalPhase1bContract,
   type Call,
+  type GamingAccountDto,
   type GamingInternalService,
   type MatchCardDto,
   type Provider,
@@ -19,6 +20,32 @@ const DISPLAY_NAMES = {
   riot: "Faker#KR1",
   chesscom: "gordon_plays",
 } satisfies Record<Provider, string>;
+
+const DATA = {
+  steam: { steam: { gameCount: 2, totalPlaytimeMinutes: 90, achievementsUnlocked: 12 } },
+  riot: {
+    steam: null,
+    games: (["lol", "tft"] as const).map((game) => ({
+      game,
+      region: "euw",
+      publicPath: null,
+      sync,
+    })),
+  },
+  chesscom: {
+    steam: null,
+    chess: {
+      title: null,
+      league: "Crystal",
+      rapid: { current: 1512, best: 1600, wins: 30, losses: 20, draws: 10 },
+      blitz: { current: 1430, best: null, wins: 3, losses: 2, draws: 1 },
+      bullet: null,
+      daily: null,
+      puzzleHighest: 2100,
+      puzzleRushBest: 31,
+    },
+  },
+} satisfies Record<Provider, Pick<GamingAccountDto, "steam" | "games" | "chess">>;
 
 const contract = { ...gamingInternalContract, ...gamingInternalPhase1bContract };
 
@@ -49,8 +76,8 @@ export function matchCardFixture(changes: Partial<MatchCardDto> = {}): MatchCard
  */
 export function fakeGaming(answers: Partial<GamingInternalService> = {}) {
   const calls: { method: string; linkId?: string }[] = [];
-  /** The Riot accounts linked through this fake; every other link is a Steam account. */
-  const riotLinks = new Set<string>();
+  /** Whose account each link made through this fake is; any other link is a Steam account. */
+  const providers = new Map<string, Provider>();
   const accept = <M extends keyof typeof contract>(
     method: M,
     call: Call,
@@ -68,11 +95,11 @@ export function fakeGaming(answers: Partial<GamingInternalService> = {}) {
           authorizeUrl:
             provider === "steam"
               ? `https://steam.test/openid/login?openid.return_to=${encodeURIComponent(returnTo)}`
-              : `https://riot.test/authorize?${new URLSearchParams({ redirect_uri: returnTo, state }).toString()}`,
+              : `https://${provider}.test/authorize?${new URLSearchParams({ redirect_uri: returnTo, state }).toString()}`,
         },
       }),
     linkAccount: (_call, { provider, linkId }) => {
-      if (provider === "riot") riotLinks.add(linkId);
+      providers.set(linkId, provider);
       return Promise.resolve({
         ok: true,
         data: { displayName: DISPLAY_NAMES[provider], created: true, reusedLinkId: null },
@@ -98,7 +125,7 @@ export function fakeGaming(answers: Partial<GamingInternalService> = {}) {
         ok: true,
         data: {
           accounts: linkIds.map((linkId) => {
-            const provider = riotLinks.has(linkId) ? "riot" : "steam";
+            const provider = providers.get(linkId) ?? "steam";
             return {
               linkId,
               provider,
@@ -106,17 +133,7 @@ export function fakeGaming(answers: Partial<GamingInternalService> = {}) {
               publicPath: null,
               topRanks: [],
               sync,
-              ...(provider === "riot"
-                ? {
-                    steam: null,
-                    games: (["lol", "tft"] as const).map((game) => ({
-                      game,
-                      region: "euw",
-                      publicPath: null,
-                      sync,
-                    })),
-                  }
-                : { steam: { gameCount: 2, totalPlaytimeMinutes: 90, achievementsUnlocked: 12 } }),
+              ...DATA[provider],
             };
           }),
         },

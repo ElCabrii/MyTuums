@@ -119,17 +119,20 @@ describe("GamingCallbackPage for Steam", () => {
   });
 });
 
-describe("GamingCallbackPage for Riot", () => {
-  it("sends back every pair Riot returned, once the named account is confirmed", async () => {
+describe("GamingCallbackPage for Riot and Chess.com", () => {
+  it.each([
+    ["riot", "Riot Games"],
+    ["chesscom", "Chess.com"],
+  ] as const)("sends back every pair %s returned, once confirmed", async (id, provider) => {
     rest.mockResolvedValue({ linkId: "link-1", displayName: "Faker#KR1" });
     const { router } = await open(
       "?code=a%2Bb&iss=https%3A%2F%2Friot.test&state=s3cret&code=twice",
-      "riot",
+      id,
     );
     expect(window.location.search).toBe("");
     expect(
       screen.getByRole("heading", {
-        name: m.gaming_callback_title({ provider: "Riot Games", handle: "alex" }),
+        name: m.gaming_callback_title({ provider, handle: "alex" }),
       }),
     ).toBeInTheDocument();
     expect(rest).not.toHaveBeenCalled();

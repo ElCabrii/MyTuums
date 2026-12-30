@@ -25,13 +25,14 @@ import { deactivated, privateUserHidden, visibleUser } from "./visibility.js";
  */
 
 export type GamingAccountRow = typeof userGamingAccount.$inferSelect;
-/** What a person can link. A linked account can already be from another provider: `chesscom`. */
+/** What a person can link. */
 type Provider = (typeof gamingLinkAttempt.$inferSelect)["provider"];
 
 /** The consent text each provider's linking shows. Change it when the text changes meaning. */
 const GAMING_CONSENT_VERSION = {
   steam: "2026-12-28.1",
   riot: "2026-12-26.1",
+  chesscom: "2026-12-29.1",
 } satisfies Record<Provider, string>;
 
 /** The texts beside the Achievements and "Show on game pages" switches, under the same rule. */
@@ -65,8 +66,9 @@ async function sha256Hex(value: string): Promise<string> {
 
 /**
  * Where the provider sends the browser back. Steam OpenID has no `state` of its own,
- * so ours travels in the address it signs. Riot returns `state` itself and only
- * accepts the exact address registered with it.
+ * so ours travels in the address it signs. Riot and Chess.com return `state` themselves and
+ * only accept the exact address registered with them (`/settings/gaming/callback/chesscom`),
+ * so theirs never gets a query.
  */
 function returnToOf(provider: Provider, webOrigin: string, state: string): string {
   const callback = `${webOrigin}/settings/gaming/callback/${provider}`;
@@ -164,8 +166,8 @@ function steamProof(entries: readonly string[][]): Record<string, string> | null
   return STEAM_PROOF_FIELDS.every((name) => proof.get(name)) ? Object.fromEntries(proof) : null;
 }
 
-/** Riot's one-use code, or null when Riot refused the sign-in or the code is repeated. */
-function riotCode(entries: readonly string[][]): string | null {
+/** The provider's one-use code, or null when it refused the sign-in or the code is repeated. */
+function oauthCode(entries: readonly string[][]): string | null {
   const codes = entries.filter(([name]) => name === "code");
   return (codes.length === 1 && codes[0]?.[1]) || null;
 }
@@ -185,19 +187,17 @@ async function linkProof(
       }
     );
   }
-  const code = riotCode(entries);
-  return (
-    code && {
-      provider,
-      proof: {
-        kind: "riot_rso" as const,
-        code,
-        codeVerifier: providerCodeVerifier,
-        nonce: await nonceOf(state),
-        redirectUri: returnTo,
-      },
-    }
-  );
+  const code = oauthCode(entries);
+  if (!code) return null;
+  const proof = {
+    code,
+    codeVerifier: providerCodeVerifier,
+    nonce: await nonceOf(state),
+    redirectUri: returnTo,
+  };
+  return provider === "riot"
+    ? { provider, proof: { kind: "riot_rso" as const, ...proof } }
+    : { provider, proof: { kind: "chesscom_oauth" as const, ...proof } };
 }
 
 /**
@@ -568,12 +568,14 @@ export async function readUserGaming(
       const isRiot = provider === "riot";
       // The sync state says whether the Steam library is private, so it hides with the counts.
       const showsLibrary = isSteam && (isOwner || account.showLibrary);
+      const showsRatings = provider === "chesscom" && (isOwner || account.showRanks);
       return {
         linkId,
         provider,
         displayName: data?.displayName ?? displayName,
         showsLibrary,
         showsMatches: isRiot && (isOwner || account.showMatches),
+        showsRatings,
         steam:
           showsLibrary && data?.steam
             ? {
@@ -583,7 +585,8 @@ export async function readUserGaming(
                   : null,
               }
             : null,
-        sync: (showsLibrary && data?.sync) || null,
+        chess: (showsRatings && data?.chess) || null,
+        sync: ((showsLibrary || showsRatings) && data?.sync) || null,
         // Gaming may not have heard yet that the public profile was turned off.
         games: (isRiot && data?.games ? data.games : []).map((played) => ({
           ...played,

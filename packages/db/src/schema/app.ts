@@ -1209,7 +1209,7 @@ export const gamingLinkAttempt = pgTable(
     sessionId: text("session_id")
       .notNull()
       .references(() => session.id, { onDelete: "cascade" }),
-    provider: text("provider").$type<"steam" | "riot">().notNull(),
+    provider: text("provider").$type<"steam" | "riot" | "chesscom">().notNull(),
     stateHash: text("state_hash").notNull().unique(),
     providerCodeVerifier: text("provider_code_verifier").notNull(),
     status: text("status")

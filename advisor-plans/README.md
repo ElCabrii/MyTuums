@@ -46,19 +46,6 @@ Status values: TODO | IN PROGRESS | DONE | BLOCKED (with one-line reason) | REJE
 
 ## Findings not yet planned (real — each waits for something)
 
-- **Post search reads every top-level post when little or nothing matches**
-  (perf, S–M, needs a migration; `searchPosts` in `packages/api/src/search.ts`).
-  Measured on 2026-12-28 on Postgres 18 with about 57,000 top-level posts (100,000
-  posts in all): 135–210 ms, growing with the table. A `pg_trgm` index brings it
-  under 1 ms, but only together with `CREATE STATISTICS` on the same expression:
-  with the index alone, common words got about 35 times slower. Waits for the
-  owner's approval and a check that PlanetScale allows `pg_trgm`. Tracked with the
-  smaller performance follow-ups in issue #574. The same run measured the older
-  worries: unread messages (0.06 ms for a typical user, 7 ms with 16,501 unread),
-  a page of posts with its like, repost and reply counts (1.3–3.6 ms), and a
-  moderation case with 1,000 reports, which is unpaginated but takes 0.8 ms in the
-  database; its cost is the 314 KB answer. The moderation queue and the videos of
-  message reports got faster queries in 0.17.1 (#580).
 - **Push delivery sends at most 25 alerts a minute across all users** (perf, S,
   unmeasured; `packages/api/src/push-delivery.ts`). One busy person can no longer
   delay the others, and a burst on one browser is one alert. What is left is the
@@ -72,6 +59,13 @@ Status values: TODO | IN PROGRESS | DONE | BLOCKED (with one-line reason) | REJE
 
 ## Done outside the numbered plans
 
+- Post search no longer reads every top-level post (0.17.2, #574, #585): a `pg_trgm` index with
+  `CREATE STATISTICS` on the same expression (`searchPosts` in `packages/api/src/search.ts`). The
+  measurements of 2026-12-28 behind it, on 100,000 posts, found these older worries small: unread messages (0.06 ms for a
+  typical user, 7 ms with 16,501 unread), a page of posts with its like, repost and reply counts
+  (1.3–3.6 ms), and a moderation case with 1,000 reports, which is unpaginated but takes 0.8 ms in
+  the database; its cost is the 314 KB answer. The moderation queue and the videos of message reports
+  got faster queries in 0.17.1 (#580).
 - An account's email address can be changed (0.17.0, #573): Settings → Account, confirmed by
   emailed links ([docs/security.md](../docs/security.md#email-address-change)). An account whose
   provider sent no address can add one.

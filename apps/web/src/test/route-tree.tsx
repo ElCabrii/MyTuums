@@ -178,6 +178,7 @@ function createTestRouteTree(ui: ReactNode) {
     stubRoute("/settings/email"),
     stubRoute("/settings/gaming/callback/steam"),
     stubRoute("/settings/gaming/callback/riot"),
+    stubRoute("/settings/gaming/callback/chesscom"),
     // The bookmarks page (issue #262) — a header-test navigation target via
     // the account menu's Bookmarks item.
     stubRoute("/bookmarks"),
