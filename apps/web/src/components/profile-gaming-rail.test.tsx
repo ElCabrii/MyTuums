@@ -219,22 +219,24 @@ describe("ProfileGamingRail", () => {
     },
   );
 
-  it("leaves out an account whose provider has no card, and stays away when no other is left", async () => {
-    const chess = account({
-      linkId: "link-2",
-      provider: "chesscom",
-      displayName: "gordon_plays",
-      showsLibrary: false,
-      steam: null,
-      sync: null,
-    });
-    const rendered = await renderProfile({ status: "ok", accounts: [chess, account()] });
+  it("leaves out accounts whose provider has no card, and stays away when no other is left", async () => {
+    const withoutCard = (["chesscom", "faceit"] as const).map((provider) =>
+      account({
+        linkId: provider,
+        provider,
+        displayName: "gordon_plays",
+        showsLibrary: false,
+        steam: null,
+        sync: null,
+      }),
+    );
+    const rendered = await renderProfile({ status: "ok", accounts: [...withoutCard, account()] });
     const rail = await findRail();
     expect(within(rail).getAllByRole("listitem")).toHaveLength(1);
     expect(within(rail).getByText("Gordon")).toBeInTheDocument();
     expect(screen.queryByText("gordon_plays")).not.toBeInTheDocument();
 
-    await refetchGaming(rendered, { status: "unavailable", accounts: [chess] });
+    await refetchGaming(rendered, { status: "unavailable", accounts: withoutCard });
     await waitFor(() => expect(rail).not.toBeInTheDocument());
     expect(screen.queryByText(m.profile_gaming_title())).not.toBeInTheDocument();
   });

@@ -332,7 +332,7 @@ describe("where a post's match is shown", () => {
       postId: made.id,
       linkId,
       version: 2,
-      game: "tft",
+      game: "cs2",
       matchId: "EUW1_42",
       matchStartedAt: new Date(),
       card: { v: 2 },

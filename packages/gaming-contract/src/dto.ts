@@ -1,10 +1,11 @@
 import * as z from "zod";
+import { faceitAccountDtoSchema } from "./cs2.js";
 import { isoDateTimeSchema, opaqueIdSchema } from "./rpc.js";
 import { regionSchema } from "./url.js";
 
 const count = z.int().nonnegative();
 
-export const providerSchema = z.enum(["steam", "riot", "chesscom"]);
+export const providerSchema = z.enum(["steam", "riot", "chesscom", "faceit"]);
 export type Provider = z.infer<typeof providerSchema>;
 
 /** The Riot games of Phase 1B. */
@@ -130,6 +131,8 @@ export const gamingAccountDtoSchema = z.object({
   games: z.array(accountGameDtoSchema).optional(),
   /** Chess.com only, since 1.6.0. Null until the first sync, and when the player is not found. */
   chess: chessAccountDtoSchema.nullable().optional(),
+  /** FACEIT only, since 1.7.0. Null until the first sync, and when the player is not found. */
+  faceit: faceitAccountDtoSchema.nullable().optional(),
 });
 export type GamingAccountDto = z.infer<typeof gamingAccountDtoSchema>;
 
@@ -155,5 +158,7 @@ export const accountGameDataDtoSchema = z.object({
   achievements: z.object({ unlocked: count, total: z.int().positive() }).nullable(),
   /** Riot only, highest first. Empty when unranked. */
   ranks: z.array(rankDtoSchema),
+  /** FACEIT only, since 1.7.0: the item for IGDB's Counter-Strike 2. */
+  faceit: faceitAccountDtoSchema.optional(),
 });
 export type AccountGameDataDto = z.infer<typeof accountGameDataDtoSchema>;

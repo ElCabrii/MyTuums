@@ -16,7 +16,7 @@ import { userCardSchema } from "../user-card.js";
  */
 
 /** What an answer can hold. Wider than what can be linked, so that no answer is refused for it. */
-const providerSchema = z.enum(["steam", "riot", "chesscom"]);
+const providerSchema = z.enum(["steam", "riot", "chesscom", "faceit"]);
 const linkableProviderSchema = z.enum(["steam", "riot"]);
 const visibilitySchema = z.enum(["everyone", "followers", "only_me"]);
 

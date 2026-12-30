@@ -25,7 +25,7 @@ import { deactivated, privateUserHidden, visibleUser } from "./visibility.js";
  */
 
 export type GamingAccountRow = typeof userGamingAccount.$inferSelect;
-/** What a person can link. A linked account can already be from another provider: `chesscom`. */
+/** What a person can link. A linked account can already be from another provider: `chesscom` or `faceit`. */
 type Provider = (typeof gamingLinkAttempt.$inferSelect)["provider"];
 
 /** The consent text each provider's linking shows. Change it when the text changes meaning. */

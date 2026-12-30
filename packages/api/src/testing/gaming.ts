@@ -18,9 +18,14 @@ const DISPLAY_NAMES = {
   steam: "Gordon",
   riot: "Faker#KR1",
   chesscom: "gordon_plays",
+  faceit: "gordon_cs",
 } satisfies Record<Provider, string>;
 
 const contract = { ...gamingInternalContract, ...gamingInternalPhase1bContract };
+
+/** In the contract since 1.7.0. Gaming serves them, and Core calls them, from the FACEIT release on. */
+type Cs2Method = "listCs2Matches" | "getCs2MatchCard" | "getSharedCs2Matches";
+type FakeService = Required<Omit<GamingInternalService, Cs2Method>>;
 
 /** A Teamfight Tactics match as Gaming sends one player's side of it. */
 export function matchCardFixture(changes: Partial<MatchCardDto> = {}): MatchCardDto {
@@ -60,7 +65,7 @@ export function fakeGaming(answers: Partial<GamingInternalService> = {}) {
     contract[method].input.parse(input);
     calls.push("linkId" in input ? { method, linkId: input.linkId } : { method });
   };
-  const defaults: Required<GamingInternalService> = {
+  const defaults: FakeService = {
     beginLink: (_call, { provider, returnTo, state }) =>
       Promise.resolve({
         ok: true,
@@ -183,7 +188,7 @@ export function fakeGaming(answers: Partial<GamingInternalService> = {}) {
     reconcileLinks: () => Promise.resolve({ ok: true, data: { linkIds: [], nextCursor: null } }),
   };
   const chosen = { ...defaults, ...answers };
-  const service: Required<GamingInternalService> = {
+  const service: FakeService = {
     beginLink: (call, input) => {
       accept("beginLink", call, input);
       return chosen.beginLink(call, input);

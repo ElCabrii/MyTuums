@@ -77,6 +77,28 @@ export function canonicalMatchPath(
   return `${canonicalStatsPath(profile, locale)}/match/${encodeURIComponent(matchId)}`;
 }
 
+/** The one URL of a FACEIT player's CS2 profile. */
+export const canonicalCs2Path = (nickname: string, locale: Locale = "en") =>
+  localizePath(`/cs2/${encodeURIComponent(nickname)}`, locale);
+
+/** The page of one map, seen from one profile. */
+export const canonicalCs2MatchPath = (nickname: string, matchId: string, locale: Locale = "en") =>
+  `${canonicalCs2Path(nickname, locale)}/match/${encodeURIComponent(matchId)}`;
+
+/**
+ * FACEIT's opt-out. A client there has one redirect address, which cannot be changed, so `callback`
+ * is the same in both languages and `optOutStateLocale` says which one to answer in.
+ */
+export const faceitOptOutPath = (step: "start" | "callback", locale: Locale = "en") =>
+  localizePath(`/opt-out/faceit/${step}`, step === "callback" ? "en" : locale);
+
+/**
+ * The language that an opt-out began in, which Gaming puts first in its `state`. Nobody has checked
+ * that `state` yet, so this chooses the words of a page and nothing else.
+ */
+export const optOutStateLocale = (state: string | undefined): Locale =>
+  state?.startsWith("fr.") ? "fr" : "en";
+
 /**
  * The opt-out: `info` explains it, a link to `start` leads to Riot, and `callback` is where
  * Riot sends the person back. GET asks for a confirmation there, POST carries it out.

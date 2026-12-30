@@ -223,7 +223,7 @@ error-code enum for it.
   Gaming answers the counts until it has heard, so `readUserGaming`, `readSteamLibrary`, `readOwnGameData` and `readFollowedGamePlayers` drop them, and
   `readSteamLibrary` asks for `sort=achievements` as `playtime`. `fakeGaming` always answers counts, so the
   suites fail if Core stops hiding them.
-- **An answer may hold a provider that cannot be linked yet.** `chesscom` is in the response enum
+- **An answer may hold a provider that cannot be linked yet.** `chesscom` and `faceit` are in the response enum
   (`providerSchema`, `src/rest/gaming/contract.ts`) but not in `linkableProviderSchema`, nor in the `Provider` of
   `gaming-accounts.ts`, which is the attempt's. Test for the provider you mean (`=== "steam"`), never for "not Riot".
 - **A game's page and the reader's own data are two requests.** `GET /games/{slug}` never calls Gaming.
