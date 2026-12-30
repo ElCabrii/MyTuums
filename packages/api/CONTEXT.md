@@ -21,7 +21,7 @@ mapping); `src/rest/contract.ts` and `src/rest/server.ts` assemble them, and
 (`post-service.ts`, `message-service.ts`, `videoAction`, …) with shared input
 rules (`post-input.ts`, `message-input.ts`, `moderation-inputs.ts`), so a rule
 has one definition. Areas: posts and feeds, videos, messages and groups,
-moderation (twenty-one routes; `POST /api/v1/appeals` is the signed-out write),
+moderation (twenty-two routes; `POST /api/v1/appeals` is the signed-out write),
 notifications, push, games, search, linked gaming accounts, and account/users/follows.
 `/events/messages` (the MessageHub stream) is not part of the API.
 
@@ -331,6 +331,12 @@ error-code enum for it.
 - **Nobody handles a case about themselves.** `caseSubjectId` names the person a case
   is about; opening or resolving your own is refused, and `listModerationQueue`
   leaves yours out before its limits, so a page still fills.
+- **A case opens with one page of reports.** `getModerationCase` returns the newest
+  `MODERATION_CASE_REPORTS_PAGE_SIZE` with the counts of all of them;
+  `listModerationCaseReports` pages through the rest under the same access rule. Whether
+  a case has open reports is `openReportCount`, never a scan of the loaded ones. A message
+  case's `evidence` covers that first page only; `snapshotMediaKind` names a wordless
+  message's media on every report.
 - **`src/moderation-inputs.ts` is a leaf.** Avoid importing route handlers into it;
   a cycle fails at module evaluation.
 

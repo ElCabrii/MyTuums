@@ -14127,6 +14127,8 @@ export type GetModerationCase200ReportsItem = {
   reason: string;
   /** @nullable */
   snapshotContent: string | null;
+  /** @nullable */
+  snapshotMediaKind: string | null;
   createdAt: string;
   /** @nullable */
   resolvedAt: string | null;
@@ -14363,6 +14365,10 @@ export type GetModerationCase200 = {
   targetType: GetModerationCase200TargetType;
   targetId: string;
   reports: GetModerationCase200ReportsItem[];
+  reportCount: number;
+  openReportCount: number;
+  /** @nullable */
+  reportsNextCursor: string | null;
   appeals: GetModerationCase200AppealsItem[];
   target: GetModerationCase200Target;
 };
@@ -14500,6 +14506,151 @@ export type GetModerationCase429Error = {
 
 export type GetModerationCase429 = {
   error: GetModerationCase429Error;
+};
+
+export type ListModerationCaseReportsParams = {
+  /**
+   * @minLength 1
+   * @maxLength 512
+   */
+  cursor?: string;
+  /**
+   * @minimum 1
+   * @maximum 50
+   */
+  limit?: number;
+};
+
+export type ListModerationCaseReports200ItemsItem = {
+  reporterId: string;
+  reason: string;
+  /** @nullable */
+  snapshotContent: string | null;
+  /** @nullable */
+  snapshotMediaKind: string | null;
+  createdAt: string;
+  /** @nullable */
+  resolvedAt: string | null;
+  /** @nullable */
+  resolvedBy: string | null;
+  /** @nullable */
+  resolvedOutcome: string | null;
+  /** @nullable */
+  resolutionNote: string | null;
+};
+
+export type ListModerationCaseReports200 = {
+  items: ListModerationCaseReports200ItemsItem[];
+  /** @nullable */
+  nextCursor: string | null;
+};
+
+export type ListModerationCaseReports400ErrorCode = typeof ListModerationCaseReports400ErrorCode[keyof typeof ListModerationCaseReports400ErrorCode];
+
+
+export const ListModerationCaseReports400ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type ListModerationCaseReports400Error = {
+  code: ListModerationCaseReports400ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type ListModerationCaseReports400 = {
+  error: ListModerationCaseReports400Error;
+};
+
+export type ListModerationCaseReports401ErrorCode = typeof ListModerationCaseReports401ErrorCode[keyof typeof ListModerationCaseReports401ErrorCode];
+
+
+export const ListModerationCaseReports401ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type ListModerationCaseReports401Error = {
+  code: ListModerationCaseReports401ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type ListModerationCaseReports401 = {
+  error: ListModerationCaseReports401Error;
+};
+
+export type ListModerationCaseReports403ErrorCode = typeof ListModerationCaseReports403ErrorCode[keyof typeof ListModerationCaseReports403ErrorCode];
+
+
+export const ListModerationCaseReports403ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type ListModerationCaseReports403Error = {
+  code: ListModerationCaseReports403ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type ListModerationCaseReports403 = {
+  error: ListModerationCaseReports403Error;
+};
+
+export type ListModerationCaseReports429ErrorCode = typeof ListModerationCaseReports429ErrorCode[keyof typeof ListModerationCaseReports429ErrorCode];
+
+
+export const ListModerationCaseReports429ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type ListModerationCaseReports429Error = {
+  code: ListModerationCaseReports429ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type ListModerationCaseReports429 = {
+  error: ListModerationCaseReports429Error;
 };
 
 export type ResolveModerationCaseBodyOutcome = typeof ResolveModerationCaseBodyOutcome[keyof typeof ResolveModerationCaseBodyOutcome];

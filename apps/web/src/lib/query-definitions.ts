@@ -3,6 +3,7 @@ import {
   GAMES_PAGE_SIZE,
   LINK_CARD_REFRESH_MS,
   MESSAGE_PAGE_SIZE,
+  MODERATION_CASE_REPORTS_PAGE_SIZE,
   MODERATION_PAGE_SIZE,
   NOTIFICATION_PAGE_SIZE,
   POST_PAGE_SIZE,
@@ -17,7 +18,11 @@ import {
   type QueryClient,
   type QueryKey,
 } from "@tanstack/react-query";
-import { retryUnlessClientError, type PostListPage } from "@/lib/api-types";
+import {
+  retryUnlessClientError,
+  type ModerationCaseDetail,
+  type PostListPage,
+} from "@/lib/api-types";
 import * as z from "zod/mini";
 import { RestApiError } from "@/api/rest-client";
 import { GamingOutageError } from "@/lib/gaming-error";
@@ -65,6 +70,7 @@ import {
   getModerationCase,
   listBlocked,
   listModerationActions,
+  listModerationCaseReports,
   listModerationCases,
   listModerationTeam,
   previewAppeal,
@@ -99,6 +105,7 @@ import type {
   ListMessageRequestsParams,
   ListThreadParams,
   ListModerationActionsParams,
+  ListModerationCaseReportsParams,
   ListModerationCasesParams,
   PreviewAppealParams,
   GetUserSteamLibrary200,
@@ -109,6 +116,7 @@ import {
   hydrateAppealPreview,
   hydrateAuditLogPage,
   hydrateBlockedUsers,
+  hydrateCaseReportsPage,
   hydrateFollowListPage,
   hydrateConversationListPage,
   hydrateFollowRequestPage,
@@ -850,6 +858,43 @@ export function moderationCaseQueryOptions(ref: CaseRef) {
         getModerationCase(ref.targetType, ref.targetId, { signal }).then(
           hydrateModerationCaseDetail,
         ),
+    }),
+    retry: retryUnlessClientError,
+  };
+}
+
+/**
+ * The reports behind the ones `detail` opened with. The key holds what `detail`
+ * says about its reports, so once a refresh finds a new, resolved or deleted
+ * one, the pages loaded before it are left behind.
+ */
+export function moderationCaseReportsQueryOptions(
+  ref: CaseRef,
+  detail:
+    Pick<ModerationCaseDetail, "reportsNextCursor" | "reportCount" | "openReportCount"> | undefined,
+) {
+  return {
+    ...infiniteQueryOptions({
+      queryKey: [
+        ...moderationCaseKeyPrefix,
+        ref.targetType,
+        ref.targetId,
+        "reports",
+        detail?.reportsNextCursor,
+        detail?.reportCount,
+        detail?.openReportCount,
+      ] as const,
+      queryFn: ({ pageParam, signal }) => {
+        const params: ListModerationCaseReportsParams = {
+          limit: MODERATION_CASE_REPORTS_PAGE_SIZE,
+        };
+        if (pageParam) params.cursor = pageParam;
+        return listModerationCaseReports(ref.targetType, ref.targetId, params, { signal }).then(
+          hydrateCaseReportsPage,
+        );
+      },
+      initialPageParam: detail?.reportsNextCursor ?? undefined,
+      getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
     }),
     retry: retryUnlessClientError,
   };

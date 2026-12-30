@@ -11,6 +11,7 @@ import {
   Gavel,
   History,
   Hourglass,
+  Loader2,
   MailQuestion,
   MessageSquareReply,
   Pencil,
@@ -25,6 +26,7 @@ import {
   caseBanReasonAtom,
   caseDismissNoteAtom,
   caseRemoveReasonAtom,
+  caseReportsAtom,
   caseReviewNoteFamily,
   caseSuspendDurationAtom,
   caseSuspendReasonAtom,
@@ -86,15 +88,6 @@ import { handleOf } from "@/lib/user";
 import { localizeApiError } from "@/lib/api-error-message";
 import { m } from "@/paraglide/messages.js";
 import { getLocale } from "@/paraglide/runtime.js";
-
-/**
- * Whether a report is still open. `resolvedAt` is the single source of truth
- * for a report's state — the count badge and the dismiss gate both read it, so
- * the predicate lives here rather than being restated at each call site.
- */
-function isOpenReport(report: ModerationCaseDetail["reports"][number]): boolean {
-  return report.resolvedAt === null;
-}
 
 /** The suspension lengths the case dialog offers, seconds → label. */
 const SUSPENSION_PRESETS: { seconds: number; label: string }[] = [
@@ -162,7 +155,7 @@ export function CaseDialog({ target, onClose }: { target: CaseRef; onClose: () =
                 />
               )}
               {caseQuery.data && !(caseQuery.isError && lostToError(caseQuery)) && (
-                <CaseBody detail={caseQuery.data} />
+                <CaseBody target={target} detail={caseQuery.data} />
               )}
             </>
           )}
@@ -192,7 +185,7 @@ function CaseSkeleton() {
  * reported it and why, what the author says about it, and only then the
  * buttons that change something.
  */
-function CaseBody({ detail }: { detail: ModerationCaseDetail }) {
+function CaseBody({ target, detail }: { target: CaseRef; detail: ModerationCaseDetail }) {
   const targetPost = detail.target.kind === "post" ? detail.target : null;
   const targetUser = detail.target.kind === "user" ? detail.target : null;
   const targetMessage = detail.target.kind === "message" ? detail.target : null;
@@ -210,12 +203,7 @@ function CaseBody({ detail }: { detail: ModerationCaseDetail }) {
         </Alert>
       )}
 
-      <ReportsSection
-        reports={detail.reports}
-        target={detail.target}
-        targetEditedAt={targetPost?.editedAt ?? null}
-        currentContent={targetPost?.content ?? null}
-      />
+      <ReportsSection target={target} detail={detail} />
 
       {/* One section per open appeal. Two control families can be appealed
           against the same target at once (a ban and a role change), and each
@@ -607,7 +595,8 @@ function TargetUserCard({
 }
 
 /**
- * Every report against the target, newest first, with resolved state.
+ * The reports against the target, newest first, with resolved state. A case opens
+ * with one page of them, so the count of open ones comes from the server.
  *
  * A post-target report also carries what it was raised against: the
  * post's content snapshot taken at report time. It is quoted on the row
@@ -619,19 +608,14 @@ function TargetUserCard({
  * User-target reports carry no snapshot and no edit axis, so neither renders
  * there.
  */
-function ReportsSection({
-  reports,
-  target,
-  targetEditedAt,
-  currentContent,
-}: {
-  reports: ModerationCaseDetail["reports"];
-  target: ModerationCaseDetail["target"];
-  targetEditedAt: Date | null;
-  currentContent: string | null;
-}) {
+function ReportsSection({ target, detail }: { target: CaseRef; detail: ModerationCaseDetail }) {
   const locale = getLocale();
-  const open = reports.filter(isOpenReport).length;
+  const older = useAtomValue(caseReportsAtom(target));
+  const targetPost = detail.target.kind === "post" ? detail.target : null;
+  const targetEditedAt = targetPost?.editedAt ?? null;
+  const currentContent = targetPost?.content ?? null;
+  const reports = [...detail.reports, ...(older.data?.pages.flatMap((page) => page.items) ?? [])];
+  const hasMore = older.data ? older.hasNextPage : detail.reportsNextCursor !== null;
 
   return (
     <Card size="sm">
@@ -639,7 +623,9 @@ function ReportsSection({
         <CardTitle className="flex items-center gap-2">
           <Flag className="size-4" />
           {m.moderation_case_reports_title()}
-          {open > 0 && <Badge variant="secondary">{String(open)}</Badge>}
+          {detail.openReportCount > 0 && (
+            <Badge variant="secondary">{String(detail.openReportCount)}</Badge>
+          )}
         </CardTitle>
       </CardHeader>
       <CardContent>
@@ -676,8 +662,8 @@ function ReportsSection({
                   {report.snapshotContent !== null && report.snapshotContent !== currentContent && (
                     <ReportQuote
                       words={report.snapshotContent}
-                      reporterId={report.reporterId}
-                      target={target}
+                      mediaKind={report.snapshotMediaKind}
+                      isMessage={detail.targetType === "message"}
                     />
                   )}
                 </ItemContent>
@@ -695,6 +681,40 @@ function ReportsSection({
             ))}
           </ItemGroup>
         )}
+        {hasMore && (
+          <div className="mt-3 flex flex-col items-center gap-2 text-center">
+            <p role="status" className="text-muted-foreground text-xs tabular-nums">
+              {m.moderation_case_reports_shown({
+                shown: reports.length.toLocaleString(locale),
+                total: detail.reportCount.toLocaleString(locale),
+              })}
+            </p>
+            {older.isError ? (
+              <LoadErrorAlert
+                className="w-full"
+                message={localizeApiError(older.error, m.moderation_case_reports_more_error())}
+                query={older}
+              />
+            ) : (
+              <Button
+                variant="outline"
+                size="sm"
+                // The French label is wider than the card on the narrowest phones.
+                className="h-auto min-h-8 max-w-full whitespace-normal"
+                disabled={older.isFetchingNextPage}
+                onClick={() => void older.fetchNextPage()}
+              >
+                {older.isFetchingNextPage && (
+                  <Loader2
+                    className="animate-spin motion-reduce:animate-none"
+                    data-icon="inline-start"
+                  />
+                )}
+                {m.moderation_case_reports_load_more()}
+              </Button>
+            )}
+          </div>
+        )}
       </CardContent>
     </Card>
   );
@@ -706,20 +726,14 @@ function ReportsSection({
  */
 function ReportQuote({
   words,
-  reporterId,
-  target,
+  mediaKind,
+  isMessage,
 }: {
   words: string;
-  reporterId: string;
-  target: ModerationCaseDetail["target"];
+  mediaKind: string | null;
+  isMessage: boolean;
 }) {
-  const copy =
-    target.kind === "message"
-      ? target.evidence.find((entry) => entry.reporterId === reporterId)?.snapshot
-      : undefined;
-  // The reported message is the last of its copy; copies of version 1 list no media.
-  const media = copy?.version === 2 ? copy.messages.at(-1)?.attachments[0] : undefined;
-  if (target.kind === "message" && !words && !media) return null;
+  if (isMessage && !words && !mediaKind) return null;
 
   return (
     <div>
@@ -727,9 +741,9 @@ function ReportQuote({
         {m.moderation_case_report_snapshot_title()}
       </p>
       <p dir="auto" className="text-sm break-words whitespace-pre-line">
-        {!words && media ? (
+        {!words && mediaKind ? (
           <span className="text-muted-foreground italic">
-            {messagePreview({ body: words, mediaKind: media.kind })}
+            {messagePreview({ body: words, mediaKind })}
           </span>
         ) : (
           <LinkedText text={words} />
@@ -865,7 +879,7 @@ function ActionsSection({ detail }: { detail: ModerationCaseDetail }) {
   const targetPost = detail.target.kind === "post" ? detail.target : null;
   const targetUser = detail.target.kind === "user" ? detail.target : null;
   const targetMessage = detail.target.kind === "message" ? detail.target : null;
-  const hasOpenReports = detail.reports.some(isOpenReport);
+  const hasOpenReports = detail.openReportCount > 0;
 
   // A gone target has no target actions, so once its reports are closed the
   // card would be an empty shell.

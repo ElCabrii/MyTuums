@@ -233,6 +233,16 @@ export function makeUserPreview(
   };
 }
 
+/** The reports of a case that fit its first page, with the counts the server sends beside them. */
+export function makeCaseReports(reports: ModerationCaseDetail["reports"] = []) {
+  return {
+    reports,
+    reportCount: reports.length,
+    openReportCount: reports.filter((report) => report.resolvedAt === null).length,
+    reportsNextCursor: null,
+  };
+}
+
 /**
  * A minimal moderation case detail for the post branch — the shape
  * `GET /api/v1/moderation/cases/post/{targetId}` returns (raw content,
@@ -245,7 +255,7 @@ export function makeModerationCaseDetail(
   return {
     targetType: "post",
     targetId: crypto.randomUUID(),
-    reports: [],
+    ...makeCaseReports(common.reports),
     // A plain empty list: the case route returns every open appeal against
     // the target, so the field is an array whose emptiness is the "no open
     // appeal" case. (It used to be a single appeal typed as always-present,
@@ -291,7 +301,7 @@ export function makeUserModerationCaseDetail(
   return {
     targetType: "user",
     targetId: crypto.randomUUID(),
-    reports: [],
+    ...makeCaseReports(common.reports),
     appeals: [],
     ...common,
     target: {
@@ -328,6 +338,7 @@ export function makeModerationReport(
     // No snapshot by default: a report needs one only when the test is about
     // the wording it was raised against (issue #264).
     snapshotContent: null,
+    snapshotMediaKind: null,
     createdAt: new Date(),
     resolvedAt: null,
     resolvedBy: null,

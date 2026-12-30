@@ -491,6 +491,9 @@ app's build from the same origin.
   `moderationUserSearchKeyPrefix`, `blockedUsersKeyPrefix`) sit beside them — the
   single-case key is structured (`["/api/v1/moderation/case", type, id]`) because
   the generated one folds the target into a path string no prefix can match.
+  A case opens with one page of reports; `caseReportsAtom` holds the pages loaded after
+  it, under a key made of the case's own counts and cursor, so a refresh that finds the
+  reports changed starts again from the new first page.
   `src/api/rest-dates.ts` revives every date once (queue, case detail, audit
   log, blocked list, appeal preview); the contract types the queue row's
   nullable `preview` union as `unknown`, so `hydrateCasePreview` is the one
