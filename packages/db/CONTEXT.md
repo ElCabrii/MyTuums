@@ -176,7 +176,9 @@ is both: the generated index needs the hand-written function above it. So is
 `0022_post_steam_game_card.sql`: the generated table, then its three triggers, and
 `0023_post_search_trgm.sql`: `pg_trgm`, the generated index, then its statistics, and
 `0024_user_banned_not_null.sql`: the backfill of `user.banned`, then the generated constraint, and
-`0026_user_search_trgm.sql`: the generated indexes, then the statistics of the name index.
+`0026_user_search_trgm.sql`: the generated indexes, then the statistics of the name index, and
+`0027_faceit_provider.sql`: the generated statements, reordered to lock the attempts, then the links, then
+the match cards, as publishing a link, posting a card and an unlink do, so that they do not deadlock with it.
 
 **`post_search_idx` and `post_search_stats` go together.** Drizzle Kit does not see the
 statistics, so a migration that rebuilds `post` or changes the indexed expression must

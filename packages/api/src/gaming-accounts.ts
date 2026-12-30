@@ -172,9 +172,14 @@ function riotCode(entries: readonly string[][]): string | null {
 
 /** What Gaming checks the sign-in with, or null when the return address does not hold it. */
 async function linkProof(
-  { provider, providerCodeVerifier }: typeof gamingLinkAttempt.$inferSelect,
+  {
+    provider,
+    providerCodeVerifier,
+  }: { provider: GamingAccountRow["provider"]; providerCodeVerifier: string },
   { webOrigin, state, entries }: { webOrigin: string; state: string; entries: string[][] },
 ) {
+  // Left by a newer release that was rolled back. Its code must not be sent as Riot's.
+  if (provider !== "steam" && provider !== "riot") return null;
   const returnTo = returnToOf(provider, webOrigin, state);
   if (provider === "steam") {
     const params = steamProof(entries);

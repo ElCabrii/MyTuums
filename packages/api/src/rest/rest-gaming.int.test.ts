@@ -548,6 +548,19 @@ describe("linking a Riot account", () => {
     expect(await attempts()).toEqual([]);
   });
 
+  it.each(["chesscom", "faceit"])(
+    "ends a %s sign-in that a rolled-back release left, before Gaming sees its code as Riot's",
+    async (provider) => {
+      const account = await createTestUser();
+      const { service, calls, input } = await startRiot(account);
+      await db.execute(sql`update gaming_link_attempt set provider = ${provider}`);
+      const response = await complete(account, service, input.state, [["code", CODE]]);
+      expect(await refusal(response)).toMatchObject({ status: 400, reason: "PROOF_INVALID" });
+      expect(calls.map(({ method }) => method)).toEqual(["beginLink"]);
+      expect(await attempts()).toEqual([]);
+    },
+  );
+
   it("publishes nothing when Gaming refuses the code", async () => {
     const account = await createTestUser();
     const { service, input } = await startRiot(account, {

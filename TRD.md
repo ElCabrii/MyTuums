@@ -171,17 +171,17 @@ Migration `0027_faceit_provider` does the same for `faceit`.
 `0021_game_pages_consent`) are the same for being shown to followers on game pages. Core
 alone applies that one, so changing it raises no revision and queues nothing.
 
-`post_match_card` (migration `0019_post_match_card`) holds the Riot match a post
-shows, at most one per post: `post_id` (key), `link_id`, `version`, `game` (`lol` or
-`tft`), `match_id`, `match_started_at`, `card` (JSON) and `created_at`. A `BEFORE
-UPDATE` trigger refuses every change. The row is deleted with its link (an unlink, an
+`post_match_card` (migration `0019_post_match_card`) holds the match a post
+shows, at most one per post: `post_id` (key), `link_id`, `version`, `game`, `match_id`,
+`match_started_at`, `card` (JSON) and `created_at`. Today that is a Riot match (`lol` or `tft`), as
+`version` 1. Since migration `0027_faceit_provider`, `game` may also be `cs2`, for a CS2 map from FACEIT as
+`version` 2, with the end of the map in `match_started_at`; nothing writes one yet, and Core shows a post
+that has one without its card. A `BEFORE UPDATE` trigger refuses every change. The row is deleted with its link (an unlink, an
 opt-out in Gaming, the account purge), when its post is deleted or becomes a tombstone
 (trigger on `post.deleted_at`), and 13 months after the match by the daily pruning
 Workflow. The post stays. A moderator's removal, which can be undone, keeps it but hides
 it. Only the transaction that publishes a post writes the table, after it has locked the
 link and found it the author's, Riot's and not paused.
-Since migration `0027_faceit_provider`, `game` may also be `cs2`: a CS2 map from FACEIT, as `version` 2, with the end of
-the map in `match_started_at`. Nothing writes one yet, and Core shows a post that has one without its card.
 
 `post_steam_game_card` (migration `0022_post_steam_game_card`) holds the Steam game a post
 shows, at most one per post: `post_id` (key), `link_id`, `app_id`, `name`, `igdb_id`,

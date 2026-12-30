@@ -1,3 +1,4 @@
+import { cs2MatchCardDtoSchema } from "@my-tuums/gaming-contract";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import {
@@ -328,14 +329,31 @@ describe("where a post's match is shown", () => {
     const author = await createTestUser();
     const linkId = await seedLink(author, riot);
     const made = await created(author, { content: "from the future" });
+    const roomId = "1-6f0c2f5e-3d0b-4c55-9d3e-0a1b2c3d4e5f";
+    const finishedAt = new Date();
     await db.insert(postMatchCard).values({
       postId: made.id,
       linkId,
       version: 2,
       game: "cs2",
-      matchId: "EUW1_42",
-      matchStartedAt: new Date(),
-      card: { v: 2 },
+      matchId: roomId,
+      matchStartedAt: finishedAt,
+      card: cs2MatchCardDtoSchema.parse({
+        v: 1,
+        matchId: roomId,
+        roomId,
+        map: "de_mirage",
+        finishedAt: finishedAt.toISOString(),
+        result: "win",
+        roundsWon: 13,
+        roundsLost: 9,
+        kills: 21,
+        deaths: 14,
+        assists: 5,
+        headshotPercent: 47,
+        mvps: 3,
+        adr: 88.4,
+      }),
     });
     const page = await restRequest(`/api/v1/posts/${made.id}`, {}, author);
     expect(await page.json()).toMatchObject({
