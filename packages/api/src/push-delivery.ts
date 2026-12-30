@@ -28,7 +28,21 @@ import { bannedOf } from "./visibility.js";
 
 const by = sql`date_trunc('milliseconds', clock_timestamp())`;
 
-export async function deliverPushNotifications(db: PgDatabase, sender: PushSender) {
+/** The most alerts one pass sends, across everyone. */
+export const PUSH_DELIVERY_BATCH_LIMIT = 100;
+
+/**
+ * When a pass stops claiming alerts. A send can hang for five seconds, so a full batch could
+ * outlast the three-minute Workflow step (apps/jobs/src/index.ts). Unclaimed alerts stay due.
+ */
+const PUSH_DELIVERY_BUDGET_MS = 90_000;
+
+export async function deliverPushNotifications(
+  db: PgDatabase,
+  sender: PushSender,
+  { budgetMs = PUSH_DELIVERY_BUDGET_MS, now = Date.now } = {},
+) {
+  const startedAt = now();
   // Expired sessions may remain stored; stop their subscriptions even before
   // auth prunes them.
   await db.execute(sql`
@@ -63,10 +77,13 @@ export async function deliverPushNotifications(db: PgDatabase, sender: PushSende
         order by ${oldest.nextAttemptAt})`,
       oldest.nextAttemptAt,
     )
-    .limit(25);
+    .limit(PUSH_DELIVERY_BATCH_LIMIT);
 
+  let processed = 0;
   let sent = 0;
   for (const { delivery, userId } of due) {
+    if (now() - startedAt >= budgetMs) break;
+    processed += 1;
     const identity = and(
       eq(pushDelivery.subscriptionId, delivery.subscriptionId),
       eq(pushDelivery.notificationId, delivery.notificationId),
@@ -154,5 +171,5 @@ export async function deliverPushNotifications(db: PgDatabase, sender: PushSende
     }
   }
 
-  return { processed: due.length, sent };
+  return { processed, sent };
 }

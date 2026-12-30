@@ -163,8 +163,9 @@ are in [docs/operations.md](../../docs/operations.md#resource-identities).
   for `clean-media`. The next signed-in view of the link fetches the card again. A card a
   moderator purged is never deleted: that row is what stops the URL from unfurling again.
   `CONTENT_ERASURE` does not affect this.
-- The `deliver-browser-push` duty sends at most 25 leased browser-push deliveries
-  per minute (`deliverPushNotifications`). It runs only when the optional
+- The `deliver-browser-push` duty sends at most 100 leased browser-push deliveries
+  per minute and stops claiming after 90 seconds, so slow providers cannot reach the step's
+  three-minute timeout (`deliverPushNotifications`). It runs only when the optional
   `WEB_PUSH_PRIVATE_JWK` secret is set; without it the duty is skipped and the
   other duties are unaffected. Each run logs `push_delivery_summary`, counts only. Endpoints and provider errors never enter logs or
   Workflow results. Key generation and rollout:

@@ -503,7 +503,7 @@ error-code enum for it.
   validates endpoints against the provider allowlist in `web-push.ts` and enforces
   one subscription per session; deliveries are enqueued by a trigger in the
   notification's own insert and sent by `push-delivery.ts` (leased, five-second
-  timeout, backoff, bounded per minute, one alert per burst). Payloads carry no content. Details:
+  timeout, backoff, bounded per minute in number and time, one alert per burst). Payloads carry no content. Details:
   [docs/browser-notifications.md](../../docs/browser-notifications.md).
 
 ### Pagination and boundaries
