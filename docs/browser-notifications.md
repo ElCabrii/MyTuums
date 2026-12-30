@@ -27,8 +27,10 @@ server through push. Browser and operating-system settings ultimately control de
   records per-device delivery obligations in the notification's insertion transaction.
   Existing notifications are not backfilled. Rollbacks cannot leave orphan delivery obligations. Deleting a notice
   or subscription removes its pending deliveries.
-- `packages/api/src/push-delivery.ts` leases at most 25 due deliveries per minute's
-  maintenance Workflow. Each network request has a five-second timeout. Transient
+- `packages/api/src/push-delivery.ts` leases at most 100 due deliveries per minute's
+  maintenance Workflow (`PUSH_DELIVERY_BATCH_LIMIT`, 144,000 a day) and stops leasing
+  after 90 seconds, well before the step's three-minute timeout; what is left stays due
+  for the next minute. Each network request has a five-second timeout. Transient
   failures retry with exponential backoff, up to six attempts; notices older than
   24 hours are discarded. The batch takes everyone's oldest alert before anyone's
   second, so one busy person cannot hold the others back. Every alert reads the

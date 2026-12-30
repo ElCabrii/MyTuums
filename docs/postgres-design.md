@@ -118,7 +118,7 @@ the ban row. **Tested.**
 
 ## Search
 
-Use `casefold(unaccent(...))`. `pg_trgm` indexes post text only (migration 0023).
+Use `casefold(unaccent(...))`. `pg_trgm` indexes post text (migration 0023) and people's names and handles (migration 0026).
 
 ## Patterns
 
@@ -199,9 +199,9 @@ checks the list for raw database errors. **Tested.**
 select pg_catalog.translate(pg_catalog.casefold(public.unaccent('public.unaccent'::pg_catalog.regdictionary, value)), 'ς', 'σ')
 ```
 
-Fold the bound query through the same function too — never in JavaScript against a different dictionary. `position((select public.mytuums_search_fold($1)) in public.mytuums_search_fold(column)) > 0` is the search predicate for names and games. `user.username` is the one column compared without its fold: handles are ASCII and a trigger lowercases them, so folding every row changed nothing and cost a third of a user search.
+Fold the bound query through the same function too — never in JavaScript against a different dictionary. `position((select public.mytuums_search_fold($1)) in public.mytuums_search_fold(column)) > 0` is the search predicate for games. `user.username` is the one column compared without its fold: handles are ASCII and a trigger lowercases them, so folding every row changed nothing and cost a third of a user search.
 
-Post text has a second form of the same predicate, `containsPostText`, because `post_search_idx` (a `pg_trgm` GIN index on the fold, migration 0023) answers `LIKE` and not `position()`. It is the only place that builds a `LIKE` pattern from visitor text, and it escapes `\`, `%` and `_` after the fold, which turns `％` into `%`. A query without three letters or digits in a row (combining marks aside) keeps `position()`: the index would hand over every post. The planner needs `post_search_stats` to tell a common word, which it finds by walking the posts newest first, from a rare one, which it looks up. First page with 100,000 posts, 54,746 of them live and top-level, before and after, in milliseconds:
+Post text, names and handles have a second form of the same predicate, `containsIndexed`, because their `pg_trgm` GIN indexes answer `LIKE` and not `position()`. It is the only place that builds a `LIKE` pattern from visitor text, and it escapes `\`, `%` and `_` after the fold, which turns `％` into `%`. A query without three letters or digits in a row (combining marks aside) keeps `position()`: the index would hand over every row. For posts (`containsPostText`, `post_search_idx`, migration 0023) the planner needs `post_search_stats` to tell a common word, which it finds by walking the posts newest first, from a rare one, which it looks up. First page with 100,000 posts, 54,746 of them live and top-level, before and after, in milliseconds:
 
 | Search                       | Posts        | Chronological feed | Ranked feed, slowest statement |
 | ---------------------------- | ------------ | ------------------ | ------------------------------ |
@@ -212,6 +212,19 @@ Post text has a second form of the same predicate, `containsPostText`, because `
 | Two letters, no match        | 138 → 147    | 207 → 200          | 143 → 143                      |
 
 A phrase of two common words is the one search that gets slower, up to about 5 times: the index finds every post with both words, and each is folded again to look for the phrase. The table shows six phrases; on another set of posts, "game tonight" went from 8.7 to 40.6 ms in search and from 19.8 to 78.5 ms in the chronological feed.
+
+A search of people asks three questions at once: a handle that starts with the query, a handle that contains it, a name that contains it. Each arm has an index (`user_username_unique`, `user_username_search_idx`, `user_name_search_idx`; migration 0026) and Postgres joins the answers; one arm without an index makes it read every account. No index gives the newest accounts first, so a common name is looked up too, and is still faster than reading everyone. With 20,000 accounts, in milliseconds:
+
+| Search                              | Results page | Header suggestions |
+| ----------------------------------- | ------------ | ------------------ |
+| No match                            | 13 → 0.04    | 19 → 6             |
+| Rare name (1–5 accounts)            | 11–12 → 0.2  | 19 → 6.5           |
+| Common name ("marie", "martin")     | 15 → 3–4     | 19 → 10            |
+| Three letters in 4,846 accounts     | 15 → 6.5     | 22 → 14            |
+| Phrase of two common names          | 12 → 1.8     | 20 → 8             |
+| One or two letters, still unindexed | 13–19 → same | 18–25 → same       |
+
+What is left of the suggestions is the search of 5,000 games, which has no such index.
 
 **Hashtags.** `public.mytuums_hashtags(content)` (migration 0018) lists a post's distinct `#[a-z0-9]+` tags in lowercase, and the partial GIN index `post_hashtags_idx` finds the posts that hold one; a post without a tag is not in it. The list is wider than the filter: it may hold a tag that `containsHashtag` refuses (`x#doom`, `#doom-way`) and never misses one it accepts, so the index only narrows and the filter still decides. An index needs an `IMMUTABLE` function, and `collate "C"` makes this one so: only ASCII letters change case, whatever the locale or Unicode version. A migration that changes what the function returns must also `reindex` the index, which otherwise keeps the old answers. With 120,000 posts, 28,333 of them tagged, the index takes 208 kB and adds 14 µs to the insert of a post without a tag and 31 µs to one with tags.
 

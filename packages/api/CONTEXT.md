@@ -419,15 +419,18 @@ error-code enum for it.
   join badges are stamped by `@my-tuums/db/stamp-join-badges` from the auth create
   hook and Founder by `@my-tuums/db/grant-founder-badge`. `getProfileByUsername` reads
   the stamped rows only; nothing is derived from live state.
-- **Post text goes through `containsPostText`, everything else through `containsText`**
-  (`src/search-text.ts`). Both give the same matches; only the first can use
-  `post_search_idx`, through a `LIKE` that escapes the query after the fold. A post search
-  must also repeat the index's conditions (`parent_id`, `removed_at` and `deleted_at` null).
+- **Post text goes through `containsPostText`, names and handles through `containsIndexed`,
+  games through `containsText`** (`src/search-text.ts`). All give the same matches; the first two
+  can use a trigram index (`post_search_idx`, `user_name_search_idx`, `user_username_search_idx`),
+  through a `LIKE` that escapes the query after the fold. A post search must also repeat the index's
+  conditions (`parent_id`, `removed_at` and `deleted_at` null). `src/posts.explain.int.test.ts` and
+  `src/search.explain.int.test.ts` pin the plans.
 - **User matching has one definition.** `matchesUserQuery` backs the typeahead
   and user search REST routes and `searchModerationUsers`; `src/search-text.ts`
   folds accents for display text and games. Handles are ASCII and lowercased by a
   trigger, so only the query is folded for them: one arm is an indexed prefix
-  range, the other finds it anywhere. The two bounded lookups share `userQueryRank`;
+  range, the other finds it anywhere. Every arm needs its index: one without makes
+  Postgres read every account. The two bounded lookups share `userQueryRank`;
   the user search route keeps its `(createdAt, id)` keyset. The moderation
   lookup skips the visibility filter (staff must reach banned or blocked
   accounts) and returns `role`.
@@ -500,7 +503,7 @@ error-code enum for it.
   validates endpoints against the provider allowlist in `web-push.ts` and enforces
   one subscription per session; deliveries are enqueued by a trigger in the
   notification's own insert and sent by `push-delivery.ts` (leased, five-second
-  timeout, backoff, bounded per minute, one alert per burst). Payloads carry no content. Details:
+  timeout, backoff, bounded per minute in number and time, one alert per burst). Payloads carry no content. Details:
   [docs/browser-notifications.md](../../docs/browser-notifications.md).
 
 ### Pagination and boundaries

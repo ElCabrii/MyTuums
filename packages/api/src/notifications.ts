@@ -1,5 +1,5 @@
 import { AppError } from "./errors.js";
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, count, desc, eq, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type { PgDatabase } from "@my-tuums/db";
 import {
@@ -36,15 +36,15 @@ const notificationCursor = createCursorCodec(z.uuid());
 /**
  * One tick per actor, type and clock minute for user-caused rows; actionable
  * and system rows (follow requests, moderation, video failures) each tick.
- * `jsonb_build_array` keeps tuple boundaries and nulls apart.
+ * `select distinct` keeps the columns apart and takes two nulls as equal.
  */
-const badgeTickKey = sql`jsonb_build_array(
-  case when ${notification.type} in ('moderation', 'follow_request', 'video_failed')
-    then ${notification.id} end,
-  ${notification.actorId},
-  ${notification.type},
-  floor(extract(epoch from ${notification.createdAt}) / 60)
-)`;
+const badgeTick = {
+  ownId: sql`case when ${notification.type} in ('moderation', 'follow_request', 'video_failed')
+    then ${notification.id} end`.as("own_id"),
+  actorId: notification.actorId,
+  type: notification.type,
+  minute: sql`floor(extract(epoch from ${notification.createdAt}) / 60)`.as("minute"),
+};
 
 const listInput = z.object({
   cursor: z.string().max(CURSOR_MAX_ENCODED_LENGTH).optional(),
@@ -137,9 +137,12 @@ export async function listNotifications(
 }
 
 /** The badge's tick count, over the same visible, retained, unread set. */
-export async function unreadNotificationCount(db: Pick<PgDatabase, "select">, viewerId: string) {
-  const [row] = await db
-    .select({ count: sql<number>`count(distinct ${badgeTickKey})` })
+export async function unreadNotificationCount(
+  db: Pick<PgDatabase, "select" | "selectDistinct">,
+  viewerId: string,
+) {
+  const ticks = db
+    .selectDistinct(badgeTick)
     .from(notification)
     .leftJoin(user, eq(user.id, notification.actorId))
     .leftJoin(post, eq(post.id, notification.postId))
@@ -153,7 +156,9 @@ export async function unreadNotificationCount(db: Pick<PgDatabase, "select">, vi
         visibleNotification(viewerId),
         withinNotificationRetention(),
       ),
-    );
+    )
+    .as("ticks");
+  const [row] = await db.select({ count: count() }).from(ticks);
   return { unreadCount: row?.count ?? 0 };
 }
 

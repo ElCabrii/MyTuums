@@ -3,7 +3,7 @@
 Written by the `improve` skill. Separate from `plans/`, which holds the backend
 migration plans. Plans 001–025 are all done; the work that is left is under
 "Findings not yet planned", checked against the code on 2026-12-28 (release
-0.17.1). Each executor of a new plan: read it fully before starting,
+0.17.1) and, for database performance, on 2026-12-30 (release 0.18.0). Each executor of a new plan: read it fully before starting,
 honour its STOP conditions, and update its row when done.
 
 | Run | Date       | Audited commit                             | Effort   | Focus                         | Plans   |
@@ -46,24 +46,13 @@ Status values: TODO | IN PROGRESS | DONE | BLOCKED (with one-line reason) | REJE
 
 ## Findings not yet planned (real — each waits for something)
 
-- **Post search reads every top-level post when little or nothing matches**
-  (perf, S–M, needs a migration; `searchPosts` in `packages/api/src/search.ts`).
-  Measured on 2026-12-28 on Postgres 18 with about 57,000 top-level posts (100,000
-  posts in all): 135–210 ms, growing with the table. A `pg_trgm` index brings it
-  under 1 ms, but only together with `CREATE STATISTICS` on the same expression:
-  with the index alone, common words got about 35 times slower. Waits for the
-  owner's approval and a check that PlanetScale allows `pg_trgm`. Tracked with the
-  smaller performance follow-ups in issue #574. The same run measured the older
-  worries: unread messages (0.06 ms for a typical user, 7 ms with 16,501 unread),
-  a page of posts with its like, repost and reply counts (1.3–3.6 ms), and a
-  moderation case with 1,000 reports, which is unpaginated but takes 0.8 ms in the
-  database; its cost is the 314 KB answer. The moderation queue and the videos of
-  message reports got faster queries in 0.17.1 (#580).
-- **Push delivery sends at most 25 alerts a minute across all users** (perf, S,
-  unmeasured; `packages/api/src/push-delivery.ts`). One busy person can no longer
-  delay the others, and a burst on one browser is one alert. What is left is the
-  total, and that a notice older than a day is dropped: raise the batch when
-  the delivery summary shows it full.
+- **The repost half of a ranked feed build re-reads a viral post's reposts** (perf, M; `noLaterRepost`
+  in `packages/api/src/feed-rank.ts`, issue #574). Two rewrites without a migration were measured on
+  2026-12-30 and neither was kept: each won with viral posts and lost with 200,000 evenly spread reposts,
+  the single pass over the window by over 20 times. What to try next is an index on
+  `post_repost (post_id, created_at, user_id)`, which halved the reads of the unchanged query.
+- **A moderation case answers with all its reports** (perf, S, part B of issue #574): 0.8 ms in the
+  database for 1,000 reports, but a 314 KB answer.
 - **Web tests can still time out on a very busy machine** (tests, S, investigate).
   Since #577 the composer tests are clearly faster, the heaviest single one taking about half the CPU
   time, and every file, `gaming-callback-page` included, shares the one-time warm-up in
@@ -72,6 +61,16 @@ Status values: TODO | IN PROGRESS | DONE | BLOCKED (with one-line reason) | REJE
 
 ## Done outside the numbered plans
 
+- Database performance (issue #574):
+  - A post search that finds little uses a trigram index (0.17.2, migration `0023`; `TRD.md`).
+  - So does a search of people by name or handle (part A, migration `0026`; `TRD.md`).
+  - Browser push delivers up to 100 alerts a minute instead of 25, and a pass stops after 90 seconds
+    (part A, `packages/api/src/push-delivery.ts`). An alert older than a day is still dropped. In
+    `push_delivery_summary`, `processed` near 100 minute after minute means the batch is full: raise it.
+    `timedOut: true` means the 90 seconds ran out first: send in parallel, or a larger batch changes nothing.
+  - Measured on 2026-12-28 and fine as they are: unread messages (0.06 ms for a typical user, 7 ms with
+    16,501 unread) and a page of posts with its like, repost and reply counts (1.3–3.6 ms). The
+    moderation queue and the videos of message reports got faster queries in 0.17.1 (#580).
 - An account's email address can be changed (0.17.0, #573): Settings → Account, confirmed by
   emailed links ([docs/security.md](../docs/security.md#email-address-change)). An account whose
   provider sent no address can add one.

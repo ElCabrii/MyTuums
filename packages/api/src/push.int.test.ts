@@ -229,7 +229,7 @@ it("sends one alert for a burst, and never lets one busy person hold back anothe
   await event(other.viewer.id);
   const delivered: string[] = [];
 
-  await deliverPushNotifications(db, {
+  const result = await deliverPushNotifications(db, {
     publicKey,
     send: async (endpoint) => {
       delivered.push(endpoint);
@@ -240,9 +240,42 @@ it("sends one alert for a burst, and never lets one busy person hold back anothe
   });
 
   expect(delivered.sort()).toEqual([busy.endpoint, other.endpoint].sort());
+  // The rest of the burst was cleared, not processed.
+  expect(result.processed).toBe(2);
   expect(await db.select().from(pushDelivery)).toHaveLength(1);
   // Only the alerts merge: every event is still in the inbox.
   expect(await db.select().from(notification)).toHaveLength(32);
+});
+
+it("stops claiming when its time is up, and leaves the other alerts due", async () => {
+  const people = [await subscribedUser(), await subscribedUser(), await subscribedUser()];
+  const actor = await createTestUser();
+  for (const { viewer } of people)
+    await notificationInsert(db, { recipientId: viewer.id, actorId: actor.id, type: "follow" });
+  let clock = 0;
+  const delivered: string[] = [];
+  const sender: PushSender = {
+    publicKey,
+    send: (endpoint) => {
+      delivered.push(endpoint);
+      clock += 5_000;
+      return Promise.resolve("sent" as const);
+    },
+  };
+
+  expect(
+    await deliverPushNotifications(db, sender, { budgetMs: 10_000, now: () => clock }),
+  ).toEqual({ processed: 2, sent: 2, timedOut: true });
+  const [left, ...others] = await db.select().from(pushDelivery);
+  expect(others).toEqual([]);
+  expect(left).toMatchObject({ attempts: 0, lease: null });
+
+  expect(await deliverPushNotifications(db, sender)).toMatchObject({
+    processed: 1,
+    timedOut: false,
+  });
+  expect(delivered.sort()).toEqual(people.map(({ endpoint }) => endpoint).sort());
+  expect(await db.select().from(pushDelivery)).toHaveLength(0);
 });
 
 it("bounds retry exhaustion and drops stale notifications", async () => {
