@@ -1,5 +1,5 @@
 // Preserve the Postgres design's timestamptz(3), defaults, NOT NULL on user.banned,
-// the account unique index and the account-deletion purge index on the user table;
+// the account unique index and the purge and people-search indexes on the user table;
 // refuse non-Postgres output and the unused database rate-limit table.
 
 import { readFileSync, writeFileSync } from "node:fs";
@@ -65,7 +65,10 @@ if (!body.includes(userEnd)) throw new Error("Expected generated user deletion c
 body = body.replace(
   userEnd,
   userEnd.slice(0, -4) +
-    '\n},\n(table) => [\n  index("user_deletion_scheduled_idx")\n    .on(table.deletionScheduledFor)\n    .where(sql`${table.deletionScheduledFor} is not null`),\n]);',
+    '\n},\n(table) => [\n  index("user_deletion_scheduled_idx")\n    .on(table.deletionScheduledFor)\n    .where(sql`${table.deletionScheduledFor} is not null`),' +
+    // People search (migration 0026 adds the statistics the name index must not be without).
+    '\n  index("user_username_search_idx")\n    .using("gin", sql`${table.username} public.gin_trgm_ops`)\n    .where(sql`${table.username} is not null`),' +
+    '\n  index("user_name_search_idx").using("gin", sql`public.mytuums_search_fold(${table.name}) public.gin_trgm_ops`),\n]);',
 );
 // Existing schema defaults are retained to support direct writers.
 for (const table of ["session", "account"]) {

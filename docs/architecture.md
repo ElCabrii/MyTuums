@@ -592,15 +592,16 @@ users, posts and games. One SQL function, `mytuums_search_fold`
 (`packages/db/drizzle-pg/0013_search_fold_plpgsql.sql`, from the `unaccent`
 extension plus `casefold`; `plpgsql`, so the planner
 keeps its cost and folds after the cheap joins), folds both the column and the bound query.
-Names and games match with `position(fold(query) in fold(column)) > 0`. Post text gives the
-same matches with `LIKE`, which the trigram index `post_search_idx` answers
-(`containsPostText`, migration `0023_post_search_trgm.sql`); it escapes the query after the
+Games match with `position(fold(query) in fold(column)) > 0`. Post text, names and handles give the
+same matches with `LIKE`, which the trigram indexes answer (`containsIndexed`; `post_search_idx` in
+migration `0023_post_search_trgm.sql`, `user_name_search_idx` and `user_username_search_idx` in
+`0026_user_search_trgm.sql`); it escapes the query after the
 fold, and no other code builds a `LIKE` pattern from visitor text. `user.username` is compared without
 folding the column: a handle is ASCII and a trigger lowercases it. Accents and
 case are folded (including ß to ss), while wildcard characters remain literal.
 Matching stays in SQL before visibility, ordering and keyset limits. Canonical
 ASCII handles use an indexable prefix range (`>= prefix`, `< prefix + `\uffff`);
-display-name alternatives, and post searches without three letters or digits in a row, can
+people and post searches without three letters or digits in a row can
 still scan candidates. No
 normalized shadow column or asynchronous search index needs synchronization.
 
