@@ -107,8 +107,8 @@ const SUSPENSION_LABELS: Record<string, string> = Object.fromEntries(
 );
 
 /**
- * One moderation case: the full report history, the open appeal when there is
- * one, and every action the viewer's rank allows. Mounted by the queue view
+ * One moderation case: its newest reports with the rest a page at a time, the
+ * open appeals, and every action the viewer's rank allows. Mounted by the queue view
  * while a case is open (`caseDialogAtom`); the dialog's form fields reset per
  * open via `resetCaseFormEffect`, so a reopened case never shows stale drafts.
  *
@@ -624,7 +624,7 @@ function ReportsSection({ target, detail }: { target: CaseRef; detail: Moderatio
           <Flag className="size-4" />
           {m.moderation_case_reports_title()}
           {detail.openReportCount > 0 && (
-            <Badge variant="secondary">{String(detail.openReportCount)}</Badge>
+            <Badge variant="secondary">{detail.openReportCount.toLocaleString(locale)}</Badge>
           )}
         </CardTitle>
       </CardHeader>
@@ -681,7 +681,8 @@ function ReportsSection({ target, detail }: { target: CaseRef; detail: Moderatio
             ))}
           </ItemGroup>
         )}
-        {hasMore && (
+        {/* Stays once all are loaded: unmounted, the final count would never be announced. */}
+        {(hasMore || older.data) && (
           <div className="mt-3 flex flex-col items-center gap-2 text-center">
             <p role="status" className="text-muted-foreground text-xs tabular-nums">
               {m.moderation_case_reports_shown({
@@ -696,22 +697,26 @@ function ReportsSection({ target, detail }: { target: CaseRef; detail: Moderatio
                 query={older}
               />
             ) : (
-              <Button
-                variant="outline"
-                size="sm"
-                // The French label is wider than the card on the narrowest phones.
-                className="h-auto min-h-8 max-w-full whitespace-normal"
-                disabled={older.isFetchingNextPage}
-                onClick={() => void older.fetchNextPage()}
-              >
-                {older.isFetchingNextPage && (
-                  <Loader2
-                    className="animate-spin motion-reduce:animate-none"
-                    data-icon="inline-start"
-                  />
-                )}
-                {m.moderation_case_reports_load_more()}
-              </Button>
+              hasMore && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={older.isFetchingNextPage}
+                  focusableWhenDisabled
+                  // Wraps: the French label is wider than the card on the narrowest phones.
+                  // Still focusable, so not `:disabled`: dim it through the ARIA state.
+                  className="h-auto min-h-8 max-w-full whitespace-normal aria-disabled:pointer-events-none aria-disabled:opacity-50"
+                  onClick={() => void older.fetchNextPage()}
+                >
+                  {older.isFetchingNextPage && (
+                    <Loader2
+                      className="animate-spin motion-reduce:animate-none"
+                      data-icon="inline-start"
+                    />
+                  )}
+                  {m.moderation_case_reports_load_more()}
+                </Button>
+              )
             )}
           </div>
         )}

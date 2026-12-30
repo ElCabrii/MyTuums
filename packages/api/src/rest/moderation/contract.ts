@@ -200,8 +200,11 @@ export const moderationCaseReportsSchema = pageOf(caseReport);
 export const moderationCaseSchema = z.object({
   targetType: z.enum(["post", "user", "message"]),
   targetId: z.string(),
-  /** The newest reports; `reportsNextCursor` continues in `listModerationCaseReports`. */
-  reports: z.array(caseReport),
+  reports: z
+    .array(caseReport)
+    .describe(
+      "Only the newest reports, one page of them. While reportsNextCursor is not null, pass it as the cursor of listModerationCaseReports to read the rest; reportCount and openReportCount count them all.",
+    ),
   reportCount: z.number().int(),
   openReportCount: z.number().int(),
   reportsNextCursor: z.string().nullable(),

@@ -14364,6 +14364,7 @@ export type GetModerationCase200Target = {
 export type GetModerationCase200 = {
   targetType: GetModerationCase200TargetType;
   targetId: string;
+  /** Only the newest reports, one page of them. While reportsNextCursor is not null, pass it as the cursor of listModerationCaseReports to read the rest; reportCount and openReportCount count them all. */
   reports: GetModerationCase200ReportsItem[];
   reportCount: number;
   openReportCount: number;

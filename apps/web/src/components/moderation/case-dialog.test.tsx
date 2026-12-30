@@ -670,6 +670,10 @@ describe("CaseDialog — a case with more reports than it opens with", () => {
     await user.click(screen.getByRole("button", { name: m.common_try_again() }));
     await waitFor(() => expect(rows()).toBe(4));
     expect(loadMore()).not.toBeInTheDocument();
+    // Still there to announce that the last page arrived.
+    expect(screen.getByRole("status")).toHaveTextContent(
+      m.moderation_case_reports_shown({ shown: "4", total: "1,004" }),
+    );
     expect(moderationApi.caseReports.mock.calls.map(([request]) => request)).toMatchObject(
       ["page-2", "page-3", "page-3"].map((cursor) => ({
         path: `${casePath}/reports`,

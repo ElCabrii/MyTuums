@@ -866,7 +866,9 @@ export function moderationCaseQueryOptions(ref: CaseRef) {
 /**
  * The reports behind the ones `detail` opened with. The key holds what `detail`
  * says about its reports, so once a refresh finds a new, resolved or deleted
- * one, the pages loaded before it are left behind.
+ * one, the pages loaded before it are left behind. The case keeps refetching on
+ * window focus on purpose: a moderator back from another tab must decide on its
+ * current state, and the loaded pages stay unless its reports did change.
  */
 export function moderationCaseReportsQueryOptions(
   ref: CaseRef,
