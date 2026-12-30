@@ -15,9 +15,7 @@ import { userCardSchema } from "../user-card.js";
  * synced data. An error's specific cause is `details.reason`.
  */
 
-/** What an answer can hold. Wider than what can be linked, so that no answer is refused for it. */
 const providerSchema = z.enum(["steam", "riot", "chesscom"]);
-const linkableProviderSchema = z.enum(["steam", "riot"]);
 const visibilitySchema = z.enum(["everyone", "followers", "only_me"]);
 
 /** One linked account as its owner sees it, settings included. */
@@ -26,6 +24,7 @@ export const gamingAccountSchema = z.object({
   provider: providerSchema,
   displayName: z.string(),
   visibility: visibilitySchema,
+  /** Whether others see a Chess.com account's ratings. Nothing reads it for another provider. */
   showRanks: z.boolean(),
   showLibrary: z.boolean(),
   showMatches: z.boolean(),
@@ -39,7 +38,7 @@ export const gamingAccountSchema = z.object({
 export const gamingAccountsPageSchema = pageOf(gamingAccountSchema);
 
 export const startGamingLinkBodySchema = z.object({
-  provider: linkableProviderSchema,
+  provider: providerSchema,
   /** This one account's consent, asked again for every link. A boolean with a refinement, not `z.literal(true)`: see the account deletion contract. */
   consent: z.boolean().refine((value) => value, "Accept the linking terms by sending true."),
 });
@@ -100,7 +99,30 @@ const accountGameSchema = z.object({
   sync: syncSchema,
 });
 
-/** One linked account on a profile. `steam` and `sync` are null when the library is hidden. */
+const chessRatingSchema = z.object({
+  current: z.number().int(),
+  best: z.number().int().nullable(),
+  wins: z.number().int(),
+  losses: z.number().int(),
+  draws: z.number().int(),
+});
+const chessSchema = z.object({
+  /** Such as "GM". */
+  title: z.string().nullable(),
+  league: z.string().nullable(),
+  /** Each is null without a rated game of that kind. */
+  rapid: chessRatingSchema.nullable(),
+  blitz: chessRatingSchema.nullable(),
+  bullet: chessRatingSchema.nullable(),
+  daily: chessRatingSchema.nullable(),
+  puzzleHighest: z.number().int().nullable(),
+  puzzleRushBest: z.number().int().nullable(),
+});
+
+/**
+ * One linked account on a profile. `steam`, `chess` and `sync` are null when the library or the
+ * ratings are hidden, and always for Riot, whose games each have a `sync`.
+ */
 export const userGamingAccountSchema = z.object({
   linkId: z.string(),
   provider: providerSchema,
@@ -109,6 +131,8 @@ export const userGamingAccountSchema = z.object({
   showsLibrary: z.boolean(),
   /** Whether this viewer may read the account's matches. Riot only, so always false for any other provider. */
   showsMatches: z.boolean(),
+  /** Whether this viewer may see the ratings. Chess.com only, so always false for any other provider. */
+  showsRatings: z.boolean(),
   steam: z
     .object({
       gameCount: z.number().int(),
@@ -117,6 +141,11 @@ export const userGamingAccountSchema = z.object({
       achievementsUnlocked: z.number().int().nullable(),
     })
     .nullable(),
+  /**
+   * Chess.com only. Also null until the first sync, and when Chess.com has no player of that name:
+   * `sync.status` is then `ok` or `never`.
+   */
+  chess: chessSchema.nullable(),
   sync: syncSchema.nullable(),
   /** Riot only; empty for any other provider and during an outage. */
   games: z.array(accountGameSchema),

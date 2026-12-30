@@ -23,6 +23,8 @@ const account = (overrides: Partial<Account> = {}): Account => ({
   displayName: "Gordon",
   showsLibrary: true,
   showsMatches: false,
+  showsRatings: false,
+  chess: null,
   games: [],
   steam: { gameCount: 2, totalPlaytimeMinutes: 600, achievementsUnlocked: null },
   sync: synced,
@@ -220,21 +222,22 @@ describe("ProfileGamingRail", () => {
   );
 
   it("leaves out an account whose provider has no card, and stays away when no other is left", async () => {
-    const chess = account({
+    const unknown = account({
       linkId: "link-2",
-      provider: "chesscom",
-      displayName: "gordon_plays",
+      // SAFETY: what a newer server could answer, which today's types cannot say.
+      provider: "faceit" as never,
+      displayName: "gordon_aims",
       showsLibrary: false,
       steam: null,
       sync: null,
     });
-    const rendered = await renderProfile({ status: "ok", accounts: [chess, account()] });
+    const rendered = await renderProfile({ status: "ok", accounts: [unknown, account()] });
     const rail = await findRail();
     expect(within(rail).getAllByRole("listitem")).toHaveLength(1);
     expect(within(rail).getByText("Gordon")).toBeInTheDocument();
-    expect(screen.queryByText("gordon_plays")).not.toBeInTheDocument();
+    expect(screen.queryByText("gordon_aims")).not.toBeInTheDocument();
 
-    await refetchGaming(rendered, { status: "unavailable", accounts: [chess] });
+    await refetchGaming(rendered, { status: "unavailable", accounts: [unknown] });
     await waitFor(() => expect(rail).not.toBeInTheDocument());
     expect(screen.queryByText(m.profile_gaming_title())).not.toBeInTheDocument();
   });
@@ -601,5 +604,168 @@ describe("RiotAccountCard", () => {
     expect(await within(dialog).findByText("Wukong")).toBeInTheDocument();
     expect(within(dialog).queryByRole("tab")).toBeNull();
     expect(requests("/shared-matches")).toEqual([]);
+  });
+});
+
+describe("ChessAccountCard", () => {
+  type Chess = NonNullable<Account["chess"]>;
+  const chess: Chess = {
+    title: "GM",
+    league: "Crystal",
+    rapid: { current: 1512, best: 1600, wins: 1204, losses: 20, draws: 10 },
+    blitz: { current: 1430, best: null, wins: 3, losses: 2, draws: 1 },
+    bullet: null,
+    daily: null,
+    puzzleHighest: 2100,
+    puzzleRushBest: 31,
+  };
+  const unrated: Chess = { ...chess, rapid: null, blitz: null };
+  const chessSync = { ...synced, lastSyncedAt: new Date(Date.now() - 3 * 3_600_000).toISOString() };
+  const player = (overrides: Partial<Account> = {}) =>
+    account({
+      provider: "chesscom",
+      displayName: "gordon_plays",
+      showsLibrary: false,
+      showsRatings: true,
+      steam: null,
+      chess,
+      sync: chessSync,
+      ...overrides,
+    });
+  const noData = { chess: null, sync: null };
+  const findCard = async () =>
+    within(await findRail()).findByRole("button", { name: /gordon_plays/ });
+
+  it("shows the current ratings, opens them all from the card, and gives the focus and the address back", async () => {
+    const { router } = await renderProfile({ status: "ok", accounts: [player()] });
+    const card = await findCard();
+    expect(card).toHaveTextContent(/^GM ?gordon_plays/);
+    expect(card).toHaveTextContent(`${m.chess_mode_rapid()} 1512`);
+    expect(card).toHaveTextContent(`${m.chess_mode_blitz()} 1430`);
+    expect(card).not.toHaveTextContent(m.chess_mode_bullet());
+    expect(card).toHaveTextContent(m.chess_synced({ time: "3 hours ago" }));
+
+    const user = userEvent.setup();
+    await user.click(card);
+    const dialog = await screen.findByRole("dialog", { name: "GM gordon_plays" });
+    expect(router.state.location.search).toEqual({ ratings: "link-1" });
+    const table = within(dialog).getByRole("table");
+    expect(
+      within(table)
+        .getAllByRole("columnheader")
+        .map((cell) => cell.textContent),
+    ).toEqual([
+      m.chess_col_mode(),
+      m.chess_col_current(),
+      m.chess_col_best(),
+      m.chess_col_results(),
+    ]);
+    const cells = (name: string) =>
+      within(within(table).getByRole("row", { name: new RegExp(`^${name}`) }))
+        .getAllByRole("cell")
+        .map((cell) => cell.textContent);
+    expect(cells(m.chess_mode_rapid())).toEqual(["1512", "1600", "1,204 / 20 / 10"]);
+    expect(cells(m.chess_mode_blitz())).toEqual(["1430", "—", "3 / 2 / 1"]);
+    expect(within(table).getAllByRole("rowheader")).toHaveLength(2);
+    for (const [term, value] of [
+      [m.chess_league(), "Crystal"],
+      [m.chess_puzzle_highest(), "2100"],
+      [m.chess_puzzle_timed_best(), "31"],
+    ])
+      expect(within(dialog).getByText(term).nextElementSibling).toHaveTextContent(value);
+    for (const text of [m.chess_refresh_note(), m.chess_disclaimer()])
+      expect(within(dialog).getByText(text)).toBeInTheDocument();
+    // Chess.com protects this name; until it agrees, no text may use it.
+    expect(document.body).not.toHaveTextContent(/puzzle rush/i);
+
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(card).toHaveFocus();
+    expect(router.state.location.search).toEqual({});
+  });
+
+  it("links to the public Chess.com profile, whatever is in a name of 64 characters", async () => {
+    const displayName = `a/b?${"x".repeat(60)}`;
+    await renderProfile(
+      { status: "ok", accounts: [player({ displayName })] },
+      {},
+      "/@alex?ratings=link-1",
+    );
+    const dialog = await screen.findByRole("dialog", { name: `GM ${displayName}` });
+    expect(within(dialog).getByRole("link", { name: m.chess_view_profile() })).toHaveAttribute(
+      "href",
+      `https://www.chess.com/member/a%2Fb%3F${"x".repeat(60)}`,
+    );
+  });
+
+  it("says that a player has no rated games yet, and still opens the rest", async () => {
+    await renderProfile({ status: "ok", accounts: [player({ chess: unrated })] });
+    const card = await findCard();
+    expect(card).toHaveTextContent(m.chess_no_ratings());
+    await userEvent.setup().click(card);
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText(m.chess_no_ratings())).toBeInTheDocument();
+    expect(within(dialog).queryByRole("table")).toBeNull();
+    expect(within(dialog).getByText("2100")).toBeInTheDocument();
+  });
+
+  const withoutRatings = (status: NonNullable<Account["sync"]>["status"]) =>
+    player({ chess: null, sync: { ...synced, status } });
+  it.each([
+    ["a first sync", withoutRatings("queued"), "user-2", m.chess_syncing],
+    ["a failed first sync", withoutRatings("failed"), "user-2", m.chess_sync_failed],
+    ["a player Chess.com does not have", withoutRatings("ok"), "user-2", m.chess_not_found],
+    ["a player it never had", withoutRatings("never"), "user-2", m.chess_not_found],
+    // Only the owner can sign in again under a new name.
+    ["the same to the owner", withoutRatings("ok"), "viewer-1", m.chess_not_found_own],
+  ] satisfies [string, Account, string, () => string][])(
+    "explains %s, with nothing to open",
+    async (_name, shown, ownerId, message) => {
+      await renderProfile(
+        { status: "ok", accounts: [shown] },
+        { id: ownerId },
+        "/@alex?ratings=link-1",
+      );
+      const rail = await findRail();
+      expect(within(rail).getByText(message())).toBeInTheDocument();
+      expect(within(rail).queryByRole("button")).toBeNull();
+      expect(screen.queryByRole("dialog")).toBeNull();
+    },
+  );
+
+  it.each([
+    ["the ratings are hidden", "ok", player({ showsRatings: false, ...noData }), ""],
+    ["Gaming is down", "unavailable", player(noData), m.profile_gaming_unavailable()],
+  ] as const)("only names the account while %s", async (_name, status, shown, railNote) => {
+    await renderProfile({ status, accounts: [shown] }, {}, "/@alex?ratings=link-1");
+    const rail = await findRail();
+    expect(within(rail).getByRole("listitem")).toHaveTextContent(/^gordon_playsChess\.com$/);
+    expect(rail).toHaveTextContent(new RegExp(`Chess\\.com${railNote}$`));
+    expect(within(rail).queryByRole("button")).toBeNull();
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("keeps open ratings through an outage, and closes them when the owner hides them", async () => {
+    const rendered = await renderProfile({ status: "ok", accounts: [player()] });
+    const user = userEvent.setup();
+    await user.click(await findCard());
+    const dialog = await screen.findByRole("dialog");
+    await refetchGaming(rendered, { status: "unavailable", accounts: [player(noData)] });
+    expect(await screen.findByText(m.profile_gaming_unavailable())).toBeInTheDocument();
+    expect(within(dialog).getByRole("table")).toBeInTheDocument();
+
+    // The card is no longer a button, and still takes the focus back.
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect((await findRail()).contains(document.activeElement)).toBe(true);
+
+    await refetchGaming(rendered, { status: "ok", accounts: [player()] });
+    await user.click(await findCard());
+    await screen.findByRole("dialog");
+    await refetchGaming(rendered, {
+      status: "ok",
+      accounts: [player({ showsRatings: false, ...noData })],
+    });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   });
 });

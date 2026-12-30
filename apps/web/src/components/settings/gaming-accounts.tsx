@@ -12,6 +12,7 @@ import {
   type GamingAccount,
 } from "@/atoms/gaming";
 import { viewerHandleAtom } from "@/atoms/session";
+import { ChessDisclaimer } from "@/components/chess-disclaimer";
 import { InfoTip } from "@/components/info-tip";
 import { LoadErrorAlert } from "@/components/load-error-alert";
 import { PrivacyPolicyLink } from "@/components/privacy-policy-link";
@@ -60,6 +61,11 @@ const PROVIDER_TEXTS = {
     consent: () => m.settings_gaming_consent_riot(),
     unlink: () => m.settings_gaming_unlink_body_riot(),
   },
+  chesscom: {
+    link: () => m.settings_gaming_link_body_chesscom(),
+    consent: () => m.settings_gaming_consent_chesscom(),
+    unlink: () => m.settings_gaming_unlink_body_chesscom(),
+  },
 } satisfies Record<LinkableProvider, Record<"link" | "consent" | "unlink", () => string>>;
 
 const VISIBILITIES = {
@@ -103,7 +109,7 @@ export function GamingAccounts() {
         }
       >
         {!isLost &&
-          (["steam", "riot"] as const).map((provider) => (
+          (["steam", "riot", "chesscom"] as const).map((provider) => (
             <ProviderAccounts
               key={provider}
               provider={provider}
@@ -111,7 +117,10 @@ export function GamingAccounts() {
             />
           ))}
       </AccountGroup>
-      <RiotDisclaimer className="text-muted-foreground text-xs" />
+      <div className="text-muted-foreground space-y-2 text-xs">
+        <RiotDisclaimer />
+        <ChessDisclaimer />
+      </div>
     </div>
   );
 }
@@ -262,6 +271,7 @@ function LinkDialog({
             {m.settings_gaming_link({ provider: name })}
           </Button>
           {provider === "riot" && <RiotDisclaimer className="text-muted-foreground text-xs" />}
+          {provider === "chesscom" && <ChessDisclaimer className="text-muted-foreground text-xs" />}
         </div>
       </ResponsiveDialogContent>
     </Dialog>
@@ -292,6 +302,7 @@ function useCooldown() {
 type Settings = Pick<
   GamingAccount,
   | "visibility"
+  | "showRanks"
   | "showLibrary"
   | "showMatches"
   | "publicStatsProfile"
@@ -318,6 +329,7 @@ function GamingAccountItem({
   const settings: Settings = { ...account, ...draft };
   const isChanged =
     settings.visibility !== account.visibility ||
+    settings.showRanks !== account.showRanks ||
     settings.showLibrary !== account.showLibrary ||
     settings.showMatches !== account.showMatches ||
     settings.publicStatsProfile !== account.publicStatsProfile ||
@@ -403,7 +415,7 @@ function GamingAccountItem({
             </SelectContent>
           </Select>
         </div>
-        {provider === "steam" ? (
+        {provider === "steam" && (
           <>
             <SettingSwitch
               label={m.settings_gaming_library_label()}
@@ -454,7 +466,8 @@ function GamingAccountItem({
               }
             />
           </>
-        ) : (
+        )}
+        {provider === "riot" && (
           <>
             <SettingSwitch
               label={m.settings_gaming_matches_label()}
@@ -474,6 +487,15 @@ function GamingAccountItem({
               <PublicStatsLinks handle={handle} linkId={linkId} />
             )}
           </>
+        )}
+        {provider === "chesscom" && (
+          <SettingSwitch
+            label={m.settings_gaming_ratings_label()}
+            hint={m.settings_gaming_ratings_hint()}
+            checked={settings.showRanks}
+            disabled={update.isPending}
+            onChange={(showRanks) => setDraft({ ...draft, showRanks })}
+          />
         )}
         {saveFailed && (
           <p role="alert" className="text-destructive text-sm">

@@ -114,6 +114,11 @@ export function PrivacyPolicy() {
             <td>{m.legal_privacy_table_row_riot_source()}</td>
             <td>{m.legal_privacy_table_row_riot_why()}</td>
           </tr>
+          <tr>
+            <td>{m.legal_privacy_table_row_chesscom_data()}</td>
+            <td>{m.legal_privacy_table_row_chesscom_source()}</td>
+            <td>{m.legal_privacy_table_row_chesscom_why()}</td>
+          </tr>
         </tbody>
       </table>
       <p>
@@ -151,6 +156,10 @@ export function PrivacyPolicy() {
         <li>
           <strong>{m.legal_privacy_bases_riot_strong()}</strong>
           {m.legal_privacy_bases_riot_after()}
+        </li>
+        <li>
+          <strong>{m.legal_privacy_bases_chesscom_strong()}</strong>
+          {m.legal_privacy_bases_chesscom_after()}
         </li>
       </ul>
       <p>{m.legal_privacy_bases_tail()}</p>
@@ -192,6 +201,10 @@ export function PrivacyPolicy() {
           <strong>{m.legal_privacy_sharing_riot_strong()}</strong>
           {m.legal_privacy_sharing_riot_after()}
         </li>
+        <li>
+          <strong>{m.legal_privacy_sharing_chesscom_strong()}</strong>
+          {m.legal_privacy_sharing_chesscom_after()}
+        </li>
         <li>{m.legal_privacy_sharing_li2()}</li>
       </ul>
       <p>{m.legal_privacy_sharing_tail()}</p>
@@ -202,6 +215,7 @@ export function PrivacyPolicy() {
       <p>{m.legal_privacy_transfers_p3()}</p>
       <p>{m.legal_privacy_transfers_steam()}</p>
       <p>{m.legal_privacy_transfers_riot()}</p>
+      <p>{m.legal_privacy_transfers_chesscom()}</p>
 
       <h2>{m.legal_privacy_cookies_title()}</h2>
       <p>{m.legal_privacy_cookies_p1()}</p>
@@ -246,6 +260,10 @@ export function PrivacyPolicy() {
         <li>
           <strong>{m.legal_privacy_retention_riot_strong()}</strong>
           {m.legal_privacy_retention_riot_after()}
+        </li>
+        <li>
+          <strong>{m.legal_privacy_retention_chesscom_strong()}</strong>
+          {m.legal_privacy_retention_chesscom_after()}
         </li>
       </ul>
 

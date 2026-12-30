@@ -17589,6 +17589,7 @@ export type StartGamingLinkBodyProvider = typeof StartGamingLinkBodyProvider[key
 export const StartGamingLinkBodyProvider = {
   steam: 'steam',
   riot: 'riot',
+  chesscom: 'chesscom',
 } as const;
 
 export type StartGamingLinkBody = {
@@ -18498,6 +18499,76 @@ export type GetUserGaming200AccountsItemSteam = {
   achievementsUnlocked: number | null;
 } | null;
 
+/**
+ * @nullable
+ */
+export type GetUserGaming200AccountsItemChessRapid = {
+  current: number;
+  /** @nullable */
+  best: number | null;
+  wins: number;
+  losses: number;
+  draws: number;
+} | null;
+
+/**
+ * @nullable
+ */
+export type GetUserGaming200AccountsItemChessBlitz = {
+  current: number;
+  /** @nullable */
+  best: number | null;
+  wins: number;
+  losses: number;
+  draws: number;
+} | null;
+
+/**
+ * @nullable
+ */
+export type GetUserGaming200AccountsItemChessBullet = {
+  current: number;
+  /** @nullable */
+  best: number | null;
+  wins: number;
+  losses: number;
+  draws: number;
+} | null;
+
+/**
+ * @nullable
+ */
+export type GetUserGaming200AccountsItemChessDaily = {
+  current: number;
+  /** @nullable */
+  best: number | null;
+  wins: number;
+  losses: number;
+  draws: number;
+} | null;
+
+/**
+ * @nullable
+ */
+export type GetUserGaming200AccountsItemChess = {
+  /** @nullable */
+  title: string | null;
+  /** @nullable */
+  league: string | null;
+  /** @nullable */
+  rapid: GetUserGaming200AccountsItemChessRapid;
+  /** @nullable */
+  blitz: GetUserGaming200AccountsItemChessBlitz;
+  /** @nullable */
+  bullet: GetUserGaming200AccountsItemChessBullet;
+  /** @nullable */
+  daily: GetUserGaming200AccountsItemChessDaily;
+  /** @nullable */
+  puzzleHighest: number | null;
+  /** @nullable */
+  puzzleRushBest: number | null;
+} | null;
+
 export type GetUserGaming200AccountsItemSyncStatus = typeof GetUserGaming200AccountsItemSyncStatus[keyof typeof GetUserGaming200AccountsItemSyncStatus];
 
 
@@ -18564,8 +18635,11 @@ export type GetUserGaming200AccountsItem = {
   displayName: string;
   showsLibrary: boolean;
   showsMatches: boolean;
+  showsRatings: boolean;
   /** @nullable */
   steam: GetUserGaming200AccountsItemSteam;
+  /** @nullable */
+  chess: GetUserGaming200AccountsItemChess;
   /** @nullable */
   sync: GetUserGaming200AccountsItemSync;
   games: GetUserGaming200AccountsItemGamesItem[];

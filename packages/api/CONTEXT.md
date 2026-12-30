@@ -223,9 +223,12 @@ error-code enum for it.
   Gaming answers the counts until it has heard, so `readUserGaming`, `readSteamLibrary`, `readOwnGameData` and `readFollowedGamePlayers` drop them, and
   `readSteamLibrary` asks for `sort=achievements` as `playtime`. `fakeGaming` always answers counts, so the
   suites fail if Core stops hiding them.
-- **An answer may hold a provider that cannot be linked yet.** `chesscom` is in the response enum
-  (`providerSchema`, `src/rest/gaming/contract.ts`) but not in `linkableProviderSchema`, nor in the `Provider` of
-  `gaming-accounts.ts`, which is the attempt's. Test for the provider you mean (`=== "steam"`), never for "not Riot".
+- **A new provider is accepted in answers one release before it can be linked** (`docs/operations.md`, Chess.com). Test
+  for the provider you mean (`=== "steam"`), never for "not Riot".
+- **Chess.com ratings show to others only while `show_ranks` is on**, and to their owner always. `readUserGaming` drops
+  `chess` and `sync` together otherwise, because the sync state alone tells whether Chess.com still has the player:
+  `chess: null` with `ok` or `never` means that it does not. Change `GAMING_CONSENT_VERSION.chesscom` when the text
+  `settings_gaming_consent_chesscom` changes meaning.
 - **A game's page and the reader's own data are two requests.** `GET /games/{slug}` never calls Gaming.
   `readOwnGameData` (`/me/gaming-accounts/games/{slug}`) starts from the caller's own links, so a link that
   only Gaming names never shows, and whom the account is shown to does not matter. It is Steam only until Riot's production access.

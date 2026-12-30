@@ -8,7 +8,6 @@ import { MatchesSkeleton } from "@/components/matches-skeleton";
 import { ResponsiveDialogContent } from "@/components/responsive-dialog-content";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import type { LinkableProvider } from "@/lib/gaming-providers";
 import { m } from "@/paraglide/messages.js";
 
 const OwnMatches = lazy(() =>
@@ -28,7 +27,7 @@ interface TokenRequest {
   reset: () => void;
 }
 
-/** What each provider's accounts put in a post. */
+/** What an account puts in a post, for the providers that have something to put there. */
 const CARDS = {
   riot: {
     Icon: Swords,
@@ -55,7 +54,7 @@ export function ComposerCardDialog({
   hasVideo,
   onSelect,
 }: {
-  provider: LinkableProvider;
+  provider: keyof typeof CARDS;
   disabled: boolean;
   /** The API refuses a card beside a video. */
   hasVideo: boolean;

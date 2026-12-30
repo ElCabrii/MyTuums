@@ -698,11 +698,11 @@ notification when a badge is earned.
 
 ## Linked gaming accounts
 
-A person links Steam and Riot Games accounts in Settings → Account → Linked accounts, at
+A person links Steam, Riot Games and Chess.com accounts in Settings → Account → Linked accounts, at
 most three per provider. They have their own group there, apart from the accounts used to sign
 in. Each link asks for consent in a dialog with an unticked box, separate
 from the terms and privacy policy accepted at sign-up, so nobody who does not link
-is ever asked. They sign in at Steam or Riot, and on the way back confirm the `@handle`
+is ever asked. They sign in at the provider, and on the way back confirm the `@handle`
 that gets the account; nothing is linked before that. An account somebody else linked is refused, never moved. Linking one's
 own account again returns the existing link.
 
@@ -710,7 +710,8 @@ A new link is visible to its owner only and shares no library and no matches. Fo
 who sees it (everyone, followers, only me). A Steam link also has a choice for its library,
 one for achievements and one for game pages; a
 Riot link has one for its matches and one for a public page on stats.mytuums.com, which anyone
-can open. All of them start off. Others see the number of games, play time
+can open. All of them start off. A Chess.com link has one, "Show ratings", which starts on: the link itself is
+visible to nobody else until its owner changes that. Others see the number of games, play time
 and sync state only when the library is shown. A private profile shows its
 accounts to followers only.
 
@@ -762,6 +763,12 @@ who linked a Riot account too has a second tab, "Played together": the matches t
 were both in, on the same team or not. It counts every Riot account whose matches the owner shows and all
 of the viewer's, so it is the same whichever card opened it.
 
+Each Chess.com account has a card with its title, username and current ratings (Rapid, Blitz, Bullet, Daily). The card
+opens a dialog with the best ratings, the wins, losses and draws, the league, two puzzle scores, the time of the last sync
+and a link to the public Chess.com profile. Chess.com updates these numbers at most every 12 hours, as the dialog says. While
+the ratings are hidden, others see the username alone. If Chess.com no longer has a player of that name, the card says so,
+and tells the owner to link the account again if they changed it. Nothing of it can go in a post, and no history is kept.
+
 Someone with a linked Riot account can add one of their own matches to a post, a reply or a
 quote, beside a text or images and never beside a video. The post and its quotes show the
 champion or the traits, the result and the main numbers. If the match can no longer be
@@ -774,7 +781,8 @@ or its library is hidden. The Steam name never shows. The card links to the game
 has one, uses its cover or a local placeholder, and says when the numbers were read. Without either number it says "In library".
 
 Settings, its Riot linking dialog, the matches dialog, the composer's match picker and the legal notice carry Riot's
-disclaimer.
+disclaimer. Settings, its Chess.com linking dialog, the ratings dialog and the legal notice say that MyTuums is not affiliated with
+Chess.com.
 
 ## Games
 

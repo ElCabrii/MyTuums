@@ -69,8 +69,8 @@ See [../TESTING_STRATEGY.md](../TESTING_STRATEGY.md).
   production-entrypoint tests separately prove missing/invalid assertions fail.
 - `GAMING_API` is a real service binding, answered over RPC by `fakeGaming`, the fake
   the API suites use (`GamingFixture` in `../apps/server/worker/tests/e2e-stream.ts`).
-  It accepts any well-formed Steam or Riot answer; checking a real one is MyTuums-Gaming's job.
-  It remembers which links it made for Riot, so a Riot account must be linked through the API.
+  It accepts any well-formed Steam, Riot or Chess.com answer; checking a real one is MyTuums-Gaming's job.
+  It remembers whose account each link it made is, so a Riot or Chess.com account must be linked through the API.
 - Better Auth's limiter is disabled only in this fixture, because one client IP
   drives the whole suite. The API limiter uses the real Durable Object. Native
   auth counter enforcement has its own runtime tests.

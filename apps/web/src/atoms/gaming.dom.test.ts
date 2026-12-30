@@ -44,6 +44,8 @@ const summary = (linkId: string): GetUserGaming200 => ({
       displayName: "Gordon",
       showsLibrary: true,
       showsMatches: false,
+      showsRatings: false,
+      chess: null,
       games: [],
       steam: {
         gameCount: 1,

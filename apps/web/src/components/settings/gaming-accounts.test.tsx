@@ -519,6 +519,8 @@ describe("GamingAccounts", () => {
                     displayName: "Faker#KR1",
                     showsLibrary: false,
                     showsMatches: true,
+                    showsRatings: false,
+                    chess: null,
                     steam: null,
                     sync: null,
                     games: [
@@ -571,6 +573,76 @@ describe("GamingAccounts", () => {
       await user.click(rowButton(m.settings_linked_unlink(), "Faker#KR1"));
       expect(await screen.findByRole("dialog")).toHaveTextContent(
         m.settings_gaming_unlink_body_riot(),
+      );
+    });
+  });
+
+  describe("Chess.com", () => {
+    const chess = (overrides: Partial<GamingAccount> = {}) =>
+      account({
+        provider: "chesscom",
+        displayName: "gordon_plays",
+        showRanks: true,
+        ...overrides,
+      });
+
+    it("asks for its own consent every time the dialog opens, beside the disclaimer", async () => {
+      await renderSection([]);
+      expect(screen.getByText(m.chess_disclaimer())).toBeInTheDocument();
+      const user = userEvent.setup();
+      const open = rowButton(m.settings_linked_link(), "Chess.com");
+      const consent = () =>
+        screen.findByRole("checkbox", { name: m.settings_gaming_consent_chesscom() });
+      await user.click(open);
+      await user.click(await consent());
+      await user.keyboard("{Escape}");
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+      await user.click(open);
+      expect(await consent()).not.toBeChecked();
+      const dialog = screen.getByRole("dialog");
+      expect(within(dialog).getByText(m.settings_gaming_link_body_chesscom())).toBeInTheDocument();
+      expect(within(dialog).getByText(m.chess_disclaimer())).toBeInTheDocument();
+      const link = within(dialog).getByRole("button", {
+        name: m.settings_gaming_link({ provider: "Chess.com" }),
+      });
+      expect(link).toBeDisabled();
+      rest.mockReturnValue(new Promise(() => {}));
+      await user.click(await consent());
+      await user.click(link);
+      expect(requests()).toEqual([
+        {
+          url: "/api/v1/me/gaming-accounts/link-attempts",
+          method: "POST",
+          body: JSON.stringify({ provider: "chesscom", consent: true }),
+        },
+      ]);
+    });
+
+    it("has one switch, for the ratings, and says what an unlink deletes", async () => {
+      rest.mockResolvedValue(chess({ showRanks: false }));
+      await renderSection([chess()]);
+      const user = userEvent.setup();
+      await user.click(rowButton(m.settings_linked_manage(), "gordon_plays"));
+      expect(screen.getAllByRole("switch")).toHaveLength(1);
+      const ratings = screen.getByRole("switch", { name: m.settings_gaming_ratings_label() });
+      expect(ratings).toBeChecked();
+      await user.click(ratings);
+      const save = screen.getByRole("button", { name: m.common_save() });
+      await user.click(save);
+      await waitFor(() => expect(save).toBeDisabled());
+      expect(ratings).not.toBeChecked();
+      expect(requests()).toEqual([
+        {
+          url: "/api/v1/me/gaming-accounts/link-1",
+          method: "PATCH",
+          body: JSON.stringify({ showRanks: false }),
+        },
+      ]);
+
+      await user.click(rowButton(m.settings_linked_unlink(), "gordon_plays"));
+      expect(await screen.findByRole("dialog")).toHaveTextContent(
+        m.settings_gaming_unlink_body_chesscom(),
       );
     });
   });

@@ -35238,7 +35238,8 @@
                     "type": "string",
                     "enum": [
                       "steam",
-                      "riot"
+                      "riot",
+                      "chesscom"
                     ]
                   },
                   "consent": {
@@ -36965,6 +36966,9 @@
                           "showsMatches": {
                             "type": "boolean"
                           },
+                          "showsRatings": {
+                            "type": "boolean"
+                          },
                           "steam": {
                             "type": "object",
                             "nullable": true,
@@ -36984,6 +36988,154 @@
                               "gameCount",
                               "totalPlaytimeMinutes",
                               "achievementsUnlocked"
+                            ]
+                          },
+                          "chess": {
+                            "type": "object",
+                            "nullable": true,
+                            "properties": {
+                              "title": {
+                                "type": "string",
+                                "nullable": true
+                              },
+                              "league": {
+                                "type": "string",
+                                "nullable": true
+                              },
+                              "rapid": {
+                                "type": "object",
+                                "nullable": true,
+                                "properties": {
+                                  "current": {
+                                    "type": "integer"
+                                  },
+                                  "best": {
+                                    "type": "integer",
+                                    "nullable": true
+                                  },
+                                  "wins": {
+                                    "type": "integer"
+                                  },
+                                  "losses": {
+                                    "type": "integer"
+                                  },
+                                  "draws": {
+                                    "type": "integer"
+                                  }
+                                },
+                                "required": [
+                                  "current",
+                                  "best",
+                                  "wins",
+                                  "losses",
+                                  "draws"
+                                ]
+                              },
+                              "blitz": {
+                                "type": "object",
+                                "nullable": true,
+                                "properties": {
+                                  "current": {
+                                    "type": "integer"
+                                  },
+                                  "best": {
+                                    "type": "integer",
+                                    "nullable": true
+                                  },
+                                  "wins": {
+                                    "type": "integer"
+                                  },
+                                  "losses": {
+                                    "type": "integer"
+                                  },
+                                  "draws": {
+                                    "type": "integer"
+                                  }
+                                },
+                                "required": [
+                                  "current",
+                                  "best",
+                                  "wins",
+                                  "losses",
+                                  "draws"
+                                ]
+                              },
+                              "bullet": {
+                                "type": "object",
+                                "nullable": true,
+                                "properties": {
+                                  "current": {
+                                    "type": "integer"
+                                  },
+                                  "best": {
+                                    "type": "integer",
+                                    "nullable": true
+                                  },
+                                  "wins": {
+                                    "type": "integer"
+                                  },
+                                  "losses": {
+                                    "type": "integer"
+                                  },
+                                  "draws": {
+                                    "type": "integer"
+                                  }
+                                },
+                                "required": [
+                                  "current",
+                                  "best",
+                                  "wins",
+                                  "losses",
+                                  "draws"
+                                ]
+                              },
+                              "daily": {
+                                "type": "object",
+                                "nullable": true,
+                                "properties": {
+                                  "current": {
+                                    "type": "integer"
+                                  },
+                                  "best": {
+                                    "type": "integer",
+                                    "nullable": true
+                                  },
+                                  "wins": {
+                                    "type": "integer"
+                                  },
+                                  "losses": {
+                                    "type": "integer"
+                                  },
+                                  "draws": {
+                                    "type": "integer"
+                                  }
+                                },
+                                "required": [
+                                  "current",
+                                  "best",
+                                  "wins",
+                                  "losses",
+                                  "draws"
+                                ]
+                              },
+                              "puzzleHighest": {
+                                "type": "integer",
+                                "nullable": true
+                              },
+                              "puzzleRushBest": {
+                                "type": "integer",
+                                "nullable": true
+                              }
+                            },
+                            "required": [
+                              "title",
+                              "league",
+                              "rapid",
+                              "blitz",
+                              "bullet",
+                              "daily",
+                              "puzzleHighest",
+                              "puzzleRushBest"
                             ]
                           },
                           "sync": {
@@ -37085,7 +37237,9 @@
                           "displayName",
                           "showsLibrary",
                           "showsMatches",
+                          "showsRatings",
                           "steam",
+                          "chess",
                           "sync",
                           "games"
                         ]
