@@ -72,6 +72,13 @@ export const user = pgTable(
     index("user_deletion_scheduled_idx")
       .on(table.deletionScheduledFor)
       .where(sql`${table.deletionScheduledFor} is not null`),
+    index("user_username_search_idx")
+      .using("gin", sql`${table.username} public.gin_trgm_ops`)
+      .where(sql`${table.username} is not null`),
+    index("user_name_search_idx").using(
+      "gin",
+      sql`public.mytuums_search_fold(${table.name}) public.gin_trgm_ops`,
+    ),
   ],
 );
 

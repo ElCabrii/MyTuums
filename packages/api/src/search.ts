@@ -7,9 +7,10 @@ import { SEARCH_PAGE_SIZE, SEARCH_PAGE_SIZE_MAX, SEARCH_QUERY_MAX_LENGTH } from 
 import { createCursorCodec } from "./cursor.js";
 import { keysetPage } from "./pagination.js";
 import {
+  containsIndexed,
   containsPostText,
-  containsText,
   foldHandleQuery,
+  foldText,
   matchesUsernamePrefix,
 } from "./search-text.js";
 import { gameMentionsFor, matchesGameQuery } from "./games.js";
@@ -36,14 +37,15 @@ const searchUserSelection = (viewerId: string) => ({
 });
 
 /**
- * The one definition of "this account is the one you typed"; three arms. A handle is ASCII and
- * a trigger lowercases it, so only the query is folded. Every caller refuses a NUL first.
+ * The one definition of "this account is the one you typed"; three arms, each with an index, or
+ * Postgres would read every account. A handle is ASCII and a trigger lowercases it, so only the
+ * query is folded. Every caller refuses a NUL first: the prefix arm binds the query as it is.
  */
 export function matchesUserQuery(q: string) {
   return sql<boolean>`(
     (${matchesUsernamePrefix(user.username, q)})
-    or position((select public.mytuums_search_fold(${q})) in ${user.username}) > 0
-    or ${containsText(user.name, q)}
+    or ${containsIndexed(user.username, q)}
+    or ${containsIndexed(foldText(user.name), q)}
   )`;
 }
 

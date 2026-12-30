@@ -58,6 +58,9 @@ export const SEARCH_PAGE_SIZE_MAX = 50;
 export const MODERATION_PAGE_SIZE = 20;
 export const MODERATION_PAGE_SIZE_MAX = 50;
 
+/** Reports a case opens with, and the default page of `listModerationCaseReports`. */
+export const MODERATION_CASE_REPORTS_PAGE_SIZE = 50;
+
 /**
  * Default and maximum page sizes for `GET /api/v1/games`
  * (issue Q23: 20 games per page on the public index).

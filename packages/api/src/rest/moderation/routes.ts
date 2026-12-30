@@ -15,6 +15,7 @@ import {
 import { previewAppeal } from "../../moderation-appeals.js";
 import {
   getModerationCase,
+  listModerationCaseReports,
   listModerationQueue,
   resolveModerationCase,
 } from "../../moderation-queue.js";
@@ -47,6 +48,7 @@ import {
   getCaseRoute,
   listAuditLogRoute,
   listBlockedRoute,
+  listCaseReportsRoute,
   listCasesRoute,
   listTeamRoute,
   openAppealRoute,
@@ -68,6 +70,7 @@ import {
   wireAuditLog,
   wireBlocked,
   wireCase,
+  wireCaseReports,
   wireQueue,
   wireRoster,
 } from "./wire.js";
@@ -198,6 +201,19 @@ export function registerModerationRoutes(app: OpenAPIHono<RestEnv>) {
     const target = c.req.valid("param");
     const result = await getModerationCase(c.get("services").db, target, member(c).id);
     return c.json(wireCase(result), 200);
+  });
+
+  app.openapi({ ...listCaseReportsRoute, middleware: moderator }, async (c) => {
+    const { targetType, targetId } = c.req.valid("param");
+    const { cursor, limit } = c.req.valid("query");
+    const page = await listModerationCaseReports(c.get("services").db, {
+      targetType,
+      targetId,
+      viewerId: member(c).id,
+      cursor,
+      limit,
+    });
+    return c.json(wireCaseReports(page), 200);
   });
 
   app.openapi({ ...resolveCaseRoute, middleware: moderator }, async (c) => {

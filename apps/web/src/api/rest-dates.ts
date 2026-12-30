@@ -29,6 +29,7 @@ import type {
   ListModerationActions200,
   ListModerationActions200ItemsItem,
   ListModerationActions200ItemsItemActor,
+  ListModerationCaseReports200,
   ListModerationCases200,
   ListModerationCases200ItemsItem,
   ListModerationCases200ItemsItemAppealsItem,
@@ -468,12 +469,19 @@ export type UserCaseTarget = Omit<UserCaseWire, "createdAt" | "banExpires"> & {
   banExpires: Date | null;
 };
 
-/** A moderation case detail: full report history, appeals and the moderator projection of the target. */
+type CaseReport = Omit<GetModerationCase200ReportsItem, "createdAt" | "resolvedAt"> & {
+  createdAt: Date;
+  resolvedAt: Date | null;
+};
+
+/** One page of the reports behind a case's first ones. */
+export type CaseReportsPage = Omit<ListModerationCaseReports200, "items"> & {
+  items: CaseReport[];
+};
+
+/** A moderation case detail: its newest reports, appeals and the moderator projection of the target. */
 export type ModerationCaseDetail = Omit<GetModerationCase200, "reports" | "appeals" | "target"> & {
-  reports: (Omit<GetModerationCase200ReportsItem, "createdAt" | "resolvedAt"> & {
-    createdAt: Date;
-    resolvedAt: Date | null;
-  })[];
+  reports: CaseReport[];
   appeals: (Omit<GetModerationCase200AppealsItem, "createdAt"> & { createdAt: Date })[];
   target: PostCaseTarget | MessageCaseTarget | UserCaseTarget | UnavailableCaseTarget;
 };
@@ -524,14 +532,22 @@ function hydrateCaseTarget(
   };
 }
 
+function hydrateCaseReport(report: GetModerationCase200ReportsItem): CaseReport {
+  return {
+    ...report,
+    createdAt: toDate(report.createdAt),
+    resolvedAt: hydrateOptionalDate(report.resolvedAt),
+  };
+}
+
+export function hydrateCaseReportsPage(page: ListModerationCaseReports200): CaseReportsPage {
+  return { ...page, items: page.items.map(hydrateCaseReport) };
+}
+
 export function hydrateModerationCaseDetail(detail: GetModerationCase200): ModerationCaseDetail {
   return {
     ...detail,
-    reports: detail.reports.map((report) => ({
-      ...report,
-      createdAt: toDate(report.createdAt),
-      resolvedAt: hydrateOptionalDate(report.resolvedAt),
-    })),
+    reports: detail.reports.map(hydrateCaseReport),
     appeals: detail.appeals.map((appeal) => ({ ...appeal, createdAt: toDate(appeal.createdAt) })),
     target: hydrateCaseTarget(detail.target),
   };

@@ -5,7 +5,11 @@ import type {
   searchModerationUsers,
 } from "../../moderation.js";
 import type { previewAppeal } from "../../moderation-appeals.js";
-import type { getModerationCase, listModerationQueue } from "../../moderation-queue.js";
+import type {
+  getModerationCase,
+  listModerationCaseReports,
+  listModerationQueue,
+} from "../../moderation-queue.js";
 import { wireAttachment } from "../posts/wire.js";
 import { wireUserCard } from "../user-card.js";
 
@@ -196,20 +200,32 @@ function wireCaseTarget(target: CaseTarget) {
   }
 }
 
+function wireCaseReport(report: Case["reports"][number]) {
+  return {
+    reporterId: report.reporterId,
+    reason: report.reason,
+    snapshotContent: report.snapshotContent,
+    snapshotMediaKind: report.snapshotMediaKind,
+    createdAt: iso(report.createdAt),
+    resolvedAt: isoOrNull(report.resolvedAt),
+    resolvedBy: report.resolvedBy,
+    resolvedOutcome: report.resolvedOutcome,
+    resolutionNote: report.resolutionNote,
+  };
+}
+
+export function wireCaseReports(page: Awaited<ReturnType<typeof listModerationCaseReports>>) {
+  return { items: page.items.map(wireCaseReport), nextCursor: page.nextCursor };
+}
+
 export function wireCase(result: Case) {
   return {
     targetType: result.targetType,
     targetId: result.targetId,
-    reports: result.reports.map((report) => ({
-      reporterId: report.reporterId,
-      reason: report.reason,
-      snapshotContent: report.snapshotContent,
-      createdAt: iso(report.createdAt),
-      resolvedAt: isoOrNull(report.resolvedAt),
-      resolvedBy: report.resolvedBy,
-      resolvedOutcome: report.resolvedOutcome,
-      resolutionNote: report.resolutionNote,
-    })),
+    reports: result.reports.map(wireCaseReport),
+    reportCount: result.reportCount,
+    openReportCount: result.openReportCount,
+    reportsNextCursor: result.reportsNextCursor,
     appeals: result.appeals.map((appeal) => ({
       id: appeal.id,
       reason: appeal.reason,

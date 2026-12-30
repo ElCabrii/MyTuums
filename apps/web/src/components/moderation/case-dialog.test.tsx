@@ -1,10 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { screen, waitFor } from "@testing-library/react";
+import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { createStore, useAtomValue } from "jotai";
 import { EDIT_HISTORY_CASE_LIMIT } from "@my-tuums/api/constants";
 import {
   createTestQueryClient,
   makeAuthor,
+  makeCaseReports,
   makeModerationCaseDetail,
   makeModerationReport,
   makeUserModerationCaseDetail,
@@ -12,7 +14,7 @@ import {
 import { queryFixtures } from "@/test/query-fixtures";
 import { renderWithProviders } from "@/test/render";
 import { CaseDialog } from "@/components/moderation/case-dialog";
-import { DEFAULT_SUSPENSION_SECONDS, type CaseRef } from "@/atoms/moderation";
+import { caseDialogAtom, DEFAULT_SUSPENSION_SECONDS, type CaseRef } from "@/atoms/moderation";
 import { RestApiError } from "@/api/rest-client";
 import { moderationCaseQueryOptions } from "@/lib/query-definitions";
 import { formatDateTime, formatRelativeTime } from "@/lib/format";
@@ -513,7 +515,7 @@ describe("CaseDialog — a case whose target is gone", () => {
     await renderCase(target, {
       targetType: "post",
       targetId: "gone-post",
-      reports: [makeOpenReport()],
+      ...makeCaseReports([makeOpenReport()]),
       appeals: [],
       target: { kind: "unavailable" },
     });
@@ -538,13 +540,13 @@ describe("CaseDialog — a case whose target is gone", () => {
     await renderCase(target, {
       targetType: "post",
       targetId: "gone-post",
-      reports: [
+      ...makeCaseReports([
         makeModerationReport({
           resolvedAt: new Date(),
           resolvedBy: "moderator-1",
           resolvedOutcome: "dismissed",
         }),
-      ],
+      ]),
       appeals: [],
       target: { kind: "unavailable" },
     });
@@ -605,6 +607,131 @@ describe("CaseDialog — gating Dismiss on open reports", () => {
     );
 
     expect(await screen.findByRole("button", { name: m.moderation_dismiss() })).toBeInTheDocument();
+  });
+});
+
+describe("CaseDialog — a case with more reports than it opens with", () => {
+  const target: CaseRef = { targetType: "post", targetId: "post-1" };
+  const casePath = "/api/v1/moderation/cases/post/post-1";
+  const resolved = { resolvedAt: new Date(), resolvedOutcome: "dismissed" };
+  const loadMore = () =>
+    screen.queryByRole("button", { name: m.moderation_case_reports_load_more() });
+  const rows = () => screen.getAllByRole("listitem").length;
+
+  /** Its first page holds two resolved reports; the one open report comes later. */
+  const longCase = () =>
+    makeModerationCaseDetail(
+      { id: "post-1" },
+      {
+        targetId: "post-1",
+        reports: [makeModerationReport(resolved), makeModerationReport(resolved)],
+        reportCount: 1004,
+        openReportCount: 1,
+        reportsNextCursor: "page-2",
+      },
+    );
+
+  it("counts and closes an open report that is not loaded yet", async () => {
+    await renderCase(target, longCase());
+
+    const title = screen.getByText(m.moderation_case_reports_title());
+    expect(title).toHaveTextContent(`${m.moderation_case_reports_title()}1`);
+    expect(screen.getByRole("button", { name: m.moderation_dismiss() })).toBeInTheDocument();
+    expect(
+      screen.getByText(m.moderation_case_reports_shown({ shown: "2", total: "1,004" })),
+    ).toBeInTheDocument();
+  });
+
+  it("appends each page, retries a failed one, and stops at the last", async () => {
+    const user = userEvent.setup();
+    await renderCase(target, longCase());
+    expect(moderationApi.caseReports).not.toHaveBeenCalled();
+
+    moderationApi.caseReports.mockResolvedValueOnce({
+      items: [makeModerationReport()],
+      nextCursor: "page-3",
+    });
+    await user.click(loadMore()!);
+    await waitFor(() => expect(rows()).toBe(3));
+
+    moderationApi.caseReports.mockRejectedValueOnce(
+      new RestApiError(400, { code: "BAD_REQUEST", message: "No." }),
+    );
+    await user.click(loadMore()!);
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      m.moderation_case_reports_more_error(),
+    );
+    expect(rows()).toBe(3);
+
+    moderationApi.caseReports.mockResolvedValueOnce({
+      items: [makeModerationReport()],
+      nextCursor: null,
+    });
+    await user.click(screen.getByRole("button", { name: m.common_try_again() }));
+    await waitFor(() => expect(rows()).toBe(4));
+    expect(loadMore()).not.toBeInTheDocument();
+    // Still there to announce that the last page arrived.
+    expect(screen.getByRole("status")).toHaveTextContent(
+      m.moderation_case_reports_shown({ shown: "4", total: "1,004" }),
+    );
+    expect(moderationApi.caseReports.mock.calls.map(([request]) => request)).toMatchObject(
+      ["page-2", "page-3", "page-3"].map((cursor) => ({
+        path: `${casePath}/reports`,
+        query: { cursor, limit: "50" },
+      })),
+    );
+  });
+
+  it("drops the loaded pages once the case is resolved", async () => {
+    const user = userEvent.setup();
+    await renderCase(target, longCase());
+    moderationApi.caseReports.mockResolvedValueOnce({
+      items: [makeModerationReport()],
+      nextCursor: null,
+    });
+    await user.click(loadMore()!);
+    await waitFor(() => expect(rows()).toBe(3));
+
+    moderationApi.resolve.mockResolvedValue({
+      targetType: "post",
+      targetId: "post-1",
+      resolved: 1,
+    });
+    moderationApi.case.mockResolvedValue({ ...longCase(), openReportCount: 0 });
+    await user.click(screen.getByRole("button", { name: m.moderation_dismiss() }));
+
+    await waitFor(() => expect(rows()).toBe(2));
+    expect(loadMore()).toBeEnabled();
+    expect(moderationApi.caseReports).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows none of them on another case", async () => {
+    const user = userEvent.setup();
+    const other: CaseRef = { targetType: "post", targetId: "post-2" };
+    const queryClient = createTestQueryClient();
+    queryFixtures(queryClient).moderation.case(target, longCase());
+    queryFixtures(queryClient).moderation.case(other, longCase());
+    const store = createStore();
+    store.set(caseDialogAtom, target);
+    function OpenCase() {
+      const open = useAtomValue(caseDialogAtom);
+      return open && <CaseDialog target={open} onClose={() => {}} />;
+    }
+    await renderWithProviders(<OpenCase />, {
+      store,
+      queryClient,
+      signedInAs: { role: "moderator" },
+    });
+    moderationApi.caseReports.mockResolvedValueOnce({
+      items: [makeModerationReport()],
+      nextCursor: null,
+    });
+    await user.click(loadMore()!);
+    await waitFor(() => expect(rows()).toBe(3));
+
+    act(() => store.set(caseDialogAtom, other));
+    expect(rows()).toBe(2);
+    expect(loadMore()).toBeInTheDocument();
   });
 });
 
@@ -989,7 +1116,7 @@ function makeMessageCase(
   return {
     targetType: "message",
     targetId: id,
-    reports,
+    ...makeCaseReports(reports),
     appeals: [],
     target: {
       kind: "message",
@@ -1057,7 +1184,11 @@ it.each([
   { copy: "its media", body: "", urls: ["/media/a.png"], quoted: m.messages_preview_photo() },
   { copy: "nothing, once erased", body: "", urls: [], quoted: undefined },
 ])("quotes a reported message by $copy", async ({ body, urls, quoted }) => {
-  const report = makeModerationReport({ reporterId: "recipient", snapshotContent: body });
+  const report = makeModerationReport({
+    reporterId: "recipient",
+    snapshotContent: body,
+    snapshotMediaKind: urls.length > 0 ? "image" : null,
+  });
   const detail = makeMessageCase({ body, urls }, [report]);
   await renderCase({ targetType: "message", targetId: detail.targetId }, detail);
   expect(screen.getByText(m.moderation_case_reports_title())).toBeInTheDocument();

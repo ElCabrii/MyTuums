@@ -2,7 +2,12 @@ import { expect, it } from "vitest";
 import { sql } from "drizzle-orm";
 import { db } from "./testing/runtime.js";
 import { selectRows } from "./testing/harness.js";
-import { containsPostText, containsText, matchesUsernamePrefix } from "./search-text.js";
+import {
+  containsIndexed,
+  containsPostText,
+  containsText,
+  matchesUsernamePrefix,
+} from "./search-text.js";
 import { SEARCH_TEXT_CASES } from "./search-text.cases.js";
 
 it.each(SEARCH_TEXT_CASES)(
@@ -30,6 +35,22 @@ it.each([
     sql`explain (costs off) select 1 from post where ${containsPostText(sql`content`, query)}`,
   );
   expect(plan.rows.some((row) => row["QUERY PLAN"].includes("~~"))).toBe(indexed);
+});
+
+it.each([
+  ["marie_martin", "Marie_M", true],
+  ["marie_martin", "márie", true],
+  ["marie_martin", "ie_ma", true],
+  ["marieamartin", "ie_ma", false],
+  ["marie_martin", "ma%tin", false],
+  ["marie_martin", "дмитрий", false],
+  ["strasse", "straße", true],
+])("handle %j with query %j matches %s", async (handle, query, expected) => {
+  const [row] = await selectRows<{ matches: boolean }>(
+    db,
+    sql`select ${containsIndexed(sql`${handle}::text`, query)} as matches`,
+  );
+  expect(row).toEqual({ matches: expected });
 });
 
 it("handles use a literal lowercase prefix, with no substring or wildcard expansion", async () => {

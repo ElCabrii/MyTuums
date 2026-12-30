@@ -173,12 +173,19 @@ is both: the generated index needs the hand-written function above it. So is
 `0020_steam_achievements.sql`: the generated columns, then both triggers of `0017` again, and
 `0022_post_steam_game_card.sql`: the generated table, then its three triggers, and
 `0023_post_search_trgm.sql`: `pg_trgm`, the generated index, then its statistics, and
-`0024_user_banned_not_null.sql`: the backfill of `user.banned`, then the generated constraint.
+`0024_user_banned_not_null.sql`: the backfill of `user.banned`, then the generated constraint, and
+`0026_user_search_trgm.sql`: the generated indexes, then the statistics of the name index.
 
 **`post_search_idx` and `post_search_stats` go together.** Drizzle Kit does not see the
 statistics, so a migration that rebuilds `post` or changes the indexed expression must
 create them again and `ANALYZE post`, or a search for a common word reads every match. One
-that changes what `mytuums_search_fold` returns must also `reindex index post_search_idx`, then `ANALYZE post`.
+that changes what `mytuums_search_fold` returns must also `reindex index post_search_idx` and
+`user_name_search_idx`, then `ANALYZE post` and `ANALYZE "user"`.
+
+**`user_name_search_idx` and `user_username_search_idx` serve one search** (`matchesUserQuery`), so drop
+or rebuild them together: with one missing, Postgres reads every account again. `user_name_search_stats`
+is as invisible to Drizzle Kit as the post statistics. `scripts/patch-auth-schema.ts` adds both indexes to
+the generated `auth.ts`.
 
 `scripts/migrate.ts` runs them under a 10-second `lock_timeout`: every later query
 on a table waits behind a blocked schema change, so a migration stuck behind a long
