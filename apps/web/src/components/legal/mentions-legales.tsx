@@ -1,7 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { m } from "@/paraglide/messages.js";
 import { LegalDocument } from "@/components/legal/legal-document";
-import { ChessDisclaimer } from "@/components/chess-disclaimer";
 import { RiotDisclaimer } from "@/components/riot-disclaimer";
 
 /**
@@ -64,7 +63,7 @@ export function MentionsLegales() {
       </p>
       <RiotDisclaimer />
       <p>{m.legal_notice_steam()}</p>
-      <ChessDisclaimer />
+      <p>{m.legal_notice_chesscom()}</p>
 
       <h2>{m.legal_notice_s5_title()}</h2>
       <p>

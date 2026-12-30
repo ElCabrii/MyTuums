@@ -163,7 +163,7 @@ function Ratings({ account, chess }: { account: Account; chess: Chess }) {
         <p className="text-muted-foreground">{m.chess_no_ratings()}</p>
       ) : (
         // At 320 px the French headings only fit in small text, with the results on several lines.
-        <Table className="text-xs tabular-nums sm:text-sm [&_td]:px-1.5 [&_td]:whitespace-normal [&_th]:px-1.5 [&_th]:whitespace-normal [&_tr>*]:first:pl-0 [&_tr>*]:last:pr-0">
+        <Table className="text-xs tabular-nums sm:text-sm [&_td]:px-1.5 [&_td]:whitespace-normal [&_th]:px-1.5 [&_th]:py-2 [&_th]:whitespace-normal [&_tr>*]:first:pl-0 [&_tr>*]:last:pr-0">
           <TableHeader>
             <TableRow>
               <TableHead scope="col">{m.chess_col_mode()}</TableHead>
@@ -206,9 +206,11 @@ function Ratings({ account, chess }: { account: Account; chess: Chess }) {
         <ExternalLink className="size-3.5" aria-hidden="true" />
       </a>
       <div className="text-muted-foreground space-y-1 text-xs">
-        <p>
-          <LastSync sync={sync} />
-        </p>
+        {sync?.lastSyncedAt && (
+          <p>
+            <LastSync sync={sync} />
+          </p>
+        )}
         <p>{m.chess_refresh_note()}</p>
         <ChessDisclaimer />
       </div>

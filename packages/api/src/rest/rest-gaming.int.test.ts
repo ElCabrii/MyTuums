@@ -1014,14 +1014,12 @@ describe("a profile's gaming accounts", () => {
         (await accountsOf(reader, owner, gaming)).find((account) => account.linkId === linkId);
       expect(await chessOf(viewer)).toEqual(shown);
       // The Steam card beside it stays whole, and never has ratings.
-      expect(await accountsOf(owner, owner, gaming)).toContainEqual(
-        expect.objectContaining({
-          linkId: steam,
-          steam: expect.objectContaining({ gameCount: 2 }) as object,
-          showsRatings: false,
-          chess: null,
-        }),
-      );
+      const own = await accountsOf(owner, owner, gaming);
+      expect(own.find((account) => account.linkId === steam)).toMatchObject({
+        steam: { gameCount: 2 },
+        showsRatings: false,
+        chess: null,
+      });
 
       const hidden = await restRequest(
         `${ACCOUNTS}/${linkId}`,
