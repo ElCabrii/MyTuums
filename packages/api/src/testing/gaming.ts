@@ -3,6 +3,8 @@ import {
   gamingInternalContract,
   gamingInternalPhase1bContract,
   type Call,
+  type Cs2MatchCardDto,
+  type FaceitAccountDto,
   type GamingInternalService,
   type MatchCardDto,
   type Provider,
@@ -23,9 +25,18 @@ const DISPLAY_NAMES = {
 
 const contract = { ...gamingInternalContract, ...gamingInternalPhase1bContract };
 
-/** In the contract since 1.7.0. Gaming serves them, and Core calls them, from the FACEIT release on. */
-type Cs2Method = "listCs2Matches" | "getCs2MatchCard" | "getSharedCs2Matches";
-type FakeService = Required<Omit<GamingInternalService, Cs2Method>>;
+type FakeService = Required<GamingInternalService>;
+
+/** Counter-Strike 2 at IGDB, the one game whose data Gaming answers for a FACEIT account. */
+const CS2_IGDB_ID = 242_408;
+
+/** What the fake answers for every FACEIT account. */
+export const FACEIT_ACCOUNT: FaceitAccountDto = {
+  level: 8,
+  elo: 1_642,
+  region: "EU",
+  lifetime: { matches: 912, winRatePercent: 53, headshotPercent: 46, kdRatio: 1.12 },
+};
 
 /** A Teamfight Tactics match as Gaming sends one player's side of it. */
 export function matchCardFixture(changes: Partial<MatchCardDto> = {}): MatchCardDto {
@@ -46,6 +57,27 @@ export function matchCardFixture(changes: Partial<MatchCardDto> = {}): MatchCard
   };
 }
 
+/** One map of Counter-Strike 2, as Gaming sends one player's side of it. */
+export function cs2MatchCardFixture(changes: Partial<Cs2MatchCardDto> = {}): Cs2MatchCardDto {
+  return {
+    v: 1,
+    matchId: "1-6f0c2f5e-3d0b-4c55-9d3e-0a1b2c3d4e5f",
+    roomId: "1-6f0c2f5e-3d0b-4c55-9d3e-0a1b2c3d4e5f",
+    map: "de_mirage",
+    finishedAt: new Date(Date.now() - 86_400_000).toISOString(),
+    result: "win",
+    roundsWon: 13,
+    roundsLost: 9,
+    kills: 21,
+    deaths: 14,
+    assists: 5,
+    headshotPercent: 47,
+    mvps: 3,
+    adr: 88.4,
+    ...changes,
+  };
+}
+
 /**
  * MyTuums-Gaming in memory. Like the real one it parses each call with the
  * contract, so an input the service would refuse throws here. `answers`
@@ -54,8 +86,8 @@ export function matchCardFixture(changes: Partial<MatchCardDto> = {}): MatchCard
  */
 export function fakeGaming(answers: Partial<GamingInternalService> = {}) {
   const calls: { method: string; linkId?: string }[] = [];
-  /** The Riot accounts linked through this fake; every other link is a Steam account. */
-  const riotLinks = new Set<string>();
+  /** The Riot and FACEIT accounts linked through this fake; every other link is a Steam account. */
+  const linked = new Map<string, Provider>();
   const accept = <M extends keyof typeof contract>(
     method: M,
     call: Call,
@@ -73,11 +105,11 @@ export function fakeGaming(answers: Partial<GamingInternalService> = {}) {
           authorizeUrl:
             provider === "steam"
               ? `https://steam.test/openid/login?openid.return_to=${encodeURIComponent(returnTo)}`
-              : `https://riot.test/authorize?${new URLSearchParams({ redirect_uri: returnTo, state }).toString()}`,
+              : `https://${provider}.test/authorize?${new URLSearchParams({ redirect_uri: returnTo, state }).toString()}`,
         },
       }),
     linkAccount: (_call, { provider, linkId }) => {
-      if (provider === "riot") riotLinks.add(linkId);
+      linked.set(linkId, provider);
       return Promise.resolve({
         ok: true,
         data: { displayName: DISPLAY_NAMES[provider], created: true, reusedLinkId: null },
@@ -86,16 +118,22 @@ export function fakeGaming(answers: Partial<GamingInternalService> = {}) {
     unlinkAccount: () => Promise.resolve({ ok: true, data: { removed: true } }),
     updateLinkPreferences: (_call, { linkRevision }) =>
       Promise.resolve({ ok: true, data: { appliedRevision: linkRevision } }),
-    getGameData: (_call, { linkIds }) =>
+    getGameData: (_call, { linkIds, igdbId }) =>
       Promise.resolve({
         ok: true,
         data: {
-          items: linkIds.map((linkId) => ({
-            linkId,
-            playtimeMinutes: 8_550,
-            achievements: { unlocked: 12, total: 50 },
-            ranks: [],
-          })),
+          items: linkIds.flatMap((linkId) => {
+            if (linked.get(linkId) !== "faceit")
+              return {
+                linkId,
+                playtimeMinutes: 8_550,
+                achievements: { unlocked: 12, total: 50 },
+                ranks: [],
+              };
+            if (igdbId !== CS2_IGDB_ID) return [];
+            const faceit = FACEIT_ACCOUNT;
+            return { linkId, playtimeMinutes: null, achievements: null, ranks: [], faceit };
+          }),
         },
       }),
     getUserGamingSummary: (_call, { linkIds }) =>
@@ -103,7 +141,7 @@ export function fakeGaming(answers: Partial<GamingInternalService> = {}) {
         ok: true,
         data: {
           accounts: linkIds.map((linkId) => {
-            const provider = riotLinks.has(linkId) ? "riot" : "steam";
+            const provider = linked.get(linkId) ?? "steam";
             return {
               linkId,
               provider,
@@ -111,17 +149,22 @@ export function fakeGaming(answers: Partial<GamingInternalService> = {}) {
               publicPath: null,
               topRanks: [],
               sync,
-              ...(provider === "riot"
-                ? {
-                    steam: null,
-                    games: (["lol", "tft"] as const).map((game) => ({
-                      game,
-                      region: "euw",
-                      publicPath: null,
-                      sync,
-                    })),
-                  }
-                : { steam: { gameCount: 2, totalPlaytimeMinutes: 90, achievementsUnlocked: 12 } }),
+              steam:
+                provider === "steam"
+                  ? { gameCount: 2, totalPlaytimeMinutes: 90, achievementsUnlocked: 12 }
+                  : null,
+              ...(provider === "riot" && {
+                games: (["lol", "tft"] as const).map((game) => ({
+                  game,
+                  region: "euw",
+                  publicPath: null,
+                  sync,
+                })),
+              }),
+              ...(provider === "faceit" && {
+                publicPath: `/cs2/${DISPLAY_NAMES.faceit}`,
+                faceit: FACEIT_ACCOUNT,
+              }),
             };
           }),
         },
@@ -185,6 +228,36 @@ export function fakeGaming(answers: Partial<GamingInternalService> = {}) {
         },
       });
     },
+    listCs2Matches: (_call, { linkIds }) =>
+      Promise.resolve({
+        ok: true,
+        data: {
+          items: linkIds.map((linkId) => ({ ...cs2MatchCardFixture(), linkId })),
+          nextCursor: "next",
+        },
+      }),
+    getCs2MatchCard: (_call, { matchId }) =>
+      Promise.resolve({ ok: true, data: cs2MatchCardFixture({ matchId }) }),
+    getSharedCs2Matches: () => {
+      const { matchId, finishedAt } = cs2MatchCardFixture();
+      return Promise.resolve({
+        ok: true,
+        data: {
+          items: [
+            {
+              matchId,
+              finishedAt,
+              sameTeam: false,
+              viewerCard: cs2MatchCardFixture(),
+              targetCard: cs2MatchCardFixture({ result: "loss", roundsWon: 9, roundsLost: 13 }),
+            },
+          ],
+          nextCursor: null,
+          total: 1,
+          totalIsCapped: false,
+        },
+      });
+    },
     reconcileLinks: () => Promise.resolve({ ok: true, data: { linkIds: [], nextCursor: null } }),
   };
   const chosen = { ...defaults, ...answers };
@@ -232,6 +305,18 @@ export function fakeGaming(answers: Partial<GamingInternalService> = {}) {
     getSharedMatches: (call, input) => {
       accept("getSharedMatches", call, input);
       return chosen.getSharedMatches(call, input);
+    },
+    listCs2Matches: (call, input) => {
+      accept("listCs2Matches", call, input);
+      return chosen.listCs2Matches(call, input);
+    },
+    getCs2MatchCard: (call, input) => {
+      accept("getCs2MatchCard", call, input);
+      return chosen.getCs2MatchCard(call, input);
+    },
+    getSharedCs2Matches: (call, input) => {
+      accept("getSharedCs2Matches", call, input);
+      return chosen.getSharedCs2Matches(call, input);
     },
     reconcileLinks: (call, input) => {
       accept("reconcileLinks", call, input);

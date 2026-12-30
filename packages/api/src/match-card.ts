@@ -11,7 +11,7 @@ import type { PgTx } from "./transactions.js";
 import { deactivated, effectivelyBanned } from "./visibility.js";
 
 /**
- * The Riot match a post shows: a copy that lives in `post_match_card` and
+ * The Riot or CS2 match a post shows: a copy that lives in `post_match_card` and
  * nowhere else, so that deleting the row deletes the data. Never put `card` in a
  * report, a notification, a snapshot or a cache. Nothing here calls Gaming.
  */
@@ -40,6 +40,24 @@ const storedCardV1 = z.object({
   traits: z.array(z.object({ id: z.string(), name: z.string(), tier: count })),
 });
 
+/** What the rows of version 2 hold, a CS2 map from FACEIT, under the same rule. */
+const storedCs2Card = z.object({
+  v: z.literal(1),
+  matchId: storedMatchId,
+  roomId: z.string().max(64),
+  map: z.string().max(64),
+  finishedAt: z.iso.datetime(),
+  result: z.enum(["win", "loss", "draw"]),
+  roundsWon: count,
+  roundsLost: count,
+  kills: count,
+  deaths: count,
+  assists: count,
+  headshotPercent: count,
+  mvps: count,
+  adr: z.number().nonnegative().nullable(),
+});
+
 /** A row of `post_match_card`; `version` says how to read `card`. Unknown versions do not parse. */
 const postMatchCardSchema = z.discriminatedUnion("version", [
   z.object({
@@ -49,8 +67,21 @@ const postMatchCardSchema = z.discriminatedUnion("version", [
     matchStartedAt: z.iso.datetime(),
     card: storedCardV1,
   }),
+  z.object({
+    version: z.literal(2),
+    game: z.literal("cs2"),
+    matchId: storedMatchId,
+    /** When the map ended: FACEIT gives no start. */
+    matchStartedAt: z.iso.datetime(),
+    card: storedCs2Card,
+  }),
 ]);
 export type PostMatchCard = z.infer<typeof postMatchCardSchema>;
+export type PostRiotMatchCard = Extract<PostMatchCard, { version: 1 }>;
+export type PostCs2MatchCard = Extract<PostMatchCard, { version: 2 }>;
+
+/** Whose link a card of this version comes from. A card is refused on a link of any other provider. */
+const cardProvider = ({ version }: PostMatchCard) => (version === 2 ? "faceit" : "riot");
 
 /** Null for no card, and for a card this release cannot read: the post is still shown. */
 export function readPostMatchCard(stored: PostMatchCard | null): PostMatchCard | null {
@@ -123,7 +154,7 @@ export function matchCardRefused() {
 /** The person's own link at this provider, while nothing pauses it: no ban and no pending deletion. */
 export function activeGamingLink(
   db: Pick<PgDatabase, "select">,
-  provider: "steam" | "riot",
+  provider: "steam" | "riot" | "faceit",
   { userId, linkId }: Pick<Grant, "userId" | "linkId">,
 ) {
   return db
@@ -154,7 +185,7 @@ export async function insertPostMatchCard(
   postId: string,
   { matchCard, ...link }: Grant,
 ): Promise<void> {
-  const [held] = await activeGamingLink(tx, "riot", link).for("key share", {
+  const [held] = await activeGamingLink(tx, cardProvider(matchCard), link).for("key share", {
     of: userGamingAccount,
   });
   if (!held) throw matchCardRefused();

@@ -86,6 +86,14 @@ import type {
   CompleteGamingLink429,
   CompleteGamingLink503,
   CompleteGamingLinkBody,
+  CreateCs2MatchCard201,
+  CreateCs2MatchCard400,
+  CreateCs2MatchCard401,
+  CreateCs2MatchCard403,
+  CreateCs2MatchCard404,
+  CreateCs2MatchCard429,
+  CreateCs2MatchCard503,
+  CreateCs2MatchCardBody,
   CreateFeedSnapshot400,
   CreateFeedSnapshot401,
   CreateFeedSnapshot403,
@@ -339,6 +347,13 @@ import type {
   GetPostThread403,
   GetPostThread404,
   GetPostThread429,
+  GetSharedCs2Matches200,
+  GetSharedCs2Matches400,
+  GetSharedCs2Matches401,
+  GetSharedCs2Matches403,
+  GetSharedCs2Matches404,
+  GetSharedCs2Matches429,
+  GetSharedCs2MatchesParams,
   GetSharedMatches200,
   GetSharedMatches400,
   GetSharedMatches401,
@@ -346,6 +361,13 @@ import type {
   GetSharedMatches404,
   GetSharedMatches429,
   GetSharedMatchesParams,
+  GetUserCs2Matches200,
+  GetUserCs2Matches400,
+  GetUserCs2Matches401,
+  GetUserCs2Matches403,
+  GetUserCs2Matches404,
+  GetUserCs2Matches429,
+  GetUserCs2MatchesParams,
   GetUserGaming200,
   GetUserGaming400,
   GetUserGaming401,
@@ -465,6 +487,12 @@ import type {
   ListModerationTeam401,
   ListModerationTeam403,
   ListModerationTeam429,
+  ListOwnCs2Matches200,
+  ListOwnCs2Matches400,
+  ListOwnCs2Matches401,
+  ListOwnCs2Matches403,
+  ListOwnCs2Matches429,
+  ListOwnCs2MatchesParams,
   ListOwnMatches200,
   ListOwnMatches400,
   ListOwnMatches401,
@@ -9545,6 +9573,128 @@ export const useCompleteGamingLink = <TError = ErrorType<CompleteGamingLink400 |
       return useMutation(getCompleteGamingLinkMutationOptions(options), queryClient);
     }
 
+export const getListOwnCs2MatchesUrl = (params?: ListOwnCs2MatchesParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/me/gaming-accounts/cs2-matches?${stringifiedParams}` : `/api/v1/me/gaming-accounts/cs2-matches`
+}
+
+/**
+ * Answers 200 with `status: unavailable` during a Gaming outage.
+ * @summary The signed-in user's recent CS2 matches on FACEIT
+ */
+export const listOwnCs2Matches = async (params?: ListOwnCs2MatchesParams, options?: Parameters<typeof restFetch>[1]): Promise<ListOwnCs2Matches200> => {
+
+  return restFetch<ListOwnCs2Matches200>(getListOwnCs2MatchesUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListOwnCs2MatchesQueryKey = (params?: ListOwnCs2MatchesParams,) => {
+    const queryKey = [
+    `/api/v1/me/gaming-accounts/cs2-matches`, ...(params ? [params] : [])
+    ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof listOwnCs2Matches>>, ErrorType<ListOwnCs2Matches400 | ListOwnCs2Matches401 | ListOwnCs2Matches403 | ListOwnCs2Matches429>>;
+    }
+
+
+export const getListOwnCs2MatchesQueryOptions = <TData = Awaited<ReturnType<typeof listOwnCs2Matches>>, TError = ErrorType<ListOwnCs2Matches400 | ListOwnCs2Matches401 | ListOwnCs2Matches403 | ListOwnCs2Matches429>>(params?: ListOwnCs2MatchesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listOwnCs2Matches>>, TError, TData>>, request?: SecondParameter<typeof restFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListOwnCs2MatchesQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listOwnCs2Matches>>> = ({ signal }) => listOwnCs2Matches(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listOwnCs2Matches>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listOwnCs2Matches>>, TError> }
+}
+
+export type ListOwnCs2MatchesQueryResult = NonNullable<Awaited<ReturnType<typeof listOwnCs2Matches>>>
+export type ListOwnCs2MatchesQueryError = ErrorType<ListOwnCs2Matches400 | ListOwnCs2Matches401 | ListOwnCs2Matches403 | ListOwnCs2Matches429>
+
+
+/**
+ * Answers 200 with `status: unavailable` during a Gaming outage.
+ * @summary The signed-in user's recent CS2 matches on FACEIT
+ */
+export function useListOwnCs2Matches<TData = Awaited<ReturnType<typeof listOwnCs2Matches>>, TError = ErrorType<ListOwnCs2Matches400 | ListOwnCs2Matches401 | ListOwnCs2Matches403 | ListOwnCs2Matches429>>(
+ params: undefined |  ListOwnCs2MatchesParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listOwnCs2Matches>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listOwnCs2Matches>>,
+          TError,
+          Awaited<ReturnType<typeof listOwnCs2Matches>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listOwnCs2Matches>>, TError> }
+/**
+ * Answers 200 with `status: unavailable` during a Gaming outage.
+ * @summary The signed-in user's recent CS2 matches on FACEIT
+ */
+export function useListOwnCs2Matches<TData = Awaited<ReturnType<typeof listOwnCs2Matches>>, TError = ErrorType<ListOwnCs2Matches400 | ListOwnCs2Matches401 | ListOwnCs2Matches403 | ListOwnCs2Matches429>>(
+ params?: ListOwnCs2MatchesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listOwnCs2Matches>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listOwnCs2Matches>>,
+          TError,
+          Awaited<ReturnType<typeof listOwnCs2Matches>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listOwnCs2Matches>>, TError> }
+/**
+ * Answers 200 with `status: unavailable` during a Gaming outage.
+ * @summary The signed-in user's recent CS2 matches on FACEIT
+ */
+export function useListOwnCs2Matches<TData = Awaited<ReturnType<typeof listOwnCs2Matches>>, TError = ErrorType<ListOwnCs2Matches400 | ListOwnCs2Matches401 | ListOwnCs2Matches403 | ListOwnCs2Matches429>>(
+ params?: ListOwnCs2MatchesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listOwnCs2Matches>>, TError, TData>>, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listOwnCs2Matches>>, TError> }
+/**
+ * Answers 200 with `status: unavailable` during a Gaming outage.
+ * @summary The signed-in user's recent CS2 matches on FACEIT
+ */
+export function useListOwnCs2Matches<TData = Awaited<ReturnType<typeof listOwnCs2Matches>>, TError = ErrorType<ListOwnCs2Matches400 | ListOwnCs2Matches401 | ListOwnCs2Matches403 | ListOwnCs2Matches429>>(
+ params?: ListOwnCs2MatchesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listOwnCs2Matches>>, TError, TData>>, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listOwnCs2Matches>>, TError> } {
+
+  const queryOptions = getListOwnCs2MatchesQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listOwnCs2Matches>>, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
 export const getUpdateGamingAccountUrl = (linkId: string,) => {
 
 
@@ -10427,6 +10577,83 @@ export const useCreateMatchCard = <TError = ErrorType<CreateMatchCard400 | Creat
       return useMutation(getCreateMatchCardMutationOptions(options), queryClient);
     }
 
+export const getCreateCs2MatchCardUrl = (linkId: string,) => {
+
+
+
+
+  return `/api/v1/me/gaming-accounts/${linkId}/cs2-match-cards`
+}
+
+/**
+ * Answers the card and a signed token for `createPost`, valid for ten minutes. Nothing is stored until the post is created.
+ * @summary Get one of the signed-in user's CS2 matches ready to post
+ */
+export const createCs2MatchCard = async (linkId: string,
+    createCs2MatchCardBody: CreateCs2MatchCardBody, options?: Parameters<typeof restFetch>[1]): Promise<CreateCs2MatchCard201> => {
+
+  return restFetch<CreateCs2MatchCard201>(getCreateCs2MatchCardUrl(linkId),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(createCs2MatchCardBody)
+  }
+);}
+
+
+
+
+
+export const getCreateCs2MatchCardMutationKey = () => ['createCs2MatchCard'] as const;
+
+export const getCreateCs2MatchCardMutationOptions = <TError = ErrorType<CreateCs2MatchCard400 | CreateCs2MatchCard401 | CreateCs2MatchCard403 | CreateCs2MatchCard404 | CreateCs2MatchCard429 | CreateCs2MatchCard503>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createCs2MatchCard>>, TError,CreateCs2MatchCardMutationVariables, TContext>, request?: SecondParameter<typeof restFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createCs2MatchCard>>, TError,CreateCs2MatchCardMutationVariables, TContext> => {
+
+const mutationKey = getCreateCs2MatchCardMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createCs2MatchCard>>, CreateCs2MatchCardMutationVariables> = (props) => {
+          const {linkId,data} = props ?? {};
+
+          return  createCs2MatchCard(linkId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateCs2MatchCardMutationResult = NonNullable<Awaited<ReturnType<typeof createCs2MatchCard>>>
+    export type CreateCs2MatchCardMutationBody = CreateCs2MatchCardBody
+    export type CreateCs2MatchCardMutationError = ErrorType<CreateCs2MatchCard400 | CreateCs2MatchCard401 | CreateCs2MatchCard403 | CreateCs2MatchCard404 | CreateCs2MatchCard429 | CreateCs2MatchCard503>
+    export type CreateCs2MatchCardMutationVariables = {linkId: string;data: CreateCs2MatchCardBody}
+
+    /**
+ * Answers the card and a signed token for `createPost`, valid for ten minutes. Nothing is stored until the post is created.
+ * @summary Get one of the signed-in user's CS2 matches ready to post
+ */
+export const useCreateCs2MatchCard = <TError = ErrorType<CreateCs2MatchCard400 | CreateCs2MatchCard401 | CreateCs2MatchCard403 | CreateCs2MatchCard404 | CreateCs2MatchCard429 | CreateCs2MatchCard503>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createCs2MatchCard>>, TError,CreateCs2MatchCardMutationVariables, TContext>, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof createCs2MatchCard>>,
+        TError,
+        CreateCs2MatchCardMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCreateCs2MatchCardMutationOptions(options), queryClient);
+    }
+
 export const getCreateSteamGameCardUrl = (linkId: string,) => {
 
 
@@ -10754,6 +10981,266 @@ export function useGetSharedMatches<TData = Awaited<ReturnType<typeof getSharedM
   const queryOptions = getGetSharedMatchesQueryOptions(username,params,options)
 
   const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getSharedMatches>>, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetUserCs2MatchesUrl = (username: string,
+    params?: GetUserCs2MatchesParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/users/${username}/gaming/cs2-matches?${stringifiedParams}` : `/api/v1/users/${username}/gaming/cs2-matches`
+}
+
+/**
+ * Answers 200 with `status: unavailable` during a Gaming outage.
+ * @summary The recent CS2 matches a profile shows the caller
+ */
+export const getUserCs2Matches = async (username: string,
+    params?: GetUserCs2MatchesParams, options?: Parameters<typeof restFetch>[1]): Promise<GetUserCs2Matches200> => {
+
+  return restFetch<GetUserCs2Matches200>(getGetUserCs2MatchesUrl(username,params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetUserCs2MatchesQueryKey = (username: string,
+    params?: GetUserCs2MatchesParams,) => {
+    const queryKey = [
+    `/api/v1/users/${username}/gaming/cs2-matches`, ...(params ? [params] : [])
+    ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof getUserCs2Matches>>, ErrorType<GetUserCs2Matches400 | GetUserCs2Matches401 | GetUserCs2Matches403 | GetUserCs2Matches404 | GetUserCs2Matches429>>;
+    }
+
+
+export const getGetUserCs2MatchesQueryOptions = <TData = Awaited<ReturnType<typeof getUserCs2Matches>>, TError = ErrorType<GetUserCs2Matches400 | GetUserCs2Matches401 | GetUserCs2Matches403 | GetUserCs2Matches404 | GetUserCs2Matches429>>(username: string,
+    params?: GetUserCs2MatchesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getUserCs2Matches>>, TError, TData>>, request?: SecondParameter<typeof restFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetUserCs2MatchesQueryKey(username,params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getUserCs2Matches>>> = ({ signal }) => getUserCs2Matches(username,params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: username !== null && username !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getUserCs2Matches>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getUserCs2Matches>>, TError> }
+}
+
+export type GetUserCs2MatchesQueryResult = NonNullable<Awaited<ReturnType<typeof getUserCs2Matches>>>
+export type GetUserCs2MatchesQueryError = ErrorType<GetUserCs2Matches400 | GetUserCs2Matches401 | GetUserCs2Matches403 | GetUserCs2Matches404 | GetUserCs2Matches429>
+
+
+/**
+ * Answers 200 with `status: unavailable` during a Gaming outage.
+ * @summary The recent CS2 matches a profile shows the caller
+ */
+export function useGetUserCs2Matches<TData = Awaited<ReturnType<typeof getUserCs2Matches>>, TError = ErrorType<GetUserCs2Matches400 | GetUserCs2Matches401 | GetUserCs2Matches403 | GetUserCs2Matches404 | GetUserCs2Matches429>>(
+ username: string,
+    params: undefined |  GetUserCs2MatchesParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getUserCs2Matches>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getUserCs2Matches>>,
+          TError,
+          Awaited<ReturnType<typeof getUserCs2Matches>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getUserCs2Matches>>, TError> }
+/**
+ * Answers 200 with `status: unavailable` during a Gaming outage.
+ * @summary The recent CS2 matches a profile shows the caller
+ */
+export function useGetUserCs2Matches<TData = Awaited<ReturnType<typeof getUserCs2Matches>>, TError = ErrorType<GetUserCs2Matches400 | GetUserCs2Matches401 | GetUserCs2Matches403 | GetUserCs2Matches404 | GetUserCs2Matches429>>(
+ username: string,
+    params?: GetUserCs2MatchesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getUserCs2Matches>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getUserCs2Matches>>,
+          TError,
+          Awaited<ReturnType<typeof getUserCs2Matches>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getUserCs2Matches>>, TError> }
+/**
+ * Answers 200 with `status: unavailable` during a Gaming outage.
+ * @summary The recent CS2 matches a profile shows the caller
+ */
+export function useGetUserCs2Matches<TData = Awaited<ReturnType<typeof getUserCs2Matches>>, TError = ErrorType<GetUserCs2Matches400 | GetUserCs2Matches401 | GetUserCs2Matches403 | GetUserCs2Matches404 | GetUserCs2Matches429>>(
+ username: string,
+    params?: GetUserCs2MatchesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getUserCs2Matches>>, TError, TData>>, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getUserCs2Matches>>, TError> }
+/**
+ * Answers 200 with `status: unavailable` during a Gaming outage.
+ * @summary The recent CS2 matches a profile shows the caller
+ */
+export function useGetUserCs2Matches<TData = Awaited<ReturnType<typeof getUserCs2Matches>>, TError = ErrorType<GetUserCs2Matches400 | GetUserCs2Matches401 | GetUserCs2Matches403 | GetUserCs2Matches404 | GetUserCs2Matches429>>(
+ username: string,
+    params?: GetUserCs2MatchesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getUserCs2Matches>>, TError, TData>>, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getUserCs2Matches>>, TError> } {
+
+  const queryOptions = getGetUserCs2MatchesQueryOptions(username,params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getUserCs2Matches>>, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetSharedCs2MatchesUrl = (username: string,
+    params?: GetSharedCs2MatchesParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/users/${username}/gaming/shared-cs2-matches?${stringifiedParams}` : `/api/v1/users/${username}/gaming/shared-cs2-matches`
+}
+
+/**
+ * Answers 200 with `status: unavailable` during a Gaming outage.
+ * @summary The CS2 matches the caller and a profile's owner were both in
+ */
+export const getSharedCs2Matches = async (username: string,
+    params?: GetSharedCs2MatchesParams, options?: Parameters<typeof restFetch>[1]): Promise<GetSharedCs2Matches200> => {
+
+  return restFetch<GetSharedCs2Matches200>(getGetSharedCs2MatchesUrl(username,params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetSharedCs2MatchesQueryKey = (username: string,
+    params?: GetSharedCs2MatchesParams,) => {
+    const queryKey = [
+    `/api/v1/users/${username}/gaming/shared-cs2-matches`, ...(params ? [params] : [])
+    ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof getSharedCs2Matches>>, ErrorType<GetSharedCs2Matches400 | GetSharedCs2Matches401 | GetSharedCs2Matches403 | GetSharedCs2Matches404 | GetSharedCs2Matches429>>;
+    }
+
+
+export const getGetSharedCs2MatchesQueryOptions = <TData = Awaited<ReturnType<typeof getSharedCs2Matches>>, TError = ErrorType<GetSharedCs2Matches400 | GetSharedCs2Matches401 | GetSharedCs2Matches403 | GetSharedCs2Matches404 | GetSharedCs2Matches429>>(username: string,
+    params?: GetSharedCs2MatchesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSharedCs2Matches>>, TError, TData>>, request?: SecondParameter<typeof restFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetSharedCs2MatchesQueryKey(username,params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getSharedCs2Matches>>> = ({ signal }) => getSharedCs2Matches(username,params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: username !== null && username !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getSharedCs2Matches>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getSharedCs2Matches>>, TError> }
+}
+
+export type GetSharedCs2MatchesQueryResult = NonNullable<Awaited<ReturnType<typeof getSharedCs2Matches>>>
+export type GetSharedCs2MatchesQueryError = ErrorType<GetSharedCs2Matches400 | GetSharedCs2Matches401 | GetSharedCs2Matches403 | GetSharedCs2Matches404 | GetSharedCs2Matches429>
+
+
+/**
+ * Answers 200 with `status: unavailable` during a Gaming outage.
+ * @summary The CS2 matches the caller and a profile's owner were both in
+ */
+export function useGetSharedCs2Matches<TData = Awaited<ReturnType<typeof getSharedCs2Matches>>, TError = ErrorType<GetSharedCs2Matches400 | GetSharedCs2Matches401 | GetSharedCs2Matches403 | GetSharedCs2Matches404 | GetSharedCs2Matches429>>(
+ username: string,
+    params: undefined |  GetSharedCs2MatchesParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSharedCs2Matches>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getSharedCs2Matches>>,
+          TError,
+          Awaited<ReturnType<typeof getSharedCs2Matches>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getSharedCs2Matches>>, TError> }
+/**
+ * Answers 200 with `status: unavailable` during a Gaming outage.
+ * @summary The CS2 matches the caller and a profile's owner were both in
+ */
+export function useGetSharedCs2Matches<TData = Awaited<ReturnType<typeof getSharedCs2Matches>>, TError = ErrorType<GetSharedCs2Matches400 | GetSharedCs2Matches401 | GetSharedCs2Matches403 | GetSharedCs2Matches404 | GetSharedCs2Matches429>>(
+ username: string,
+    params?: GetSharedCs2MatchesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSharedCs2Matches>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getSharedCs2Matches>>,
+          TError,
+          Awaited<ReturnType<typeof getSharedCs2Matches>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getSharedCs2Matches>>, TError> }
+/**
+ * Answers 200 with `status: unavailable` during a Gaming outage.
+ * @summary The CS2 matches the caller and a profile's owner were both in
+ */
+export function useGetSharedCs2Matches<TData = Awaited<ReturnType<typeof getSharedCs2Matches>>, TError = ErrorType<GetSharedCs2Matches400 | GetSharedCs2Matches401 | GetSharedCs2Matches403 | GetSharedCs2Matches404 | GetSharedCs2Matches429>>(
+ username: string,
+    params?: GetSharedCs2MatchesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSharedCs2Matches>>, TError, TData>>, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getSharedCs2Matches>>, TError> }
+/**
+ * Answers 200 with `status: unavailable` during a Gaming outage.
+ * @summary The CS2 matches the caller and a profile's owner were both in
+ */
+export function useGetSharedCs2Matches<TData = Awaited<ReturnType<typeof getSharedCs2Matches>>, TError = ErrorType<GetSharedCs2Matches400 | GetSharedCs2Matches401 | GetSharedCs2Matches403 | GetSharedCs2Matches404 | GetSharedCs2Matches429>>(
+ username: string,
+    params?: GetSharedCs2MatchesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSharedCs2Matches>>, TError, TData>>, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getSharedCs2Matches>>, TError> } {
+
+  const queryOptions = getGetSharedCs2MatchesQueryOptions(username,params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getSharedCs2Matches>>, TError> };
 
   return withQueryKey(query, queryOptions.queryKey);
 }

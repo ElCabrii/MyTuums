@@ -75,18 +75,24 @@ import {
   listModerationTeam,
   previewAppeal,
   searchModerationUsers,
+  getGetSharedCs2MatchesQueryKey,
   getGetSharedMatchesQueryKey,
   getGetOwnGameDataQueryKey,
   getGetOwnGameDataQueryOptions,
   getFollowedGamePlayers,
   getGetUserGamingQueryOptions,
+  getGetUserCs2MatchesQueryKey,
   getGetUserMatchesQueryKey,
   getGetUserSteamLibraryQueryKey,
   getListGamingAccountsQueryOptions,
+  getListOwnCs2MatchesQueryKey,
   getListOwnMatchesQueryKey,
+  getSharedCs2Matches,
   getSharedMatches,
+  getUserCs2Matches,
   getUserMatches,
   getUserSteamLibrary,
+  listOwnCs2Matches,
   listOwnMatches,
 } from "@/api/generated/api";
 import type {
@@ -596,7 +602,7 @@ export function steamLibraryQueryOptions(
 export interface MatchListQuery {
   /** The profile. Null for the viewer's own, whatever they show to others. */
   username: string | null;
-  /** One of their Riot accounts. Unset asks for all of them. */
+  /** One of their accounts of that provider. Unset asks for all of them. */
   linkId?: string | undefined;
   game?: MatchCard["game"] | undefined;
 }
@@ -644,10 +650,32 @@ export function sharedMatchesQueryOptions(username: string, game?: MatchListQuer
   );
 }
 
-const userGamingKeyPattern =
-  /^\/api\/v1\/(?:users\/[^/]+\/(?:gaming|steam-library|matches|shared-matches)|me\/gaming-accounts\/(?:matches|games\/[^/]+))$/;
+/** The CS2 matches of a profile, or the viewer's own. */
+export function cs2MatchesQueryOptions({
+  username,
+  linkId,
+}: Pick<MatchListQuery, "username" | "linkId">) {
+  const filter = linkId ? { linkId } : {};
+  return username === null
+    ? matchListOptions(getListOwnCs2MatchesQueryKey(filter), (page, options) =>
+        listOwnCs2Matches({ ...filter, ...page }, options),
+      )
+    : matchListOptions(getGetUserCs2MatchesQueryKey(username, filter), (page, options) =>
+        getUserCs2Matches(username, { ...filter, ...page }, options),
+      );
+}
 
-/** Every profile's gaming accounts, Steam libraries and Riot matches, and the viewer's own matches and game data: what a change to a link makes stale. */
+/** The CS2 matches the viewer and a profile's owner were both in. */
+export function sharedCs2MatchesQueryOptions(username: string) {
+  return matchListOptions(getGetSharedCs2MatchesQueryKey(username, {}), (page, options) =>
+    getSharedCs2Matches(username, page, options),
+  );
+}
+
+const userGamingKeyPattern =
+  /^\/api\/v1\/(?:users\/[^/]+\/(?:gaming(?:\/(?:shared-)?cs2-matches)?|steam-library|matches|shared-matches)|me\/gaming-accounts\/(?:matches|cs2-matches|games\/[^/]+))$/;
+
+/** Every profile's gaming accounts, Steam libraries, Riot and CS2 matches, and the viewer's own matches and game data: what a change to a link makes stale. */
 export function isUserGamingKey(queryKey: readonly unknown[]): boolean {
   return userGamingKeyPattern.test(String(queryKey[0]));
 }

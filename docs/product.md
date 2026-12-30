@@ -227,7 +227,7 @@ and nothing can bring erased content back.
   member's account is deleted, its 30 days of [grace](#account-deletion) are the
   wait, and the group goes with the next run if nobody else left it, was invited or
   wrote in the last 30 days.
-- **A Riot match shown in a post**: deleted 13 months after the match, however new the
+- **A Riot or CS2 match shown in a post**: deleted 13 months after the match, however new the
   post is; the post stays. It goes at once when the post is deleted or the account it
   came from is unlinked. That is why a match needs a text or an image beside it.
 - **A Steam game shown in a post**: kept as long as the post and the link, even if the library
@@ -698,11 +698,11 @@ notification when a badge is earned.
 
 ## Linked gaming accounts
 
-A person links Steam and Riot Games accounts in Settings → Account → Linked accounts, at
+A person links Steam, Riot Games and FACEIT accounts in Settings → Account → Linked accounts, at
 most three per provider. They have their own group there, apart from the accounts used to sign
 in. Each link asks for consent in a dialog with an unticked box, separate
 from the terms and privacy policy accepted at sign-up, so nobody who does not link
-is ever asked. They sign in at Steam or Riot, and on the way back confirm the `@handle`
+is ever asked. They sign in at the provider, and on the way back confirm the `@handle`
 that gets the account; nothing is linked before that. An account somebody else linked is refused, never moved. Linking one's
 own account again returns the existing link.
 
@@ -710,7 +710,8 @@ A new link is visible to its owner only and shares no library and no matches. Fo
 who sees it (everyone, followers, only me). A Steam link also has a choice for its library,
 one for achievements and one for game pages; a
 Riot link has one for its matches and one for a public page on stats.mytuums.com, which anyone
-can open. All of them start off. Others see the number of games, play time
+can open. All of them start off. A FACEIT link has those two and one more for its level, Elo and numbers, which
+starts on: the link itself is visible to nobody else until its owner changes that. Others see the number of games, play time
 and sync state only when the library is shown. A private profile shows its
 accounts to followers only.
 
@@ -761,6 +762,18 @@ account alone in a dialog, narrowed to one game if wanted. On somebody else's pr
 who linked a Riot account too has a second tab, "Played together": the matches the two people
 were both in, on the same team or not. It counts every Riot account whose matches the owner shows and all
 of the viewer's, so it is the same whichever card opened it.
+
+Each FACEIT account has a card with its nickname, its Counter-Strike 2 level, Elo and region, how many matches it played, and its
+win rate, headshots and K/D. The card links to its public page on stats.mytuums.com when there is one, and opens its recent CS2 matches in the
+same dialog, "Played together" included. Each match has its map, score, kills, deaths, assists, headshots, MVPs, damage
+per round when FACEIT gives it, and a link to FACEIT's page of it. After a draw nothing says whether two people played on the same team, because
+FACEIT does not tell. The level is a word, "Level 8", never FACEIT's icon, and "Data from FACEIT." stands
+beside the data. While FACEIT linking is closed, Settings says "Coming soon" to whoever tries.
+
+On the page of Counter-Strike 2, "Your accounts" also has a line for the reader's own FACEIT account, with its level and Elo or, without them, how
+many matches it played. It never says "0 hours" or "In your library", which only Steam knows.
+
+Someone with a linked FACEIT account can add one of their CS2 matches to a post under the rules of a Riot match below.
 
 Someone with a linked Riot account can add one of their own matches to a post, a reply or a
 quote, beside a text or images and never beside a video. The post and its quotes show the

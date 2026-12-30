@@ -58,7 +58,7 @@ stay text.
 - **`gaming_link_attempt.provider` and `user_gaming_account.provider` allow the same values**
   (`steam`, `riot`, `chesscom` since migration `0025_chesscom_provider` and `faceit` since `0027_faceit_provider`;
   `schema-parity.test.ts`). Widen both together and never narrow them. The attempt's TypeScript type leaves out
-  `chesscom` and `faceit` until they can be linked.
+  `chesscom` until it can be linked.
 - **`post.author_id` is nullable for exactly one reason** (migrations
   `0011_post_account_tombstone` and `0012_account_post_tombstones`): the
   `user_posts_tombstoned` `BEFORE DELETE` trigger on `user` keeps each post of
@@ -93,14 +93,16 @@ stay text.
     then delete the attempt. A ban and a deletion also take the user first and reach
     the attempt through its session, so the other order deadlocks. End a `verifying`
     attempt by deleting it: moving it to `abandoned` first skips the undo.
-- **`post_match_card` holds a Riot player's data, so it never outlives its reasons**
+- **`post_match_card` holds a Riot or FACEIT player's data, so it never outlives its reasons**
   (migration `0019_post_match_card`). `post_match_card_immutable` refuses every update; only
   insert and delete. It cascades from `post` and from `user_gaming_account`, and
   `post_match_card_released` deletes it when `post.deleted_at` is set, which every tombstone
   does. A new way to empty a post must set that column. `removed_at` keeps the card, because
   a removal can be undone. `pruneExpiredPostMatchCards` (`packages/api`) deletes the rest 13
-  months after `match_started_at`. Migration `0027_faceit_provider` also allows `game = 'cs2'`, which nothing
-  writes yet: a CS2 map from FACEIT will be `version` 2, with the end of the map in `match_started_at`.
+  months after `match_started_at`. A CS2 map from FACEIT (`game = 'cs2'`, since migration
+  `0027_faceit_provider`) is `version` 2, with the end of the map in `match_started_at`.
+- **`scripts/purge-faceit.ts` removes everything of FACEIT's**, for when FACEIT ends our access (docs/operations.md). It deletes
+  attempts before links, and leaves the cards and the intents to the cascade and the triggers above.
 - **`post_steam_game_card` goes with its link and its post in the same way, and loses its achievement
   counts with the consent** (migration `0022_post_steam_game_card`). It has no age limit. When
   `achievements_consented_at` becomes null, `post_steam_game_card_achievements_withdrawn` erases both

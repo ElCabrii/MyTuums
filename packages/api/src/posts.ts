@@ -104,6 +104,7 @@ export interface QuotedPreview {
   deleted: boolean;
   removedReason: string | null;
   attachments: PostAttachment[];
+  /** Riot or CS2. The API answers each under a name of its own. */
   matchCard: PostMatchCard | null;
   steamGameCard: PostSteamGameCard | null;
   author: PreviewAuthor;

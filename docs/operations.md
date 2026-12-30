@@ -786,8 +786,55 @@ everyone with a FACEIT link loses the data of their Steam and Riot cards as well
 A rollback from the release that adds FACEIT linking (wave 2) to `0.19.0` is safe but hides linked FACEIT accounts from
 Settings, so nobody can unlink one there; `DELETE /api/v1/me/gaming-accounts/{linkId}` still works and queues the unlink.
 Posts with a CS2 card then show without it, and the card stays stored under the same erasure rules. To stop new
-links, set `FACEIT_LINKING_STATUS` to `coming-soon` in Gaming, which wave 2 adds; the floor stays, because the links do.
+links, set `FACEIT_LINKING_STATUS` to `coming-soon` in Gaming; the floor stays, because the links do.
 Never narrow the provider CHECKs or the one on `post_match_card.game` again.
+
+The release that adds FACEIT linking in Core changes nothing until that flag is `live`: Settings offers FACEIT, and starting
+a link answers `PROVIDER_DISABLED`, which reads "Coming soon". Run both purge scripts below once on preview, with a real
+link there, before the flag is `live` in production.
+
+### If FACEIT ends our access
+
+FACEIT's terms let it end the access at any time (TRD.md, Decisions, 2026-12-30). Every step on a hosted environment needs the
+owner's go-ahead.
+
+1. **Close it.** Set `FACEIT_LINKING_STATUS=coming-soon` on the three Gaming Workers and deploy. Sign-in, sync, the public
+   pages and the lists stop together. CS2 matches in posts stay visible: they are copies in Core.
+2. **Purge Core first.** In a terminal of your own, give the script a login of that environment's Core database as `DATABASE_URL`, on the
+   direct port 5432: it refuses the pooled port 6432, which the Workers use. The first command only counts. The second one
+   deletes, once you typed the phrase it asks for:
+
+   ```sh
+   read -rs DATABASE_URL && export DATABASE_URL
+   pnpm db:purge-faceit --remote --environment=production
+   pnpm db:purge-faceit --remote --environment=production --apply
+   ```
+
+   It deletes the sign-ins in progress, then the links, 500 at a time; their CS2 matches leave the posts with them, and
+   the triggers queue an unlink for each, so that Gaming deletes its side. It prints counts, never an account. If it is cut off, or fails because
+   something is left, run it again.
+
+3. **Purge Gaming**, in the MyTuums-Gaming repository, with Gaming's own app login (the `DATABASE_URL` of `gaming-api`), not Core's:
+
+   ```sh
+   read -rs DATABASE_URL && export DATABASE_URL
+   pnpm --filter "@mytuums-gaming/db" purge:faceit --environment=production
+   pnpm --filter "@mytuums-gaming/db" purge:faceit --environment=production --apply
+   ```
+
+   Never the other way round: the daily [Gaming link check](#gaming-link-check) refuses to delete links when most of them are gone
+   from Gaming at once. That repository's `docs/operations.md`, "If FACEIT ends our access", has the details.
+
+4. **Opt-out records.** Gaming keeps a keyed hash of each player who opted out. Delete them (its `--forget-opt-outs`) only when
+   FACEIT will not come back, because they also protect those people.
+5. **Check.** Both scripts print zero on another run, `/cs2/<name>` on the stats site answers 404, no post shows a CS2 match, and
+   the logs show no request to FACEIT.
+6. **Remove the secrets.** First take the names of FACEIT's secrets out of `secrets.required` of both Gaming Workers and deploy: a
+   deployment fails while a required secret is missing. Only then does the owner delete the secrets, and the clients in FACEIT's App
+   Studio. **Never delete `PRIVACY_HMAC_KEY`**: the opt-outs depend on it.
+
+Backups hold the rows until they expire: after any restore, run both purges again before opening traffic. The rollback
+floor falls away only once neither database holds a FACEIT row.
 
 ### Stopping the permanent erasures
 

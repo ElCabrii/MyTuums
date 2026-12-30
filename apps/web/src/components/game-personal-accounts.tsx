@@ -1,8 +1,9 @@
 import { useAtomValue } from "jotai";
 import { cn } from "cn";
-import { ownGameDataAtomFamily } from "@/atoms/gaming";
+import { ownGameDataAtomFamily, type ProfileGamingAccount } from "@/atoms/gaming";
 import { InfoTip } from "@/components/info-tip";
 import { achievementCount } from "@/lib/achievement-count";
+import { faceitLevel } from "@/lib/faceit-level";
 import { formatPlaytime } from "@/lib/format";
 import { PROVIDER_NAMES } from "@/lib/gaming-providers";
 import { lostToError } from "@/lib/load-error";
@@ -37,7 +38,7 @@ export function GamePersonalAccounts({ slug, className }: { slug: string; classN
         </InfoTip>
       </div>
       <ul className="text-muted-foreground mt-1 space-y-2 sm:space-y-1">
-        {items.map(({ linkId, provider, displayName, playtimeMinutes, achievements }) => {
+        {items.map(({ linkId, provider, displayName, playtimeMinutes, achievements, faceit }) => {
           const isPlayed = playtimeMinutes !== null && playtimeMinutes > 0;
           const isOneOfSeveral = items.some(
             (other) => other.provider === provider && other.linkId !== linkId,
@@ -63,8 +64,9 @@ export function GamePersonalAccounts({ slug, className }: { slug: string; classN
                 </span>
               )}
               {achievements && <span className="shrink-0">{achievementCount(achievements)}</span>}
+              {faceit && <FaceitNumbers faceit={faceit} />}
               {/* Never "never played": Steam also answers 0 when it hides the play time. */}
-              {!isPlayed && !achievements && (
+              {provider === "steam" && !isPlayed && !achievements && (
                 <span className="shrink-0">{m.game_accounts_in_library()}</span>
               )}
             </li>
@@ -73,4 +75,18 @@ export function GamePersonalAccounts({ slug, className }: { slug: string; classN
       </ul>
     </section>
   );
+}
+
+/** The level and Elo or, for somebody without them, how much they played there. */
+function FaceitNumbers({ faceit }: { faceit: NonNullable<ProfileGamingAccount["faceit"]> }) {
+  const level = faceitLevel(faceit);
+  const parts =
+    level.length > 0 || !faceit.lifetime
+      ? level
+      : [`${m.faceit_stat_matches()} ${faceit.lifetime.matches.toLocaleString(getLocale())}`];
+  return parts.map((part) => (
+    <span key={part} className="shrink-0 tabular-nums">
+      {part}
+    </span>
+  ));
 }

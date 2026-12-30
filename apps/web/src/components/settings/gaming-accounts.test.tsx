@@ -519,7 +519,10 @@ describe("GamingAccounts", () => {
                     displayName: "Faker#KR1",
                     showsLibrary: false,
                     showsMatches: true,
+                    showsLevel: false,
                     steam: null,
+                    faceit: null,
+                    publicPath: null,
                     sync: null,
                     games: [
                       {
@@ -571,6 +574,103 @@ describe("GamingAccounts", () => {
       await user.click(rowButton(m.settings_linked_unlink(), "Faker#KR1"));
       expect(await screen.findByRole("dialog")).toHaveTextContent(
         m.settings_gaming_unlink_body_riot(),
+      );
+    });
+  });
+
+  describe("FACEIT", () => {
+    const faceit = (overrides: Partial<GamingAccount> = {}) =>
+      account({ provider: "faceit", displayName: "gordon_cs", showRanks: true, ...overrides });
+
+    it("asks for its own consent, and says that linking is coming soon", async () => {
+      rest.mockRejectedValue(
+        new RestApiError(400, {
+          code: "BAD_REQUEST",
+          message: "This provider cannot be linked yet.",
+          details: { reason: "PROVIDER_DISABLED" },
+        }),
+      );
+      await renderSection([]);
+      const user = userEvent.setup();
+      await user.click(rowButton(m.settings_linked_link(), "FACEIT"));
+      const dialog = await screen.findByRole("dialog");
+      expect(dialog).toHaveTextContent(m.settings_gaming_link_body_faceit());
+      const consent = screen.getByRole("checkbox", { name: m.settings_gaming_consent_faceit() });
+      const link = screen.getByRole("button", {
+        name: m.settings_gaming_link({ provider: "FACEIT" }),
+      });
+      expect(consent).not.toBeChecked();
+      expect(link).toBeDisabled();
+
+      await user.click(consent);
+      await user.click(link);
+      expect(await screen.findByRole("alert")).toHaveTextContent(/^Coming soon/);
+      expect(requests()).toEqual([
+        {
+          url: "/api/v1/me/gaming-accounts/link-attempts",
+          method: "POST",
+          body: JSON.stringify({ provider: "faceit", consent: true }),
+        },
+      ]);
+    });
+
+    it("saves the level, the matches and the stats page, then links to that page", async () => {
+      rest.mockImplementation((_url, { method }) =>
+        Promise.resolve(
+          method === "PATCH"
+            ? faceit({ showRanks: false, showMatches: true, publicStatsProfile: true })
+            : {
+                status: "ok",
+                accounts: [
+                  {
+                    linkId: "link-1",
+                    provider: "faceit",
+                    displayName: "gordon_cs",
+                    showsLibrary: false,
+                    showsMatches: true,
+                    showsLevel: false,
+                    steam: null,
+                    faceit: null,
+                    sync: null,
+                    games: [],
+                    publicPath: "/cs2/gordon_cs",
+                  },
+                ],
+              },
+        ),
+      );
+      await renderSection([faceit()]);
+      const user = userEvent.setup();
+      await user.click(rowButton(m.settings_linked_manage(), "gordon_cs"));
+      expect(screen.queryByRole("switch", { name: m.settings_gaming_library_label() })).toBeNull();
+      const level = screen.getByRole("switch", { name: m.settings_gaming_level_label() });
+      expect(level).toBeChecked();
+      await user.click(level);
+      await user.click(screen.getByRole("switch", { name: m.settings_gaming_matches_label() }));
+      await user.click(screen.getByRole("switch", { name: m.settings_gaming_stats_label() }));
+      await user.click(screen.getByRole("button", { name: m.common_save() }));
+      expect(
+        await screen.findByRole("link", {
+          name: m.riot_stats_link({ game: "CS2", site: "preview-stats.mytuums.com" }),
+        }),
+      ).toHaveAttribute("href", "https://preview-stats.mytuums.com/cs2/gordon_cs");
+      expect(requests().filter(({ method }) => method === "PATCH")).toEqual([
+        {
+          url: "/api/v1/me/gaming-accounts/link-1",
+          method: "PATCH",
+          body: JSON.stringify({ showRanks: false, showMatches: true, publicStatsProfile: true }),
+        },
+      ]);
+    });
+
+    it("warns that unlinking removes the matches from posts", async () => {
+      rest.mockResolvedValue({ status: "ok", accounts: [] });
+      await renderSection([faceit()]);
+      const user = userEvent.setup();
+      await user.click(rowButton(m.settings_linked_manage(), "gordon_cs"));
+      await user.click(rowButton(m.settings_linked_unlink(), "gordon_cs"));
+      expect(await screen.findByRole("dialog")).toHaveTextContent(
+        m.settings_gaming_unlink_body_faceit(),
       );
     });
   });

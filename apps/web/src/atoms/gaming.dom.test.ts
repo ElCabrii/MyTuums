@@ -44,6 +44,9 @@ const summary = (linkId: string): GetUserGaming200 => ({
       displayName: "Gordon",
       showsLibrary: true,
       showsMatches: false,
+      showsLevel: false,
+      faceit: null,
+      publicPath: null,
       games: [],
       steam: {
         gameCount: 1,
@@ -82,6 +85,7 @@ const gameData = (): GetOwnGameData200 => ({
           playtimeMinutes: 90,
           achievements: counts(),
           ranks: [],
+          faceit: null,
         },
       ],
 });

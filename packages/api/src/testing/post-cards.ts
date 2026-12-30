@@ -9,9 +9,15 @@ import { contextFor, createTestUser, type TestUser } from "./harness.js";
 import { formRequest, jsonRequest, restRequest } from "./rest.js";
 import { db } from "./runtime.js";
 
-/** What the suites of the two cards a post can show, a Riot match and a Steam game, share. */
+/** What the suites of the cards a post can show, a match and a Steam game, share. */
 
-type Field = "matchCard" | "steamGameCard";
+/** Each card's name in an answer, and the name a new post takes its token by. */
+const TOKEN_FIELDS = {
+  matchCard: "matchCardToken",
+  cs2MatchCard: "matchCardToken",
+  steamGameCard: "steamGameCardToken",
+};
+type Field = keyof typeof TOKEN_FIELDS;
 type Fields = Record<string, string | File>;
 
 export async function seedLink(
@@ -70,7 +76,7 @@ function cardsOf(field: Field, postId: string, value: Json): Json[] {
 /** A post with a card that replies to one, is quoted by another, and is bookmarked. */
 export async function cardScene(field: Field, tokenFor: (author: TestUser) => Promise<string>) {
   const [author, reader] = await Promise.all([createTestUser(), createTestUser()]);
-  const card = { [`${field}Token`]: await tokenFor(author) };
+  const card = { [TOKEN_FIELDS[field]]: await tokenFor(author) };
   const parent = await created(reader, { content: "how did it go?" });
   const top = await created(author, { content: "zenith alone", ...card });
   const reply = await created(author, { content: "zenith reply", parentId: parent.id, ...card });
