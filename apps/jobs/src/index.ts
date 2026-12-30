@@ -594,6 +594,7 @@ export class MaintenanceWorkflow extends WorkflowEntrypoint<PgJobsEnv, JobParams
               level: counts.retry > 0 ? "warn" : "info",
               service: "jobs",
               processed: result.processed,
+              timedOut: result.timedOut,
               sent: counts.sent,
               gone: counts.gone,
               failed: counts.retry,

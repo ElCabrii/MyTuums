@@ -167,7 +167,7 @@ are in [docs/operations.md](../../docs/operations.md#resource-identities).
   per minute and stops claiming after 90 seconds, so slow providers cannot reach the step's
   three-minute timeout (`deliverPushNotifications`). It runs only when the optional
   `WEB_PUSH_PRIVATE_JWK` secret is set; without it the duty is skipped and the
-  other duties are unaffected. Each run logs `push_delivery_summary`, counts only. Endpoints and provider errors never enter logs or
+  other duties are unaffected. Each run logs `push_delivery_summary`: counts, and `timedOut` when the 90 seconds ran out. Endpoints and provider errors never enter logs or
   Workflow results. Key generation and rollout:
   [docs/browser-notifications.md](../../docs/browser-notifications.md#configuration-and-rollout).
 

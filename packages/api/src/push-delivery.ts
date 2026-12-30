@@ -81,9 +81,12 @@ export async function deliverPushNotifications(
 
   let processed = 0;
   let sent = 0;
+  let timedOut = false;
   for (const { delivery, userId } of due) {
-    if (now() - startedAt >= budgetMs) break;
-    processed += 1;
+    if (now() - startedAt >= budgetMs) {
+      timedOut = true;
+      break;
+    }
     const identity = and(
       eq(pushDelivery.subscriptionId, delivery.subscriptionId),
       eq(pushDelivery.notificationId, delivery.notificationId),
@@ -99,6 +102,7 @@ export async function deliverPushNotifications(
       .where(and(identity, sql`${pushDelivery.nextAttemptAt} <= clock_timestamp()`))
       .returning();
     if (!claimed) continue;
+    processed += 1;
 
     const owned = and(identity, eq(pushDelivery.lease, lease));
     const recipient = alias(user, "push_recipient");
@@ -171,5 +175,5 @@ export async function deliverPushNotifications(
     }
   }
 
-  return { processed, sent };
+  return { processed, sent, timedOut };
 }

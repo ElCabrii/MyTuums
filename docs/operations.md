@@ -389,8 +389,9 @@ analyze public."user";
 
 The indexes on post text and names store text folded by Postgres's accent rules and Unicode tables;
 the one on handles holds plain ASCII and is rebuilt only to keep one rule for all three. The upgrade
-does not carry over the contents of `post_search_stats` and `user_name_search_stats`, and until the
-`analyze` a search for a common word reads every match (3 → 78 ms with 100,000 posts).
+does not carry over the contents of `post_search_stats` and `user_name_search_stats`. Until the
+`analyze`, a post search for a common word reads every match (3 → 78 ms with 100,000 posts). A search
+of people always reads every match, so it loses only the estimate.
 
 `pnpm db:grant` refuses a pooled address, asks the operator to type the
 database host, and is idempotent; rerunning it changes nothing. A later

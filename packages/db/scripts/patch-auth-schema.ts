@@ -66,7 +66,7 @@ body = body.replace(
   userEnd,
   userEnd.slice(0, -4) +
     '\n},\n(table) => [\n  index("user_deletion_scheduled_idx")\n    .on(table.deletionScheduledFor)\n    .where(sql`${table.deletionScheduledFor} is not null`),' +
-    // People search (migration 0026 adds the statistics the name index must not be without).
+    // People search (migration 0026 adds its statistics).
     '\n  index("user_username_search_idx")\n    .using("gin", sql`${table.username} public.gin_trgm_ops`)\n    .where(sql`${table.username} is not null`),' +
     '\n  index("user_name_search_idx").using("gin", sql`public.mytuums_search_fold(${table.name}) public.gin_trgm_ops`),\n]);',
 );

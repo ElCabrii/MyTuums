@@ -39,7 +39,7 @@ const searchUserSelection = (viewerId: string) => ({
 /**
  * The one definition of "this account is the one you typed"; three arms, each with an index, or
  * Postgres would read every account. A handle is ASCII and a trigger lowercases it, so only the
- * query is folded.
+ * query is folded. Every caller refuses a NUL first: the prefix arm binds the query as it is.
  */
 export function matchesUserQuery(q: string) {
   return sql<boolean>`(

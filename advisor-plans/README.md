@@ -65,8 +65,9 @@ Status values: TODO | IN PROGRESS | DONE | BLOCKED (with one-line reason) | REJE
   - A post search that finds little uses a trigram index (0.17.2, migration `0023`; `TRD.md`).
   - So does a search of people by name or handle (part A, migration `0026`; `TRD.md`).
   - Browser push delivers up to 100 alerts a minute instead of 25, and a pass stops after 90 seconds
-    (part A, `packages/api/src/push-delivery.ts`). An alert older than a day is still dropped: raise
-    the batch when the delivery summary shows it full.
+    (part A, `packages/api/src/push-delivery.ts`). An alert older than a day is still dropped. In
+    `push_delivery_summary`, `processed` near 100 minute after minute means the batch is full: raise it.
+    `timedOut: true` means the 90 seconds ran out first: send in parallel, or a larger batch changes nothing.
   - Measured on 2026-12-28 and fine as they are: unread messages (0.06 ms for a typical user, 7 ms with
     16,501 unread) and a page of posts with its like, repost and reply counts (1.3–3.6 ms). The
     moderation queue and the videos of message reports got faster queries in 0.17.1 (#580).
