@@ -15,6 +15,7 @@ import { desc, eq } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import type { z } from "zod";
+import { MODERATION_CASE_REPORTS_PAGE_SIZE } from "../constants.js";
 import type { ApiServices } from "../context.js";
 import { removePostEffect } from "../moderation-actions.js";
 import { followUser } from "../follow-lifecycle.js";
@@ -45,6 +46,7 @@ import {
   blockedUsersSchema,
   blockResultSchema,
   checkAppealResultSchema,
+  moderationCaseReportsSchema,
   moderationCaseSchema,
   moderationQueueSchema,
   moderationRoutes,
@@ -503,6 +505,11 @@ describe("the per-account budgets", () => {
         policy: RATE_LIMITS.moderate,
         rest: ["GET", cases],
       },
+      listModerationCaseReports: {
+        as: moderator,
+        policy: RATE_LIMITS.moderate,
+        rest: ["GET", `${cases}/reports`],
+      },
       resolveModerationCase: {
         as: moderator,
         policy: RATE_LIMITS.moderate,
@@ -599,6 +606,7 @@ describe("the role gates", () => {
     const moderatorRoutes: [string, string][] = [
       ["GET", `${moderation}/cases`],
       ["GET", `${moderation}/cases/post/${target}`],
+      ["GET", `${moderation}/cases/post/${target}/reports`],
       ["POST", `${moderation}/cases/post/${target}/resolutions`],
       ["POST", `${moderation}/posts/${target}/removals`],
       ["POST", `${moderation}/posts/${target}/restorations`],
@@ -635,6 +643,121 @@ describe("the role gates", () => {
       await success(send(path, json("POST", { role: "moderator" }), staff), setRoleResultSchema),
     ).toEqual({ userId: target.id, role: "moderator" });
     await success(send(path, json("POST", { role: "staff" }), admin), setRoleResultSchema);
+  });
+});
+
+/** Reports from as many new accounts; four share each millisecond. Returns who, newest first. */
+async function seedReports(
+  target: Pick<typeof reportRow.$inferInsert, "targetType" | "targetId">,
+  count: number,
+  fields: (index: number) => Partial<typeof reportRow.$inferInsert> = () => ({}),
+) {
+  const { db } = anonContext;
+  const rows = Array.from({ length: count }, (_, index) => ({
+    ...target,
+    reporterId: randomUUID(),
+    reason: "spam",
+    createdAt: new Date(Date.UTC(2026, 0, 1) + Math.floor(index / 4)),
+    ...fields(index),
+  }));
+  await db
+    .insert(user)
+    .values(
+      rows.map(({ reporterId: id }) => ({ id, name: "Reporter", email: `${id}@example.com` })),
+    );
+  await db.insert(reportRow).values(rows);
+  return rows
+    .sort((a, b) => +b.createdAt - +a.createdAt || (a.reporterId < b.reporterId ? 1 : -1))
+    .map((row) => row.reporterId);
+}
+
+/** Every report of a case behind `cursor`, three at a time. */
+async function restOfReports(path: string, cursor: string | null, moderator: TestUser) {
+  const items: z.output<typeof moderationCaseReportsSchema>["items"] = [];
+  while (cursor !== null) {
+    const query = new URLSearchParams({ limit: "3", cursor });
+    const page = await success(
+      send(`${path}/reports?${query.toString()}`, {}, moderator),
+      moderationCaseReportsSchema,
+    );
+    items.push(...page.items);
+    cursor = page.nextCursor;
+  }
+  return items;
+}
+
+describe("a case with more reports than one page (issue #574)", () => {
+  const size = MODERATION_CASE_REPORTS_PAGE_SIZE;
+
+  it("opens with the newest ones, counts them all, and pages through the rest once each", async () => {
+    const [author, moderator] = [await withRole("moderator"), await withRole("moderator")];
+    const [{ id: targetId }] = await seedPosts(author.id, 1);
+    const path = `${moderation}/cases/post/${targetId}`;
+    // The oldest two are the only open ones, so no report on the first page is.
+    const expected = await seedReports({ targetType: "post", targetId }, size + 8, (index) =>
+      index < 2 ? {} : { resolvedAt: new Date(), resolvedOutcome: "dismissed" },
+    );
+
+    const opened = await success(send(path, {}, moderator), moderationCaseSchema);
+    expect(opened).toMatchObject({ reportCount: size + 8, openReportCount: 2 });
+    expect(opened.reports).toHaveLength(size);
+    expect(opened.reports.filter((row) => row.resolvedAt === null)).toEqual([]);
+
+    const rest = await restOfReports(path, opened.reportsNextCursor, moderator);
+    expect([...opened.reports, ...rest].map((row) => row.reporterId)).toEqual(expected);
+
+    // Without a cursor the list starts where the case does.
+    const first = await success(
+      send(`${path}/reports`, {}, moderator),
+      moderationCaseReportsSchema,
+    );
+    expect(first).toEqual({ items: opened.reports, nextCursor: opened.reportsNextCursor });
+
+    // The post's author is a moderator too, and may not read who reported them.
+    await failure(send(`${path}/reports`, {}, author), 403, "FORBIDDEN");
+  });
+
+  it("copies the evidence of a message's first page only, and still names the media of the rest", async () => {
+    const [sender, moderator] = [await withRole("user"), await withRole("moderator")];
+    const targetId = randomUUID();
+    const path = `${moderation}/cases/message/${targetId}`;
+    const voice = {
+      id: "voice",
+      kind: "voice",
+      url: "/media/messages/voice.webm",
+      contentType: "audio/webm",
+      byteSize: 1,
+      position: 0,
+      width: null,
+      height: null,
+      durationMs: 1000,
+      video: null,
+    };
+    const snapshotJson = {
+      version: 2,
+      reportedMessageId: targetId,
+      messages: [
+        {
+          id: targetId,
+          senderId: sender.id,
+          senderHandle: null,
+          body: "",
+          createdAt: new Date().toISOString(),
+          attachments: [voice],
+        },
+      ],
+    };
+    await seedReports({ targetType: "message", targetId }, size + 1, () => ({ snapshotJson }));
+
+    const opened = await success(send(path, {}, moderator), moderationCaseSchema);
+    if (opened.target.kind !== "message") throw new Error("not a message case");
+    expect(opened.reports).toHaveLength(size);
+    expect(opened.target.evidence.map((item) => item.reporterId)).toEqual(
+      opened.reports.map((row) => row.reporterId),
+    );
+
+    const rest = await restOfReports(path, opened.reportsNextCursor, moderator);
+    expect(rest).toMatchObject([{ snapshotContent: "", snapshotMediaKind: "voice" }]);
   });
 });
 
@@ -896,8 +1019,10 @@ describe("reports, blocks and the case file", () => {
         send(`${moderation}/cases/${targetType}/${targetId}`, {}, moderator),
         moderationCaseSchema,
       );
+    const counted = { reportCount: 1, openReportCount: 1, reportsNextCursor: null };
     const open = {
       reporterId: reporter.id,
+      snapshotMediaKind: null,
       resolvedAt: null,
       resolvedBy: null,
       resolvedOutcome: null,
@@ -912,6 +1037,7 @@ describe("reports, blocks and the case file", () => {
           reporterId: staff.id,
           reason: "spam",
           snapshotContent: null,
+          snapshotMediaKind: null,
           createdAt: iso(4),
           resolvedAt: iso(5),
           resolvedBy: moderator.id,
@@ -919,6 +1045,8 @@ describe("reports, blocks and the case file", () => {
           resolutionNote: "seen",
         },
       ],
+      ...counted,
+      reportCount: 2,
       appeals: [{ ...contested, status: "open" }],
       target: {
         kind: "post",
@@ -952,6 +1080,7 @@ describe("reports, blocks and the case file", () => {
       targetType: "user",
       targetId: author.id,
       reports: [{ ...open, reason: "underage", snapshotContent: null, createdAt: iso(6) }],
+      ...counted,
       appeals: [],
       target: {
         kind: "user",
@@ -970,6 +1099,7 @@ describe("reports, blocks and the case file", () => {
       targetType: "message",
       targetId: sent.id,
       reports: [{ ...open, reason: "harassment", snapshotContent: "rude", createdAt: iso(5) }],
+      ...counted,
       appeals: [],
       target: {
         kind: "message",

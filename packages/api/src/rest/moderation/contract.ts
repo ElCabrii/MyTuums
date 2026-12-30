@@ -2,6 +2,7 @@ import { createRoute, z } from "@hono/zod-openapi";
 import {
   CURSOR_ID_MAX_LENGTH,
   CURSOR_MAX_ENCODED_LENGTH,
+  MODERATION_CASE_REPORTS_PAGE_SIZE,
   MODERATION_PAGE_SIZE,
   MODERATION_PAGE_SIZE_MAX,
 } from "../../constants.js";
@@ -184,21 +185,29 @@ const caseTarget = z.discriminatedUnion("kind", [
   // case is identified by the top-level targetType and targetId.
   z.object({ kind: z.literal("unavailable") }),
 ]);
+const caseReport = z.object({
+  reporterId: z.string(),
+  reason: z.string(),
+  snapshotContent: z.string().nullable(),
+  snapshotMediaKind: z.string().nullable(),
+  createdAt: isoDateTime,
+  resolvedAt: isoDateTime.nullable(),
+  resolvedBy: z.string().nullable(),
+  resolvedOutcome: z.string().nullable(),
+  resolutionNote: z.string().nullable(),
+});
+export const moderationCaseReportsSchema = pageOf(caseReport);
 export const moderationCaseSchema = z.object({
   targetType: z.enum(["post", "user", "message"]),
   targetId: z.string(),
-  reports: z.array(
-    z.object({
-      reporterId: z.string(),
-      reason: z.string(),
-      snapshotContent: z.string().nullable(),
-      createdAt: isoDateTime,
-      resolvedAt: isoDateTime.nullable(),
-      resolvedBy: z.string().nullable(),
-      resolvedOutcome: z.string().nullable(),
-      resolutionNote: z.string().nullable(),
-    }),
-  ),
+  reports: z
+    .array(caseReport)
+    .describe(
+      "Only the newest reports, one page of them. While reportsNextCursor is not null, pass it as the cursor of listModerationCaseReports to read the rest; reportCount and openReportCount count them all.",
+    ),
+  reportCount: z.number().int(),
+  openReportCount: z.number().int(),
+  reportsNextCursor: z.string().nullable(),
   appeals: z.array(queueAppeal.extend({ status: z.string() })),
   target: caseTarget,
 });
@@ -242,6 +251,15 @@ const caseParams = z
 const pageQuery = z.object({
   cursor: z.string().min(1).max(CURSOR_MAX_ENCODED_LENGTH).optional(),
   limit: z.coerce.number().int().min(1).max(MODERATION_PAGE_SIZE_MAX).default(MODERATION_PAGE_SIZE),
+});
+
+const caseReportsQuery = pageQuery.extend({
+  limit: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(MODERATION_PAGE_SIZE_MAX)
+    .default(MODERATION_CASE_REPORTS_PAGE_SIZE),
 });
 
 const body = <Schema extends z.ZodType>(schema: Schema, description: string) => ({
@@ -371,9 +389,20 @@ export const getCaseRoute = createRoute({
   tags,
   request: { params: caseParams },
   responses: {
-    200: jsonResponse(moderationCaseSchema, "One case with its reports, appeals and target"),
+    200: jsonResponse(moderationCaseSchema, "One case with its newest reports, appeals and target"),
     ...readErrors,
     404: errorResponse("No such target"),
+  },
+});
+export const listCaseReportsRoute = createRoute({
+  method: "get",
+  path: "/api/v1/moderation/cases/{targetType}/{targetId}/reports",
+  operationId: "listModerationCaseReports",
+  tags,
+  request: { params: caseParams, query: caseReportsQuery },
+  responses: {
+    200: jsonResponse(moderationCaseReportsSchema, "The reports of one case, newest first"),
+    ...readErrors,
   },
 });
 export const resolveCaseRoute = createRoute({
@@ -488,6 +517,7 @@ export const moderationRoutes = [
   reviewAppealRoute,
   listCasesRoute,
   getCaseRoute,
+  listCaseReportsRoute,
   resolveCaseRoute,
   removePostRoute,
   restorePostRoute,

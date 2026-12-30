@@ -47,6 +47,7 @@ import {
   moderationAuditLogKeyPrefix,
   moderationCaseKeyPrefix,
   moderationCaseQueryOptions,
+  moderationCaseReportsQueryOptions,
   moderationQueueKeyPrefix,
   moderationQueueQueryOptions,
   moderationTeamKeyPrefix,
@@ -151,6 +152,20 @@ const caseFamily = atomFamily((key: string) =>
 
 /** The query atom for one moderation case — components read this, not the family. */
 export const caseAtom = (ref: CaseRef) => caseFamily(encodeCaseKey(ref));
+
+/**
+ * The reports past the ones the case opens with. Disabled, so nothing loads
+ * (or reloads) them but the "Load more reports" button's `fetchNextPage`.
+ */
+const caseReportsFamily = atomFamily((key: string) =>
+  atomWithInfiniteQuery((get) => ({
+    ...moderationCaseReportsQueryOptions(decodeCaseKey(key), get(caseFamily(key)).data),
+    enabled: false,
+  })),
+);
+
+/** The query atom for one case's further reports. */
+export const caseReportsAtom = (ref: CaseRef) => caseReportsFamily(encodeCaseKey(ref));
 
 /** The moderation team roster, for the staff-only Team tab. */
 export const teamAtom = atomWithQuery((get) => ({
@@ -640,6 +655,7 @@ export function clearModerationFamilies(): void {
   store.set(appealReasonAtom, "");
   store.set(resetTeamSearchAtom);
   for (const key of caseFamily.getParams()) caseFamily.remove(key);
+  for (const key of caseReportsFamily.getParams()) caseReportsFamily.remove(key);
   for (const key of caseReviewNoteFamily.getParams()) caseReviewNoteFamily.remove(key);
   for (const key of appealReviewFamily.getParams()) appealReviewFamily.remove(key);
   // These two are keyed on the appeal, not on who asked: a kept entry would show

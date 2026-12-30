@@ -448,6 +448,12 @@ import type {
   ListModerationActions403,
   ListModerationActions429,
   ListModerationActionsParams,
+  ListModerationCaseReports200,
+  ListModerationCaseReports400,
+  ListModerationCaseReports401,
+  ListModerationCaseReports403,
+  ListModerationCaseReports429,
+  ListModerationCaseReportsParams,
   ListModerationCases200,
   ListModerationCases400,
   ListModerationCases401,
@@ -7773,6 +7779,124 @@ export function useGetModerationCase<TData = Awaited<ReturnType<typeof getModera
   const queryOptions = getGetModerationCaseQueryOptions(targetType,targetId,options)
 
   const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getModerationCase>>, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getListModerationCaseReportsUrl = (targetType: 'post' | 'user' | 'message',
+    targetId: string,
+    params?: ListModerationCaseReportsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/moderation/cases/${targetType}/${targetId}/reports?${stringifiedParams}` : `/api/v1/moderation/cases/${targetType}/${targetId}/reports`
+}
+
+export const listModerationCaseReports = async (targetType: 'post' | 'user' | 'message',
+    targetId: string,
+    params?: ListModerationCaseReportsParams, options?: Parameters<typeof restFetch>[1]): Promise<ListModerationCaseReports200> => {
+
+  return restFetch<ListModerationCaseReports200>(getListModerationCaseReportsUrl(targetType,targetId,params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListModerationCaseReportsQueryKey = (targetType: 'post' | 'user' | 'message',
+    targetId: string,
+    params?: ListModerationCaseReportsParams,) => {
+    const queryKey = [
+    `/api/v1/moderation/cases/${targetType}/${targetId}/reports`, ...(params ? [params] : [])
+    ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof listModerationCaseReports>>, ErrorType<ListModerationCaseReports400 | ListModerationCaseReports401 | ListModerationCaseReports403 | ListModerationCaseReports429>>;
+    }
+
+
+export const getListModerationCaseReportsQueryOptions = <TData = Awaited<ReturnType<typeof listModerationCaseReports>>, TError = ErrorType<ListModerationCaseReports400 | ListModerationCaseReports401 | ListModerationCaseReports403 | ListModerationCaseReports429>>(targetType: 'post' | 'user' | 'message',
+    targetId: string,
+    params?: ListModerationCaseReportsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listModerationCaseReports>>, TError, TData>>, request?: SecondParameter<typeof restFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListModerationCaseReportsQueryKey(targetType,targetId,params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listModerationCaseReports>>> = ({ signal }) => listModerationCaseReports(targetType,targetId,params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: targetType !== null && targetType !== undefined && targetId !== null && targetId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listModerationCaseReports>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listModerationCaseReports>>, TError> }
+}
+
+export type ListModerationCaseReportsQueryResult = NonNullable<Awaited<ReturnType<typeof listModerationCaseReports>>>
+export type ListModerationCaseReportsQueryError = ErrorType<ListModerationCaseReports400 | ListModerationCaseReports401 | ListModerationCaseReports403 | ListModerationCaseReports429>
+
+
+export function useListModerationCaseReports<TData = Awaited<ReturnType<typeof listModerationCaseReports>>, TError = ErrorType<ListModerationCaseReports400 | ListModerationCaseReports401 | ListModerationCaseReports403 | ListModerationCaseReports429>>(
+ targetType: 'post' | 'user' | 'message',
+    targetId: string,
+    params: undefined |  ListModerationCaseReportsParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listModerationCaseReports>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listModerationCaseReports>>,
+          TError,
+          Awaited<ReturnType<typeof listModerationCaseReports>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listModerationCaseReports>>, TError> }
+export function useListModerationCaseReports<TData = Awaited<ReturnType<typeof listModerationCaseReports>>, TError = ErrorType<ListModerationCaseReports400 | ListModerationCaseReports401 | ListModerationCaseReports403 | ListModerationCaseReports429>>(
+ targetType: 'post' | 'user' | 'message',
+    targetId: string,
+    params?: ListModerationCaseReportsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listModerationCaseReports>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listModerationCaseReports>>,
+          TError,
+          Awaited<ReturnType<typeof listModerationCaseReports>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listModerationCaseReports>>, TError> }
+export function useListModerationCaseReports<TData = Awaited<ReturnType<typeof listModerationCaseReports>>, TError = ErrorType<ListModerationCaseReports400 | ListModerationCaseReports401 | ListModerationCaseReports403 | ListModerationCaseReports429>>(
+ targetType: 'post' | 'user' | 'message',
+    targetId: string,
+    params?: ListModerationCaseReportsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listModerationCaseReports>>, TError, TData>>, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listModerationCaseReports>>, TError> }
+export function useListModerationCaseReports<TData = Awaited<ReturnType<typeof listModerationCaseReports>>, TError = ErrorType<ListModerationCaseReports400 | ListModerationCaseReports401 | ListModerationCaseReports403 | ListModerationCaseReports429>>(
+ targetType: 'post' | 'user' | 'message',
+    targetId: string,
+    params?: ListModerationCaseReportsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listModerationCaseReports>>, TError, TData>>, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listModerationCaseReports>>, TError> } {
+
+  const queryOptions = getListModerationCaseReportsQueryOptions(targetType,targetId,params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listModerationCaseReports>>, TError> };
 
   return withQueryKey(query, queryOptions.queryKey);
 }

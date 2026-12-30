@@ -21,6 +21,7 @@ describe("the moderation REST contract", () => {
       "post /api/v1/appeals/{appealId}/reviews",
       "get /api/v1/moderation/cases",
       "get /api/v1/moderation/cases/{targetType}/{targetId}",
+      "get /api/v1/moderation/cases/{targetType}/{targetId}/reports",
       "post /api/v1/moderation/cases/{targetType}/{targetId}/resolutions",
       "post /api/v1/moderation/posts/{postId}/removals",
       "post /api/v1/moderation/posts/{postId}/restorations",

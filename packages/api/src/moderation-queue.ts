@@ -1,5 +1,5 @@
 import { AppError } from "./errors.js";
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, count, desc, eq, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type { PgDatabase } from "@my-tuums/db";
 import {
@@ -12,7 +12,7 @@ import {
   user,
 } from "@my-tuums/db/schema";
 import type { EmailLocale } from "@my-tuums/auth";
-import { EDIT_HISTORY_CASE_LIMIT } from "./constants.js";
+import { EDIT_HISTORY_CASE_LIMIT, MODERATION_CASE_REPORTS_PAGE_SIZE } from "./constants.js";
 import { createCursorCodec } from "./cursor.js";
 import { moderationEmailInsert } from "./moderation-email.js";
 import type { ModerationContext } from "./moderation-actions.js";
@@ -22,6 +22,7 @@ import {
   refreshMessageReportVideos,
   type StoredMessageReportSnapshot,
 } from "./message-report.js";
+import { keysetPage } from "./pagination.js";
 import { postAttachmentsSelection, outerPost, type PostAttachment } from "./post-media.js";
 import { runSql, textIn } from "./sql.js";
 import { publicUserColumns, userCardColumns } from "./users.js";
@@ -38,6 +39,7 @@ import { roleAtLeast } from "./roles.js";
  */
 
 const caseCursor = createCursorCodec(z.string().min(1));
+const caseReportCursor = createCursorCodec(z.string().min(1));
 
 type ReportGroupRow = {
   target_type: "post" | "user" | "message";
@@ -422,38 +424,105 @@ async function caseSubjectId(
   return row?.authorId ?? null;
 }
 
-/** One moderation case with its report history, open appeals and target projection. */
-export async function getModerationCase(
+type CaseTargetRef = { targetType: "post" | "user" | "message"; targetId: string };
+
+async function requireCaseAccess(
   db: Pick<PgDatabase, "select">,
-  args: { targetType: "post" | "user" | "message"; targetId: string },
+  target: CaseTargetRef,
   viewerId: string,
 ) {
   await requireRole(db, viewerId, "moderator");
-  if ((await caseSubjectId(db, args.targetType, args.targetId)) === viewerId) {
+  if ((await caseSubjectId(db, target.targetType, target.targetId)) === viewerId) {
     throw new AppError("FORBIDDEN", { message: "You can't resolve a case about yourself." });
   }
-  const reports = await db
+}
+
+const reportsAbout = (target: CaseTargetRef) =>
+  and(eq(report.targetType, target.targetType), eq(report.targetId, target.targetId));
+
+/** One page of a case's reports, newest first. `snapshotJson` is null unless asked for. */
+function caseReportsPage(
+  db: Pick<PgDatabase, "select">,
+  target: CaseTargetRef,
+  page: { cursor?: string; limit: number; withSnapshots: boolean },
+) {
+  const selection = {
+    reporterId: report.reporterId,
+    reason: report.reason,
+    // A message's copy ends with the reported message (`buildMessageReportSnapshot`).
+    // A post reported again after an edit: both texts, numbered in the order they were reported.
+    snapshotContent: sql<string | null>`case
+      when ${report.targetType} = 'message' then ${report.snapshotJson} #>> '{messages,-1,body}'
+      when ${report.snapshotJson} ->> 'firstText' is not null
+        then '[1] ' || (${report.snapshotJson} ->> 'firstText')
+          || E'\\n\\n[2] ' || ${report.snapshotText}
+      else ${report.snapshotText} end`,
+    // What stands for a message sent without words; null for every other target.
+    snapshotMediaKind: sql<
+      string | null
+    >`${report.snapshotJson} #>> '{messages,-1,attachments,0,kind}'`,
+    snapshotJson: page.withSnapshots
+      ? sql<StoredMessageReportSnapshot>`${report.snapshotJson}`
+      : sql<StoredMessageReportSnapshot>`null`,
+    createdAt: report.createdAt,
+    resolvedAt: report.resolvedAt,
+    resolvedBy: report.resolvedBy,
+    resolvedOutcome: report.resolvedOutcome,
+    resolutionNote: report.resolutionNote,
+  };
+  return keysetPage({
+    codec: caseReportCursor,
+    cursor: page.cursor,
+    limit: page.limit,
+    selection,
+    createdAt: report.createdAt,
+    createdAtField: "createdAt",
+    id: report.reporterId,
+    idField: "reporterId",
+    fetchPage: (cursorFilter) =>
+      db
+        .select(selection)
+        .from(report)
+        .where(and(reportsAbout(target), cursorFilter))
+        .orderBy(desc(report.createdAt), desc(report.reporterId))
+        .limit(page.limit + 1),
+  });
+}
+
+/** The reports behind a case's first page (`reportsNextCursor`), under the same access rule. */
+export async function listModerationCaseReports(
+  db: Pick<PgDatabase, "select">,
+  args: CaseTargetRef & { viewerId: string; cursor?: string; limit: number },
+) {
+  await requireCaseAccess(db, args, args.viewerId);
+  return caseReportsPage(db, args, {
+    cursor: args.cursor,
+    limit: args.limit,
+    withSnapshots: false,
+  });
+}
+
+/**
+ * One moderation case with its newest reports, the counts of all of them, its
+ * open appeals and the target projection.
+ */
+export async function getModerationCase(
+  db: Pick<PgDatabase, "select">,
+  args: CaseTargetRef,
+  viewerId: string,
+) {
+  await requireCaseAccess(db, args, viewerId);
+  const { items: reports, nextCursor: reportsNextCursor } = await caseReportsPage(db, args, {
+    limit: MODERATION_CASE_REPORTS_PAGE_SIZE,
+    withSnapshots: args.targetType === "message",
+  });
+  const [{ reportCount, openReportCount }] = await db
     .select({
-      reporterId: report.reporterId,
-      reason: report.reason,
-      // A message's copy ends with the reported message (`buildMessageReportSnapshot`).
-      // A post reported again after an edit: both texts, numbered in the order they were reported.
-      snapshotContent: sql<string | null>`case
-        when ${report.targetType} = 'message' then ${report.snapshotJson} #>> '{messages,-1,body}'
-        when ${report.snapshotJson} ->> 'firstText' is not null
-          then '[1] ' || (${report.snapshotJson} ->> 'firstText')
-            || E'\\n\\n[2] ' || ${report.snapshotText}
-        else ${report.snapshotText} end`,
-      snapshotJson: sql<StoredMessageReportSnapshot>`${report.snapshotJson}`,
-      createdAt: report.createdAt,
-      resolvedAt: report.resolvedAt,
-      resolvedBy: report.resolvedBy,
-      resolvedOutcome: report.resolvedOutcome,
-      resolutionNote: report.resolutionNote,
+      reportCount: count(),
+      openReportCount: sql<number>`count(*) filter (where ${report.resolvedAt} is null)`,
     })
     .from(report)
-    .where(and(eq(report.targetType, args.targetType), eq(report.targetId, args.targetId)))
-    .orderBy(desc(report.createdAt), desc(report.reporterId));
+    .where(reportsAbout(args));
 
   const openAppeals = await db
     .select({
@@ -475,7 +544,7 @@ export async function getModerationCase(
 
   const target = await (async () => {
     if (args.targetType === "message") {
-      if (reports.length === 0) {
+      if (reportCount === 0) {
         throw new AppError("NOT_FOUND", { message: "This message doesn't exist." });
       }
       const [row] = await db
@@ -535,7 +604,7 @@ export async function getModerationCase(
         // No row, or an account tombstone (no author): the reports outlive the
         // target and must stay readable and closable (docs/product.md,
         // "Moderation records").
-        if (reports.length === 0) {
+        if (reportCount === 0) {
           throw new AppError("NOT_FOUND", { message: "This post doesn't exist." });
         }
         return { kind: "unavailable" as const };
@@ -562,7 +631,7 @@ export async function getModerationCase(
         .where(eq(user.id, args.targetId))
         .limit(1);
       if (!targetUser) {
-        if (reports.length === 0) {
+        if (reportCount === 0) {
           throw new AppError("NOT_FOUND", { message: "This account doesn't exist." });
         }
         return { kind: "unavailable" as const };
@@ -578,6 +647,9 @@ export async function getModerationCase(
       void snapshotJson;
       return row;
     }),
+    reportCount,
+    openReportCount,
+    reportsNextCursor,
     appeals: openAppeals,
     target,
   };

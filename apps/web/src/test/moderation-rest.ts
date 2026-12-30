@@ -35,6 +35,7 @@ export const moderationApi = {
   reviewAppeal: handler(),
   queue: handler(),
   case: handler(),
+  caseReports: handler(),
   resolve: handler(),
   removePost: handler(),
   restorePost: handler(),
@@ -73,6 +74,11 @@ const routes: { method: string; pattern: RegExp; handler: Handler }[] = [
     method: "GET",
     pattern: /^\/api\/v1\/moderation\/cases\/[^/]+\/[^/]+$/,
     handler: moderationApi.case,
+  },
+  {
+    method: "GET",
+    pattern: /^\/api\/v1\/moderation\/cases\/[^/]+\/[^/]+\/reports$/,
+    handler: moderationApi.caseReports,
   },
   {
     method: "POST",
