@@ -1,8 +1,10 @@
 import { ResponsiveDialogContent } from "@/components/responsive-dialog-content";
 import { useEffect } from "react";
-import { useAtomValue, useSetAtom } from "jotai";
-import { seenChangelogVersionAtom } from "@/atoms/changelog";
+import { useAtom, useAtomValue } from "jotai";
+import { changelogOpenAtom, seenChangelogVersionAtom } from "@/atoms/changelog";
 import { legalConsentRequiredAtom } from "@/atoms/legal-consent";
+import { isSignedInAtom } from "@/atoms/session";
+import type { BuiltChangelog } from "@/build/changelog";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -12,40 +14,72 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { APP_VERSION } from "@/lib/app-version";
-import { shouldShowChangelog, isNewerAppVersion } from "@/lib/changelog";
-import { currentChangelogHtml } from "@/lib/changelog-content";
+import { shouldShowChangelog } from "@/lib/changelog";
 import { m } from "@/paraglide/messages.js";
+import { getLocale } from "@/paraglide/runtime.js";
 
-/** The once-per-release dialog for the Markdown bundled with this app version. */
-export function ChangelogDialog({ content = currentChangelogHtml() }: { content?: string | null }) {
-  const seenVersion = useAtomValue(seenChangelogVersionAtom);
+/**
+ * The release notes bundled with this app version: the latest announced release
+ * pops up once for a signed-in device that is behind it, and the footer's
+ * version opens the running release's notes on demand.
+ */
+export function ChangelogDialog({
+  changelog: { current, latestAnnounced } = __APP_CHANGELOG__,
+}: {
+  changelog?: BuiltChangelog;
+}) {
+  const [requested, setRequested] = useAtom(changelogOpenAtom);
+  const [seenVersion, markSeen] = useAtom(seenChangelogVersionAtom);
+  const signedIn = useAtomValue(isSignedInAtom);
   const legalConsentRequired = useAtomValue(legalConsentRequiredAtom);
-  const markSeen = useSetAtom(seenChangelogVersionAtom);
-  const hasContent = content !== null;
 
   useEffect(() => {
-    if (!hasContent && isNewerAppVersion(APP_VERSION, seenVersion)) {
-      markSeen(APP_VERSION);
-    }
-  }, [hasContent, markSeen, seenVersion]);
+    if (signedIn && seenVersion === null) markSeen(current.version);
+  }, [current.version, markSeen, seenVersion, signedIn]);
 
-  if (content === null) return null;
+  // Two dialogs, so neither changes its text while it fades out.
+  return (
+    <>
+      {latestAnnounced && (
+        <ReleaseNotesDialog
+          {...latestAnnounced}
+          open={
+            signedIn &&
+            !legalConsentRequired &&
+            !requested &&
+            shouldShowChangelog({ announcedVersion: latestAnnounced.version, seenVersion })
+          }
+          onClose={() => markSeen(latestAnnounced.version)}
+        />
+      )}
+      {current.notes && (
+        <ReleaseNotesDialog
+          version={current.version}
+          notes={current.notes}
+          open={requested}
+          onClose={() => setRequested(false)}
+        />
+      )}
+    </>
+  );
+}
 
-  const open =
-    !legalConsentRequired &&
-    shouldShowChangelog({ appVersion: APP_VERSION, seenVersion, hasContent: true });
-
+function ReleaseNotesDialog({
+  version,
+  notes,
+  open,
+  onClose,
+}: NonNullable<BuiltChangelog["latestAnnounced"]> & { open: boolean; onClose: () => void }) {
   return (
     <Dialog
       open={open}
       onOpenChange={(nextOpen) => {
-        if (!nextOpen) markSeen(APP_VERSION);
+        if (!nextOpen) onClose();
       }}
     >
       <ResponsiveDialogContent showCloseButton={false} className="sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>{m.changelog_dialog_title({ version: APP_VERSION })}</DialogTitle>
+          <DialogTitle>{m.changelog_dialog_title({ version })}</DialogTitle>
           <DialogDescription>{m.changelog_dialog_description()}</DialogDescription>
         </DialogHeader>
         {/* The HTML is generated at build time from repository-owned Markdown;
@@ -56,7 +90,7 @@ export function ChangelogDialog({ content = currentChangelogHtml() }: { content?
           role="region"
           aria-label={m.changelog_dialog_content_label()}
           tabIndex={0}
-          dangerouslySetInnerHTML={{ __html: content }}
+          dangerouslySetInnerHTML={{ __html: notes[getLocale()] }}
         />
         <DialogFooter>
           <DialogClose render={<Button type="button" className="w-full sm:w-auto" />}>

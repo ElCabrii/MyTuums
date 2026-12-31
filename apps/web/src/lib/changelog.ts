@@ -32,14 +32,17 @@ export function isNewerAppVersion(candidate: string, seen: string | null): boole
   return false;
 }
 
+/** A device that has seen no version yet is new, not behind: it stays quiet. */
 export function shouldShowChangelog({
-  appVersion,
+  announcedVersion,
   seenVersion,
-  hasContent,
 }: {
-  appVersion: string;
+  announcedVersion: string | null;
   seenVersion: string | null;
-  hasContent: boolean;
 }): boolean {
-  return hasContent && isNewerAppVersion(appVersion, seenVersion);
+  return (
+    announcedVersion !== null &&
+    seenVersion !== null &&
+    isNewerAppVersion(announcedVersion, seenVersion)
+  );
 }

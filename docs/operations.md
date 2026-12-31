@@ -605,8 +605,17 @@ PRs targeting `main`, and pushes to `main` unless [reused](#reused-results), run
 and the Postgres suites. A release PR needs its version and release notes: from a
 `release/<version>` branch (the version is plain MAJOR.MINOR.PATCH), `Verify` fails unless the root and `apps/web`
 `package.json` versions equal `<version>` and `apps/web/changelog/<version>.en.md`
-and `.fr.md` exist (a maintenance release still needs one honest line). The
-footer version and the "What's new" dialog read that version.
+and `.fr.md` hold notes (a maintenance release still needs one honest line). The
+footer version and the notes it opens come from that version. The "What's new"
+dialog pops up by itself only for a release whose two files start with this
+frontmatter:
+
+```markdown
+---
+announce: true
+---
+```
+
 All tests use local or disposable Postgres/R2
 resources and synthetic provider transports. Only the branch-gated deployment
 jobs receive the Cloudflare token after those checks pass; verification jobs do

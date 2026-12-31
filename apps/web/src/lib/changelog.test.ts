@@ -17,19 +17,13 @@ describe("isNewerAppVersion", () => {
 });
 
 describe("shouldShowChangelog", () => {
-  it("shows a current release with content to a new device", () => {
-    expect(shouldShowChangelog({ appVersion: "0.5.0", seenVersion: null, hasContent: true })).toBe(
-      true,
-    );
-  });
-
-  it("stays quiet without content and after dismissal or rollback", () => {
-    const cases = [
-      { appVersion: "0.5.0", seenVersion: null, hasContent: false },
-      { appVersion: "0.5.0", seenVersion: "0.5.0", hasContent: true },
-      { appVersion: "0.4.0", seenVersion: "0.5.0", hasContent: true },
-    ];
-
-    expect(cases.map(shouldShowChangelog)).toEqual([false, false, false]);
+  it.each([
+    ["a newer announced release", "0.20.0", "0.19.0", true],
+    ["the release already seen", "0.20.0", "0.20.0", false],
+    ["an older one, after a quiet release or a rollback", "0.20.0", "0.20.1", false],
+    ["a device that has seen nothing yet", "0.20.0", null, false],
+    ["no announced release", null, "0.19.0", false],
+  ])("decides for %s", (_case, announcedVersion, seenVersion, expected) => {
+    expect(shouldShowChangelog({ announcedVersion, seenVersion })).toBe(expected);
   });
 });
