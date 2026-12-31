@@ -83,6 +83,26 @@ const createdPost = (form: ReturnType<typeof postForm.parse>): CreatedPost => ({
       traits: [],
     },
   },
+  // The API answers at most one card on a post; this one has all three, to decode each.
+  cs2MatchCard: {
+    matchId: "1-6f0c2f5e",
+    matchStartedAt: "2026-12-01T09:00:00.000Z",
+    card: {
+      matchId: "1-6f0c2f5e",
+      roomId: "1-6f0c2f5e",
+      map: "de_mirage",
+      finishedAt: "2026-12-01T09:00:00.000Z",
+      result: "win",
+      roundsWon: 13,
+      roundsLost: 9,
+      kills: 21,
+      deaths: 14,
+      assists: 5,
+      headshotPercent: 47,
+      mvps: 3,
+      adr: null,
+    },
+  },
   // Every nullable field of it null: an unmatched game whose owner has achievements off.
   steamGameCard: {
     appId: 70,

@@ -14,7 +14,7 @@ import {
 import { quoteDialogAtom } from "@/atoms/dialog-targets";
 import { clearPostCardDraft } from "@/atoms/post-card-draft";
 import { clearVideoDraft } from "@/atoms/video-upload";
-import { PostMatchCard } from "@/components/match-summary";
+import { PostCs2MatchCard, PostMatchCard } from "@/components/match-summary";
 import { PostSteamGameCard } from "@/components/post-steam-game-card";
 import { usePublishState } from "@/hooks/use-publish-state";
 import { viewerAtom } from "@/atoms/session";
@@ -129,6 +129,9 @@ function QuoteDialogBody({ quoted }: { quoted: Post }) {
             )}
             <PostAttachmentGrid attachments={quoted.attachments} />
             {quoted.matchCard && <PostMatchCard card={quoted.matchCard.card} className="mt-2" />}
+            {quoted.cs2MatchCard && (
+              <PostCs2MatchCard card={quoted.cs2MatchCard.card} isLinked={false} className="mt-2" />
+            )}
             {quoted.steamGameCard && (
               <PostSteamGameCard card={quoted.steamGameCard} isLinked={false} className="mt-2" />
             )}

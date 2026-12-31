@@ -17,7 +17,7 @@ import {
 import { ComposerCardDialog } from "@/components/composer-card-dialog";
 import { ComposerMediaDialog } from "@/components/composer-media-dialog";
 import { ComposerVideo } from "@/components/composer-video";
-import { PostMatchCard } from "@/components/match-summary";
+import { PostCs2MatchCard, PostMatchCard } from "@/components/match-summary";
 import { PostSteamGameCard } from "@/components/post-steam-game-card";
 import { UserAvatar } from "@/components/user-avatar";
 import { Button } from "@/components/ui/button";
@@ -116,7 +116,7 @@ export function ComposerForm({
   const [cardDraft, setCardDraft] = useAtom(postCardDraftAtomFamily(mentionScope));
   const card = onAttachmentsChange ? cardDraft : null;
   const selectVideo = useSetAtom(selectVideoAtomFamily(mentionScope));
-  const removeCard = card?.matchCard ? m.composer_match_remove() : m.composer_steam_remove();
+  const removeCard = card?.steamGameCard ? m.composer_steam_remove() : m.composer_match_remove();
   const trimmed = value.trim();
   const remaining = POST_MAX_LENGTH - value.length;
   const isTooLong = remaining < 0;
@@ -183,7 +183,7 @@ export function ComposerForm({
       }
       if (card) {
         setAttachmentError(
-          card.matchCard ? m.composer_match_no_video() : m.composer_steam_no_video(),
+          card.steamGameCard ? m.composer_steam_no_video() : m.composer_match_no_video(),
         );
         return;
       }
@@ -352,6 +352,8 @@ export function ComposerForm({
           <div className="relative">
             {card.matchCard ? (
               <PostMatchCard card={card.matchCard.card} className="pr-11" />
+            ) : card.cs2MatchCard ? (
+              <PostCs2MatchCard card={card.cs2MatchCard.card} isLinked={false} className="pr-11" />
             ) : (
               <PostSteamGameCard card={card.steamGameCard} isLinked={false} className="pr-11" />
             )}
@@ -370,7 +372,7 @@ export function ComposerForm({
           </div>
           {!hasBody && (
             <p className="text-muted-foreground text-xs">
-              {card.matchCard ? m.composer_match_needs_body() : m.composer_steam_needs_body()}
+              {card.steamGameCard ? m.composer_steam_needs_body() : m.composer_match_needs_body()}
             </p>
           )}
         </div>
@@ -430,7 +432,7 @@ export function ComposerForm({
             />
           )}
           {onAttachmentsChange &&
-            (["riot", "steam"] as const).map((provider) => (
+            (["riot", "faceit", "steam"] as const).map((provider) => (
               <ComposerCardDialog
                 key={provider}
                 provider={provider}

@@ -100,6 +100,32 @@ export interface MatchCard {
   traits: MatchCardTraitsItem[];
 }
 
+export type Cs2MatchCardResult = typeof Cs2MatchCardResult[keyof typeof Cs2MatchCardResult];
+
+
+export const Cs2MatchCardResult = {
+  win: 'win',
+  loss: 'loss',
+  draw: 'draw',
+} as const;
+
+export interface Cs2MatchCard {
+  matchId: string;
+  roomId: string;
+  map: string;
+  finishedAt: string;
+  result: Cs2MatchCardResult;
+  roundsWon: number;
+  roundsLost: number;
+  kills: number;
+  deaths: number;
+  assists: number;
+  headshotPercent: number;
+  mvps: number;
+  /** @nullable */
+  adr: number | null;
+}
+
 export type PostPageGameMentions = {[key: string]: string};
 
 export type PostItemMatchCardGame = typeof PostItemMatchCardGame[keyof typeof PostItemMatchCardGame];
@@ -149,6 +175,15 @@ export type PostItemMatchCard = {
   matchId: string;
   matchStartedAt: string;
   card: MatchCard;
+} | null;
+
+/**
+ * @nullable
+ */
+export type PostItemCs2MatchCard = {
+  matchId: string;
+  matchStartedAt: string;
+  card: Cs2MatchCard;
 } | null;
 
 /**
@@ -269,6 +304,15 @@ export type PostItemQuotedMatchCard = {
 /**
  * @nullable
  */
+export type PostItemQuotedCs2MatchCard = {
+  matchId: string;
+  matchStartedAt: string;
+  card: Cs2MatchCard;
+} | null;
+
+/**
+ * @nullable
+ */
 export type PostItemQuotedSteamGameCardAchievements = {
   unlocked: number;
   total: number;
@@ -324,6 +368,8 @@ export type PostItemQuoted = {
   /** @nullable */
   matchCard: PostItemQuotedMatchCard;
   /** @nullable */
+  cs2MatchCard: PostItemQuotedCs2MatchCard;
+  /** @nullable */
   steamGameCard: PostItemQuotedSteamGameCard;
   author: PostItemQuotedAuthor;
 } | null;
@@ -349,6 +395,8 @@ export interface PostItem {
   attachments: PostItemAttachmentsItem[];
   /** @nullable */
   matchCard: PostItemMatchCard;
+  /** @nullable */
+  cs2MatchCard: PostItemCs2MatchCard;
   /** @nullable */
   steamGameCard: PostItemSteamGameCard;
   author: PostItemAuthor;
@@ -484,6 +532,15 @@ export type BookmarkedPostMatchCard = {
 /**
  * @nullable
  */
+export type BookmarkedPostCs2MatchCard = {
+  matchId: string;
+  matchStartedAt: string;
+  card: Cs2MatchCard;
+} | null;
+
+/**
+ * @nullable
+ */
 export type BookmarkedPostSteamGameCardAchievements = {
   unlocked: number;
   total: number;
@@ -599,6 +656,15 @@ export type BookmarkedPostQuotedMatchCard = {
 /**
  * @nullable
  */
+export type BookmarkedPostQuotedCs2MatchCard = {
+  matchId: string;
+  matchStartedAt: string;
+  card: Cs2MatchCard;
+} | null;
+
+/**
+ * @nullable
+ */
 export type BookmarkedPostQuotedSteamGameCardAchievements = {
   unlocked: number;
   total: number;
@@ -654,6 +720,8 @@ export type BookmarkedPostQuoted = {
   /** @nullable */
   matchCard: BookmarkedPostQuotedMatchCard;
   /** @nullable */
+  cs2MatchCard: BookmarkedPostQuotedCs2MatchCard;
+  /** @nullable */
   steamGameCard: BookmarkedPostQuotedSteamGameCard;
   author: BookmarkedPostQuotedAuthor;
 } | null;
@@ -679,6 +747,8 @@ export interface BookmarkedPost {
   attachments: BookmarkedPostAttachmentsItem[];
   /** @nullable */
   matchCard: BookmarkedPostMatchCard;
+  /** @nullable */
+  cs2MatchCard: BookmarkedPostCs2MatchCard;
   /** @nullable */
   steamGameCard: BookmarkedPostSteamGameCard;
   author: BookmarkedPostAuthor;
@@ -752,6 +822,15 @@ export type SubmittedVideoPostMatchCard = {
 /**
  * @nullable
  */
+export type SubmittedVideoPostCs2MatchCard = {
+  matchId: string;
+  matchStartedAt: string;
+  card: Cs2MatchCard;
+} | null;
+
+/**
+ * @nullable
+ */
 export type SubmittedVideoPostSteamGameCardAchievements = {
   unlocked: number;
   total: number;
@@ -820,6 +899,8 @@ export interface SubmittedVideoPost {
   /** @nullable */
   matchCard: SubmittedVideoPostMatchCard;
   /** @nullable */
+  cs2MatchCard: SubmittedVideoPostCs2MatchCard;
+  /** @nullable */
   steamGameCard: SubmittedVideoPostSteamGameCard;
   author: SubmittedVideoPostAuthor;
   likeCount: number;
@@ -873,6 +954,15 @@ export type CreatedPostMatchCard = {
   matchId: string;
   matchStartedAt: string;
   card: MatchCard;
+} | null;
+
+/**
+ * @nullable
+ */
+export type CreatedPostCs2MatchCard = {
+  matchId: string;
+  matchStartedAt: string;
+  card: Cs2MatchCard;
 } | null;
 
 /**
@@ -937,6 +1027,8 @@ export interface CreatedPost {
   attachments: CreatedPostAttachmentsItem[];
   /** @nullable */
   matchCard: CreatedPostMatchCard;
+  /** @nullable */
+  cs2MatchCard: CreatedPostCs2MatchCard;
   /** @nullable */
   steamGameCard: CreatedPostSteamGameCard;
   author: CreatedPostAuthor;
@@ -2149,6 +2241,15 @@ export type GetApiV1SearchPosts200ItemsItemMatchCard = {
 /**
  * @nullable
  */
+export type GetApiV1SearchPosts200ItemsItemCs2MatchCard = {
+  matchId: string;
+  matchStartedAt: string;
+  card: Cs2MatchCard;
+} | null;
+
+/**
+ * @nullable
+ */
 export type GetApiV1SearchPosts200ItemsItemSteamGameCardAchievements = {
   unlocked: number;
   total: number;
@@ -2256,6 +2357,15 @@ export type GetApiV1SearchPosts200ItemsItemQuotedMatchCard = {
 /**
  * @nullable
  */
+export type GetApiV1SearchPosts200ItemsItemQuotedCs2MatchCard = {
+  matchId: string;
+  matchStartedAt: string;
+  card: Cs2MatchCard;
+} | null;
+
+/**
+ * @nullable
+ */
 export type GetApiV1SearchPosts200ItemsItemQuotedSteamGameCardAchievements = {
   unlocked: number;
   total: number;
@@ -2311,6 +2421,8 @@ export type GetApiV1SearchPosts200ItemsItemQuoted = {
   /** @nullable */
   matchCard: GetApiV1SearchPosts200ItemsItemQuotedMatchCard;
   /** @nullable */
+  cs2MatchCard: GetApiV1SearchPosts200ItemsItemQuotedCs2MatchCard;
+  /** @nullable */
   steamGameCard: GetApiV1SearchPosts200ItemsItemQuotedSteamGameCard;
   author: GetApiV1SearchPosts200ItemsItemQuotedAuthor;
 } | null;
@@ -2336,6 +2448,8 @@ export type GetApiV1SearchPosts200ItemsItem = {
   attachments: GetApiV1SearchPosts200ItemsItemAttachmentsItem[];
   /** @nullable */
   matchCard: GetApiV1SearchPosts200ItemsItemMatchCard;
+  /** @nullable */
+  cs2MatchCard: GetApiV1SearchPosts200ItemsItemCs2MatchCard;
   /** @nullable */
   steamGameCard: GetApiV1SearchPosts200ItemsItemSteamGameCard;
   author: GetApiV1SearchPosts200ItemsItemAuthor;
@@ -17742,6 +17856,7 @@ export type StartGamingLinkBodyProvider = typeof StartGamingLinkBodyProvider[key
 export const StartGamingLinkBodyProvider = {
   steam: 'steam',
   riot: 'riot',
+  faceit: 'faceit',
 } as const;
 
 export type StartGamingLinkBody = {
@@ -18096,6 +18211,152 @@ export type CompleteGamingLink503Error = {
 
 export type CompleteGamingLink503 = {
   error: CompleteGamingLink503Error;
+};
+
+export type ListOwnCs2MatchesParams = {
+  /**
+   * @minLength 1
+   * @maxLength 64
+   */
+  linkId?: string;
+  /**
+   * @maxLength 512
+   * @pattern ^[A-Za-z0-9_-]+$
+   */
+  cursor?: string;
+  /**
+   * @minimum 1
+   * @maximum 50
+   */
+  limit?: number;
+};
+
+export type ListOwnCs2Matches200ItemsItem = {
+  linkId: string;
+  card: Cs2MatchCard;
+};
+
+export type ListOwnCs2Matches200Status = typeof ListOwnCs2Matches200Status[keyof typeof ListOwnCs2Matches200Status];
+
+
+export const ListOwnCs2Matches200Status = {
+  ok: 'ok',
+  unavailable: 'unavailable',
+} as const;
+
+export type ListOwnCs2Matches200 = {
+  items: ListOwnCs2Matches200ItemsItem[];
+  /** @nullable */
+  nextCursor: string | null;
+  status: ListOwnCs2Matches200Status;
+};
+
+export type ListOwnCs2Matches400ErrorCode = typeof ListOwnCs2Matches400ErrorCode[keyof typeof ListOwnCs2Matches400ErrorCode];
+
+
+export const ListOwnCs2Matches400ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type ListOwnCs2Matches400Error = {
+  code: ListOwnCs2Matches400ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type ListOwnCs2Matches400 = {
+  error: ListOwnCs2Matches400Error;
+};
+
+export type ListOwnCs2Matches401ErrorCode = typeof ListOwnCs2Matches401ErrorCode[keyof typeof ListOwnCs2Matches401ErrorCode];
+
+
+export const ListOwnCs2Matches401ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type ListOwnCs2Matches401Error = {
+  code: ListOwnCs2Matches401ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type ListOwnCs2Matches401 = {
+  error: ListOwnCs2Matches401Error;
+};
+
+export type ListOwnCs2Matches403ErrorCode = typeof ListOwnCs2Matches403ErrorCode[keyof typeof ListOwnCs2Matches403ErrorCode];
+
+
+export const ListOwnCs2Matches403ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type ListOwnCs2Matches403Error = {
+  code: ListOwnCs2Matches403ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type ListOwnCs2Matches403 = {
+  error: ListOwnCs2Matches403Error;
+};
+
+export type ListOwnCs2Matches429ErrorCode = typeof ListOwnCs2Matches429ErrorCode[keyof typeof ListOwnCs2Matches429ErrorCode];
+
+
+export const ListOwnCs2Matches429ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type ListOwnCs2Matches429Error = {
+  code: ListOwnCs2Matches429ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type ListOwnCs2Matches429 = {
+  error: ListOwnCs2Matches429Error;
 };
 
 export type UpdateGamingAccountBodyVisibility = typeof UpdateGamingAccountBodyVisibility[keyof typeof UpdateGamingAccountBodyVisibility];
@@ -18654,6 +18915,30 @@ export type GetUserGaming200AccountsItemSteam = {
   achievementsUnlocked: number | null;
 } | null;
 
+/**
+ * @nullable
+ */
+export type GetUserGaming200AccountsItemFaceitLifetime = {
+  matches: number;
+  winRatePercent: number;
+  headshotPercent: number;
+  kdRatio: number;
+} | null;
+
+/**
+ * @nullable
+ */
+export type GetUserGaming200AccountsItemFaceit = {
+  /** @nullable */
+  level: number | null;
+  /** @nullable */
+  elo: number | null;
+  /** @nullable */
+  region: string | null;
+  /** @nullable */
+  lifetime: GetUserGaming200AccountsItemFaceitLifetime;
+} | null;
+
 export type GetUserGaming200AccountsItemSyncStatus = typeof GetUserGaming200AccountsItemSyncStatus[keyof typeof GetUserGaming200AccountsItemSyncStatus];
 
 
@@ -18720,10 +19005,15 @@ export type GetUserGaming200AccountsItem = {
   displayName: string;
   showsLibrary: boolean;
   showsMatches: boolean;
+  showsLevel: boolean;
   /** @nullable */
   steam: GetUserGaming200AccountsItemSteam;
   /** @nullable */
+  faceit: GetUserGaming200AccountsItemFaceit;
+  /** @nullable */
   sync: GetUserGaming200AccountsItemSync;
+  /** @nullable */
+  publicPath: string | null;
   games: GetUserGaming200AccountsItemGamesItem[];
 };
 
@@ -19329,6 +19619,30 @@ export type GetOwnGameData200ItemsItemRanksItem = {
   capturedAt: string;
 };
 
+/**
+ * @nullable
+ */
+export type GetOwnGameData200ItemsItemFaceitLifetime = {
+  matches: number;
+  winRatePercent: number;
+  headshotPercent: number;
+  kdRatio: number;
+} | null;
+
+/**
+ * @nullable
+ */
+export type GetOwnGameData200ItemsItemFaceit = {
+  /** @nullable */
+  level: number | null;
+  /** @nullable */
+  elo: number | null;
+  /** @nullable */
+  region: string | null;
+  /** @nullable */
+  lifetime: GetOwnGameData200ItemsItemFaceitLifetime;
+} | null;
+
 export type GetOwnGameData200ItemsItem = {
   linkId: string;
   provider: GetOwnGameData200ItemsItemProvider;
@@ -19338,6 +19652,8 @@ export type GetOwnGameData200ItemsItem = {
   /** @nullable */
   achievements: GetOwnGameData200ItemsItemAchievements;
   ranks: GetOwnGameData200ItemsItemRanksItem[];
+  /** @nullable */
+  faceit: GetOwnGameData200ItemsItemFaceit;
 };
 
 export type GetOwnGameData200 = {
@@ -19846,6 +20162,185 @@ export type CreateMatchCard503Error = {
 
 export type CreateMatchCard503 = {
   error: CreateMatchCard503Error;
+};
+
+export type CreateCs2MatchCardBody = {
+  /** @pattern ^[A-Za-z0-9-]{1,64}(?:\.[2-9])?$ */
+  matchId: string;
+};
+
+export type CreateCs2MatchCard201Cs2MatchCard = {
+  matchId: string;
+  matchStartedAt: string;
+  card: Cs2MatchCard;
+};
+
+export type CreateCs2MatchCard201 = {
+  token: string;
+  expiresAt: string;
+  cs2MatchCard: CreateCs2MatchCard201Cs2MatchCard;
+};
+
+export type CreateCs2MatchCard400ErrorCode = typeof CreateCs2MatchCard400ErrorCode[keyof typeof CreateCs2MatchCard400ErrorCode];
+
+
+export const CreateCs2MatchCard400ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type CreateCs2MatchCard400Error = {
+  code: CreateCs2MatchCard400ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type CreateCs2MatchCard400 = {
+  error: CreateCs2MatchCard400Error;
+};
+
+export type CreateCs2MatchCard401ErrorCode = typeof CreateCs2MatchCard401ErrorCode[keyof typeof CreateCs2MatchCard401ErrorCode];
+
+
+export const CreateCs2MatchCard401ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type CreateCs2MatchCard401Error = {
+  code: CreateCs2MatchCard401ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type CreateCs2MatchCard401 = {
+  error: CreateCs2MatchCard401Error;
+};
+
+export type CreateCs2MatchCard403ErrorCode = typeof CreateCs2MatchCard403ErrorCode[keyof typeof CreateCs2MatchCard403ErrorCode];
+
+
+export const CreateCs2MatchCard403ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type CreateCs2MatchCard403Error = {
+  code: CreateCs2MatchCard403ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type CreateCs2MatchCard403 = {
+  error: CreateCs2MatchCard403Error;
+};
+
+export type CreateCs2MatchCard404ErrorCode = typeof CreateCs2MatchCard404ErrorCode[keyof typeof CreateCs2MatchCard404ErrorCode];
+
+
+export const CreateCs2MatchCard404ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type CreateCs2MatchCard404Error = {
+  code: CreateCs2MatchCard404ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type CreateCs2MatchCard404 = {
+  error: CreateCs2MatchCard404Error;
+};
+
+export type CreateCs2MatchCard429ErrorCode = typeof CreateCs2MatchCard429ErrorCode[keyof typeof CreateCs2MatchCard429ErrorCode];
+
+
+export const CreateCs2MatchCard429ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type CreateCs2MatchCard429Error = {
+  code: CreateCs2MatchCard429ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type CreateCs2MatchCard429 = {
+  error: CreateCs2MatchCard429Error;
+};
+
+export type CreateCs2MatchCard503ErrorCode = typeof CreateCs2MatchCard503ErrorCode[keyof typeof CreateCs2MatchCard503ErrorCode];
+
+
+export const CreateCs2MatchCard503ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type CreateCs2MatchCard503Error = {
+  code: CreateCs2MatchCard503ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type CreateCs2MatchCard503 = {
+  error: CreateCs2MatchCard503Error;
 };
 
 export type CreateSteamGameCardBody = {
@@ -20423,5 +20918,352 @@ export type GetSharedMatches429Error = {
 
 export type GetSharedMatches429 = {
   error: GetSharedMatches429Error;
+};
+
+export type GetUserCs2MatchesParams = {
+  /**
+   * @minLength 1
+   * @maxLength 64
+   */
+  linkId?: string;
+  /**
+   * @maxLength 512
+   * @pattern ^[A-Za-z0-9_-]+$
+   */
+  cursor?: string;
+  /**
+   * @minimum 1
+   * @maximum 50
+   */
+  limit?: number;
+};
+
+export type GetUserCs2Matches200ItemsItem = {
+  linkId: string;
+  card: Cs2MatchCard;
+};
+
+export type GetUserCs2Matches200Status = typeof GetUserCs2Matches200Status[keyof typeof GetUserCs2Matches200Status];
+
+
+export const GetUserCs2Matches200Status = {
+  ok: 'ok',
+  unavailable: 'unavailable',
+} as const;
+
+export type GetUserCs2Matches200 = {
+  items: GetUserCs2Matches200ItemsItem[];
+  /** @nullable */
+  nextCursor: string | null;
+  status: GetUserCs2Matches200Status;
+};
+
+export type GetUserCs2Matches400ErrorCode = typeof GetUserCs2Matches400ErrorCode[keyof typeof GetUserCs2Matches400ErrorCode];
+
+
+export const GetUserCs2Matches400ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type GetUserCs2Matches400Error = {
+  code: GetUserCs2Matches400ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type GetUserCs2Matches400 = {
+  error: GetUserCs2Matches400Error;
+};
+
+export type GetUserCs2Matches401ErrorCode = typeof GetUserCs2Matches401ErrorCode[keyof typeof GetUserCs2Matches401ErrorCode];
+
+
+export const GetUserCs2Matches401ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type GetUserCs2Matches401Error = {
+  code: GetUserCs2Matches401ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type GetUserCs2Matches401 = {
+  error: GetUserCs2Matches401Error;
+};
+
+export type GetUserCs2Matches403ErrorCode = typeof GetUserCs2Matches403ErrorCode[keyof typeof GetUserCs2Matches403ErrorCode];
+
+
+export const GetUserCs2Matches403ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type GetUserCs2Matches403Error = {
+  code: GetUserCs2Matches403ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type GetUserCs2Matches403 = {
+  error: GetUserCs2Matches403Error;
+};
+
+export type GetUserCs2Matches404ErrorCode = typeof GetUserCs2Matches404ErrorCode[keyof typeof GetUserCs2Matches404ErrorCode];
+
+
+export const GetUserCs2Matches404ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type GetUserCs2Matches404Error = {
+  code: GetUserCs2Matches404ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type GetUserCs2Matches404 = {
+  error: GetUserCs2Matches404Error;
+};
+
+export type GetUserCs2Matches429ErrorCode = typeof GetUserCs2Matches429ErrorCode[keyof typeof GetUserCs2Matches429ErrorCode];
+
+
+export const GetUserCs2Matches429ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type GetUserCs2Matches429Error = {
+  code: GetUserCs2Matches429ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type GetUserCs2Matches429 = {
+  error: GetUserCs2Matches429Error;
+};
+
+export type GetSharedCs2MatchesParams = {
+  /**
+   * @maxLength 512
+   * @pattern ^[A-Za-z0-9_-]+$
+   */
+  cursor?: string;
+  /**
+   * @minimum 1
+   * @maximum 50
+   */
+  limit?: number;
+};
+
+export type GetSharedCs2Matches200ItemsItem = {
+  matchId: string;
+  finishedAt: string;
+  /** @nullable */
+  sameTeam: boolean | null;
+  viewerCard: Cs2MatchCard;
+  targetCard: Cs2MatchCard;
+};
+
+export type GetSharedCs2Matches200Status = typeof GetSharedCs2Matches200Status[keyof typeof GetSharedCs2Matches200Status];
+
+
+export const GetSharedCs2Matches200Status = {
+  ok: 'ok',
+  unavailable: 'unavailable',
+} as const;
+
+export type GetSharedCs2Matches200 = {
+  items: GetSharedCs2Matches200ItemsItem[];
+  /** @nullable */
+  nextCursor: string | null;
+  status: GetSharedCs2Matches200Status;
+  total: number;
+  totalIsCapped: boolean;
+};
+
+export type GetSharedCs2Matches400ErrorCode = typeof GetSharedCs2Matches400ErrorCode[keyof typeof GetSharedCs2Matches400ErrorCode];
+
+
+export const GetSharedCs2Matches400ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type GetSharedCs2Matches400Error = {
+  code: GetSharedCs2Matches400ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type GetSharedCs2Matches400 = {
+  error: GetSharedCs2Matches400Error;
+};
+
+export type GetSharedCs2Matches401ErrorCode = typeof GetSharedCs2Matches401ErrorCode[keyof typeof GetSharedCs2Matches401ErrorCode];
+
+
+export const GetSharedCs2Matches401ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type GetSharedCs2Matches401Error = {
+  code: GetSharedCs2Matches401ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type GetSharedCs2Matches401 = {
+  error: GetSharedCs2Matches401Error;
+};
+
+export type GetSharedCs2Matches403ErrorCode = typeof GetSharedCs2Matches403ErrorCode[keyof typeof GetSharedCs2Matches403ErrorCode];
+
+
+export const GetSharedCs2Matches403ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type GetSharedCs2Matches403Error = {
+  code: GetSharedCs2Matches403ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type GetSharedCs2Matches403 = {
+  error: GetSharedCs2Matches403Error;
+};
+
+export type GetSharedCs2Matches404ErrorCode = typeof GetSharedCs2Matches404ErrorCode[keyof typeof GetSharedCs2Matches404ErrorCode];
+
+
+export const GetSharedCs2Matches404ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type GetSharedCs2Matches404Error = {
+  code: GetSharedCs2Matches404ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type GetSharedCs2Matches404 = {
+  error: GetSharedCs2Matches404Error;
+};
+
+export type GetSharedCs2Matches429ErrorCode = typeof GetSharedCs2Matches429ErrorCode[keyof typeof GetSharedCs2Matches429ErrorCode];
+
+
+export const GetSharedCs2Matches429ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type GetSharedCs2Matches429Error = {
+  code: GetSharedCs2Matches429ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type GetSharedCs2Matches429 = {
+  error: GetSharedCs2Matches429Error;
 };
 

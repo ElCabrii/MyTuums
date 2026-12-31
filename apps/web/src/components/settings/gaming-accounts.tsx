@@ -24,6 +24,7 @@ import {
   UnlinkButton,
   UnlinkDialog,
 } from "@/components/settings/account-row";
+import { StatsPageLink } from "@/components/stats-page-link";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -42,6 +43,7 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { localizeApiError } from "@/lib/api-error-message";
+import { CS2 } from "@/lib/cs2-match";
 import { localizeGamingError, refreshCooldownSeconds } from "@/lib/gaming-error";
 import { PROVIDER_NAMES, type LinkableProvider } from "@/lib/gaming-providers";
 import { lostToError } from "@/lib/load-error";
@@ -59,6 +61,11 @@ const PROVIDER_TEXTS = {
     link: () => m.settings_gaming_link_body_riot(),
     consent: () => m.settings_gaming_consent_riot(),
     unlink: () => m.settings_gaming_unlink_body_riot(),
+  },
+  faceit: {
+    link: () => m.settings_gaming_link_body_faceit(),
+    consent: () => m.settings_gaming_consent_faceit(),
+    unlink: () => m.settings_gaming_unlink_body_faceit(),
   },
 } satisfies Record<LinkableProvider, Record<"link" | "consent" | "unlink", () => string>>;
 
@@ -103,7 +110,7 @@ export function GamingAccounts() {
         }
       >
         {!isLost &&
-          (["steam", "riot"] as const).map((provider) => (
+          (["steam", "riot", "faceit"] as const).map((provider) => (
             <ProviderAccounts
               key={provider}
               provider={provider}
@@ -292,6 +299,7 @@ function useCooldown() {
 type Settings = Pick<
   GamingAccount,
   | "visibility"
+  | "showRanks"
   | "showLibrary"
   | "showMatches"
   | "publicStatsProfile"
@@ -318,6 +326,7 @@ function GamingAccountItem({
   const settings: Settings = { ...account, ...draft };
   const isChanged =
     settings.visibility !== account.visibility ||
+    settings.showRanks !== account.showRanks ||
     settings.showLibrary !== account.showLibrary ||
     settings.showMatches !== account.showMatches ||
     settings.publicStatsProfile !== account.publicStatsProfile ||
@@ -456,16 +465,33 @@ function GamingAccountItem({
           </>
         ) : (
           <>
+            {provider === "faceit" && (
+              <SettingSwitch
+                label={m.settings_gaming_level_label()}
+                hint={m.settings_gaming_level_hint()}
+                checked={settings.showRanks}
+                disabled={update.isPending}
+                onChange={(showRanks) => setDraft({ ...draft, showRanks })}
+              />
+            )}
             <SettingSwitch
               label={m.settings_gaming_matches_label()}
-              hint={m.settings_gaming_matches_hint()}
+              hint={
+                provider === "faceit"
+                  ? m.settings_gaming_matches_hint_faceit()
+                  : m.settings_gaming_matches_hint()
+              }
               checked={settings.showMatches}
               disabled={update.isPending}
               onChange={(showMatches) => setDraft({ ...draft, showMatches })}
             />
             <SettingSwitch
               label={m.settings_gaming_stats_label()}
-              hint={m.settings_gaming_stats_hint()}
+              hint={
+                provider === "faceit"
+                  ? m.settings_gaming_stats_hint_faceit()
+                  : m.settings_gaming_stats_hint()
+              }
               checked={settings.publicStatsProfile}
               disabled={update.isPending}
               onChange={(publicStatsProfile) => setDraft({ ...draft, publicStatsProfile })}
@@ -539,9 +565,15 @@ function GamingAccountItem({
 function PublicStatsLinks({ handle, linkId }: { handle: string; linkId: string }) {
   const gaming = useAtomValue(userGamingAtomFamily(handle));
   const account = gaming.data?.accounts.find((shown) => shown.linkId === linkId);
-  return account ? (
-    <RiotGames games={account.games.filter(({ publicPath }) => publicPath !== null)} />
-  ) : null;
+  if (!account) return null;
+  const { games, publicPath } = account;
+  return publicPath ? (
+    <p className="text-xs">
+      <StatsPageLink name={CS2} publicPath={publicPath} />
+    </p>
+  ) : (
+    <RiotGames games={games.filter((played) => played.publicPath !== null)} />
+  );
 }
 
 function SettingSwitch({

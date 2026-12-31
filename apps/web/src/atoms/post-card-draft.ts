@@ -1,7 +1,13 @@
 import { atom, type PrimitiveAtom } from "jotai";
 import { atomFamily } from "jotai-family";
-import { createMatchCard, createPost, createSteamGameCard } from "@/api/generated/api";
+import {
+  createCs2MatchCard,
+  createMatchCard,
+  createPost,
+  createSteamGameCard,
+} from "@/api/generated/api";
 import type {
+  CreateCs2MatchCard201,
   CreateMatchCard201,
   CreatePostBody,
   CreateSteamGameCard201,
@@ -10,12 +16,25 @@ import { isPostCardRefused } from "@/lib/gaming-error";
 import { store } from "@/lib/store";
 
 /**
- * The Riot match or the Steam game a draft shows, with the ten-minute token that lets a
- * post carry it. One of them at most: the API refuses both, so choosing one replaces the other.
+ * The Riot match, the CS2 match or the Steam game a draft shows, with the ten-minute token that
+ * lets a post carry it. One of them at most: the API refuses two, so choosing one replaces another.
  */
 export type PostCardDraft = { linkId: string; token: string } & (
-  | { matchCard: CreateMatchCard201["matchCard"]; steamGameCard?: undefined }
-  | { steamGameCard: CreateSteamGameCard201["steamGameCard"]; matchCard?: undefined }
+  | {
+      matchCard: CreateMatchCard201["matchCard"];
+      cs2MatchCard?: undefined;
+      steamGameCard?: undefined;
+    }
+  | {
+      cs2MatchCard: CreateCs2MatchCard201["cs2MatchCard"];
+      matchCard?: undefined;
+      steamGameCard?: undefined;
+    }
+  | {
+      steamGameCard: CreateSteamGameCard201["steamGameCard"];
+      matchCard?: undefined;
+      cs2MatchCard?: undefined;
+    }
 );
 
 /** One composer's card, in memory like its images. Keyed as `videoDraftAtomFamily` is. */
@@ -35,18 +54,22 @@ export function clearPostCardDrafts(): void {
   }
 }
 
-/** The token under the name `createPost` takes it by. */
-export const postCardToken = ({ matchCard, token }: PostCardDraft) =>
-  matchCard ? { matchCardToken: token } : { steamGameCardToken: token };
+/** The token under the name `createPost` takes it by: one name for both kinds of match. */
+export const postCardToken = ({ steamGameCard, token }: PostCardDraft) =>
+  steamGameCard ? { steamGameCardToken: token } : { matchCardToken: token };
 
 /** The same match or game, as its account holds it now. */
 async function renewed({
   linkId,
   matchCard,
+  cs2MatchCard,
   steamGameCard,
 }: PostCardDraft): Promise<PostCardDraft> {
   if (matchCard) {
     return { linkId, ...(await createMatchCard(linkId, { matchId: matchCard.matchId })) };
+  }
+  if (cs2MatchCard) {
+    return { linkId, ...(await createCs2MatchCard(linkId, { matchId: cs2MatchCard.matchId })) };
   }
   return { linkId, ...(await createSteamGameCard(linkId, { appId: steamGameCard.appId })) };
 }

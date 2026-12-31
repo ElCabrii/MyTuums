@@ -24,6 +24,7 @@ const item = (overrides: Partial<Item> = {}): Item => ({
   playtimeMinutes: 8_550,
   achievements: { unlocked: 12, total: 50 },
   ranks: [],
+  faceit: null,
   ...overrides,
 });
 
@@ -106,6 +107,34 @@ describe("GamePersonalAccounts", () => {
     expect(await renderItems(item({ playtimeMinutes: 0, achievements: null }))).toEqual([
       `Steam${m.game_accounts_in_library()}`,
     ]);
+  });
+
+  const faceitItem = (faceit: Item["faceit"]) =>
+    item({
+      linkId: "link-2",
+      provider: "faceit",
+      displayName: "gordon_cs",
+      playtimeMinutes: null,
+      achievements: null,
+      faceit,
+    });
+  const lifetime = { matches: 1_912, winRatePercent: 53, headshotPercent: 46, kdRatio: 1.12 };
+
+  it("shows a FACEIT level beside the Steam numbers", async () => {
+    const rows = await renderItems(
+      item({ achievements: null }),
+      faceitItem({ level: 8, elo: 1_642, region: "EU", lifetime }),
+    );
+    expect(rows).toEqual([
+      `Steam${m.steam_summary_playtime({ time: "142.5 hr" })}`,
+      `FACEIT${m.faceit_level({ level: 8 })}1,642 Elo`,
+    ]);
+  });
+
+  it("counts the matches of somebody who only plays on FACEIT, and says no play time", async () => {
+    expect(
+      await renderItems(faceitItem({ level: null, elo: null, region: null, lifetime })),
+    ).toEqual([`FACEIT${m.faceit_stat_matches()} 1,912`]);
   });
 
   it("goes stale with every change to a link, a new one included", () => {

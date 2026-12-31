@@ -81,6 +81,7 @@
     "dev:db:reset": "tsx scripts/reset-development.ts",
     "db:promote": "tsx scripts/admin.ts promote",
     "db:grant:founder": "tsx scripts/admin.ts founder",
+    "db:purge-faceit": "tsx scripts/purge-faceit.ts",
     "db:grant": "tsx scripts/grant.ts",
     "deploy:preview": "tsx scripts/deploy-preview.ts",
     "lint": "eslint .",

@@ -11,13 +11,14 @@ import {
 } from "@/atoms/post-card-draft";
 import { videoDraftAtomFamily } from "@/atoms/video-upload";
 import { PostComposer } from "@/components/post-composer";
-// The picker loads these two on demand. Loaded here, their compilation is not timed as part of a test.
+// The picker loads these on demand. Loaded here, their compilation is not timed as part of a test.
 import "@/components/composer-steam-games";
+import "@/components/cs2-matches";
 import "@/components/riot-matches";
 import { queryClient } from "@/lib/query-client";
 import { store } from "@/lib/store";
 import { m } from "@/paraglide/messages.js";
-import { lolMatch, postMatch } from "@/test/match-fixtures";
+import { cs2Match, lolMatch, postCs2Match, postMatch } from "@/test/match-fixtures";
 import { steamGame } from "@/test/steam-fixtures";
 import { installPostRest, postRest } from "@/test/post-rest";
 import { renderWithProviders } from "@/test/render";
@@ -32,7 +33,7 @@ vi.stubGlobal(
 );
 
 /** What the gaming routes answer in this file, and what they were asked. */
-let accounts: { linkId: string; provider: "steam" | "riot"; displayName: string }[];
+let accounts: { linkId: string; provider: "steam" | "riot" | "faceit"; displayName: string }[];
 let asked: string[];
 let mint: () => Promise<object>;
 let minted: { url: string; body: RequestInit["body"] }[];
@@ -45,6 +46,12 @@ installPostRest((url, { method, body }) => {
       items: [{ linkId: "link-1", card: lolMatch() }],
       nextCursor: null,
     });
+  if (url.includes("/me/gaming-accounts/cs2-matches"))
+    return Promise.resolve({
+      status: "ok",
+      items: [{ linkId: "link-4", card: cs2Match() }],
+      nextCursor: null,
+    });
   if (url.includes("/steam-library")) {
     asked.push(url);
     return Promise.resolve({
@@ -53,7 +60,7 @@ installPostRest((url, { method, body }) => {
       sync: { status: "ok", lastSyncedAt: null, nextRefreshAt: null },
     });
   }
-  if (method === "POST" && /\/(match|steam-game)-cards$/.test(url)) {
+  if (method === "POST" && /\/(match|cs2-match|steam-game)-cards$/.test(url)) {
     minted.push({ url, body });
     return mint();
   }
@@ -265,6 +272,40 @@ describe("a match in the composer", () => {
     await expect(publish()).rejects.toThrow(RestApiError);
     expect(minted).toEqual([]);
     expect(current()).toBe(left);
+  });
+});
+
+describe("a CS2 match in the composer", () => {
+  it("is chosen from its own list, travels as a match token, and is renewed once", async () => {
+    accounts = [RIOT, { linkId: "link-4", provider: "faceit", displayName: "gordon_cs" }];
+    mint = () =>
+      Promise.resolve({
+        token: `token-${minted.length}`,
+        expiresAt: "2026-12-26T00:10:00.000Z",
+        cs2MatchCard: postCs2Match(cs2Match()),
+      });
+    postRest.create.mockRejectedValueOnce(refused());
+    await renderComposer();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: m.composer_cs2_add() }));
+    const dialog = await screen.findByRole("dialog", { name: m.composer_cs2_add() });
+    await user.click(await within(dialog).findByRole("button", { name: /Mirage/ }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(screen.getByText("Mirage")).toBeInTheDocument();
+    // A link would leave the draft behind.
+    expect(screen.queryByRole("link", { name: new RegExp(m.faceit_view_match()) })).toBeNull();
+    expect(screen.getByText(m.composer_match_needs_body())).toBeInTheDocument();
+
+    await write(user, "Ace");
+    await user.click(publishButton());
+    await waitFor(() => expect(screen.queryByText("Mirage")).toBeNull());
+    expect(sentTokens()).toEqual(["token-1", "token-2"]);
+    expect(minted).toEqual(
+      Array.from({ length: 2 }, () => ({
+        url: "/api/v1/me/gaming-accounts/link-4/cs2-match-cards",
+        body: JSON.stringify({ matchId: "1-cs2" }),
+      })),
+    );
   });
 });
 

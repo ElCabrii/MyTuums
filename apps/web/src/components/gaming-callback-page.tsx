@@ -12,10 +12,13 @@ import { PROVIDER_NAMES, type LinkableProvider } from "@/lib/gaming-providers";
 import { m } from "@/paraglide/messages.js";
 import { cn } from "cn";
 
+const hasCode = ([name, value]: [string, string]) => name === "code" && value !== "";
+
 /** Whether one pair of the return address says that the person did sign in. */
 const CONFIRMATIONS = {
   steam: ([name, value]) => name === "openid.mode" && value === "id_res",
-  riot: ([name, value]) => name === "code" && value !== "",
+  riot: hasCode,
+  faceit: hasCode,
 } satisfies Record<LinkableProvider, (entry: [string, string]) => boolean>;
 
 /**
@@ -30,7 +33,7 @@ function readReturn(provider: LinkableProvider) {
 }
 
 /**
- * Finishes a sign-in at Steam or Riot, but only once the person confirms which
+ * Finishes a sign-in at Steam, Riot or FACEIT, but only once the person confirms which
  * MyTuums account gets it: a link opened by someone else, or a session planted by a
  * sibling subdomain, would otherwise attach the gaming account silently.
  */

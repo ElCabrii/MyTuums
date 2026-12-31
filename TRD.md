@@ -85,7 +85,7 @@ See CONTEXT.md and docs/architecture.md for detailed boundaries.
   optional Service Binding (`GAMING_API`), outside any transaction and with a timeout per method. No other
   route calls it, `POST /api/v1/posts` included. In an outage profiles list the accounts without their data, the
   match lists and both gaming answers of a game's page answer 200 with `status: "unavailable"`, and the Steam library, `match-cards` and `steam-game-cards` answer 503.
-  Steam and Riot link through the same two routes (`link-attempts`, `link-completions`), each with its own consent.
+  Steam, Riot and FACEIT link through the same two routes (`link-attempts`, `link-completions`), each with its own consent.
   Core vendors Contract `1.7.0` (`packages/gaming-contract`): Riot in `beginLink` and `linkAccount`, an account's
   `games[]`, `endedLinkIds` in `reconcileLinks`, and `listRecentMatches`, `getMatchCard` (with `matchStartedAt`) and
   `getSharedMatches`. Core uses all of it; a Gaming without the last three counts as an outage.
@@ -103,14 +103,21 @@ achievements }], total, totalIsCapped }`, at most 12, most played first, with th
   ignores it, so Core checks the `appId` of the answer.
   Since `1.6.0` it knows the provider `chesscom` and the optional `chess` of an account. Core's answers may hold
   `provider: "chesscom"`; linking it is still refused (400), its numbers are not read, and the web shows nothing of it.
-  Since `1.7.0` it knows `faceit` in the same way: `provider: "faceit"` in Core's answers, listed and unlinked like any other
-  account, refused (400) for linking and not shown on the web. The optional `faceit` of an account and of `getGameData`, and
-  the optional `listCs2Matches`, `getCs2MatchCard` and `getSharedCs2Matches`, are in the contract, but Core does not use them yet.
+  Since `1.7.0` it knows `faceit`, the proof `faceit_oauth` (with the `issuer` FACEIT returns) and CS2 matches. An account in
+  `GET /api/v1/users/{username}/gaming` answers `showsLevel`, `faceit: { level, elo, region, lifetime } | null` and `publicPath`,
+  and an own item of a game's page `faceit` for Counter-Strike 2. `PATCH` takes `showRanks`, which decides whether others see the
+  level and numbers, `showMatches` and `publicStatsProfile`. `GET /api/v1/me/gaming-accounts/cs2-matches` and
+  `GET /api/v1/users/{username}/gaming/cs2-matches` and `/shared-cs2-matches` list matches as the Riot routes do; a Gaming without
+  these methods counts as an outage. Until Gaming opens FACEIT (`FACEIT_LINKING_STATUS`), starting a link answers 400 `PROVIDER_DISABLED`.
 - A match in a post: `POST /api/v1/me/gaming-accounts/{linkId}/match-cards` with `{ matchId }` fetches the card and
   answers `{ token, expiresAt, matchCard }`. The token is HMAC-SHA256 over the user, the link, the card and an expiry
   ten minutes later, signed with `APPEAL_TOKEN_SECRET` under the purpose `match-card`. `POST /api/v1/posts` takes it as
   `matchCardToken`, beside a text or images and never with a video. Every answer that holds a post has
   `matchCard: { version, game, matchId, matchStartedAt, card } | null`.
+  A CS2 match goes the same way through `POST /api/v1/me/gaming-accounts/{linkId}/cs2-match-cards`, which answers `cs2MatchCard`
+  instead, with a token `POST /api/v1/posts` takes as the same `matchCardToken`. Every answer that holds a post has
+  `cs2MatchCard: { matchId, matchStartedAt, card } | null` beside `matchCard`, at most one of them set: a separate field, so that
+  a native client of an earlier version keeps reading every post.
 - A Steam game in a post: `POST /api/v1/me/gaming-accounts/{linkId}/steam-game-cards` with `{ appId }` answers
   `{ token, expiresAt, steamGameCard }` in the same way, under the purpose `steam-game-card`. `POST /api/v1/posts` takes
   it as `steamGameCardToken`, under the same rules, and never with a `matchCardToken`. Every answer that holds a post has
@@ -166,7 +173,8 @@ the change. That table has no foreign key, so an unlink survives the account.
 `0020_steam_achievements`) are the separate consent to Steam achievements and the setting
 at once: on while set. A CHECK keeps both or neither, and only on a Steam link.
 Migration `0025_chesscom_provider` lets `provider` be `chesscom` in the first two tables; nothing writes it yet.
-Migration `0027_faceit_provider` does the same for `faceit`.
+Migration `0027_faceit_provider` does the same for `faceit`, which can be linked. `show_ranks` (default true) is
+whether others see a FACEIT account's level and numbers; nothing reads it for another provider.
 `game_pages_consented_at` and `game_pages_consent_version` (nullable, migration
 `0021_game_pages_consent`) are the same for being shown to followers on game pages. Core
 alone applies that one, so changing it raises no revision and queues nothing.
@@ -174,9 +182,8 @@ alone applies that one, so changing it raises no revision and queues nothing.
 `post_match_card` (migration `0019_post_match_card`) holds the match a post
 shows, at most one per post: `post_id` (key), `link_id`, `version`, `game`, `match_id`,
 `match_started_at`, `card` (JSON) and `created_at`. Today that is a Riot match (`lol` or `tft`), as
-`version` 1. Since migration `0027_faceit_provider`, `game` may also be `cs2`, for a CS2 map from FACEIT as
-`version` 2, with the end of the map in `match_started_at`; nothing writes one yet, and Core shows a post
-that has one without its card. A `BEFORE UPDATE` trigger refuses every change. The row is deleted with its link (an unlink, an
+`version` 1, or a CS2 map from FACEIT (`cs2`, since migration `0027_faceit_provider`) as `version` 2, with the
+end of the map in `match_started_at`. A `BEFORE UPDATE` trigger refuses every change. The row is deleted with its link (an unlink, an
 opt-out in Gaming, the account purge), when its post is deleted or becomes a tombstone
 (trigger on `post.deleted_at`), and 13 months after the match by the daily pruning
 Workflow. The post stays. A moderator's removal, which can be undone, keeps it but hides
@@ -258,9 +265,11 @@ Follow TESTING_STRATEGY.md. Verify UI changes in a browser.
 
 ## Decisions log
 
+2026-12-30 — FACEIT, wave 2, Core (step C2): a person links a FACEIT account with its own consent, shows its level, Elo, numbers and CS2 matches, and posts a match (owner approved) — MyTuums asks FACEIT for `openid` alone, so it learns no address, name or birthday. A CS2 match in a post is version 2 of `post_match_card`, without a migration. The API answers it as a new nullable `cs2MatchCard`, not as another shape of `matchCard`: a union would break the generated Swift, Kotlin and Rust clients of earlier versions. FACEIT is named in text only, without its logo or level icons. If FACEIT ends the access, `pnpm db:purge-faceit` empties Core first and Gaming second (docs/operations.md), because Core's daily link check refuses to act on a Gaming database that looks wiped. The rollback floor stays `0.19.0` — rejected: a second token field for `createPost`; the FACEIT scopes `email` and `profile`; removing `faceit` rows by hand.
+
 2026-12-30 — FACEIT, wave 1: Core accepts the provider `faceit` in what it reads and shows nothing of it, while linking stays refused, and `0.19.0` is the rollback floor while any FACEIT link exists (owner approved) — the order and the reason of Chess.com's wave 1: an older release refuses a whole Gaming answer that names a provider it does not know, so a person's Steam and Riot cards would lose their data too. This is contract `1.7.0`, migration `0027_faceit_provider`, the REST response enum and the web. `0.19.0` is the first release with that migration. Closing FACEIT's sign-in does not lower the floor, because the links remain (docs/operations.md). The widened response enum is again a break for `oasdiff`, accepted with the `api-breaking` label because the generated clients accept unknown values — rejected: Gaming before Core; the provider together with its sign-in in one release.
 
-2026-12-30 — `post_match_card` will also hold CS2 maps, as version 2 with `game = 'cs2'` and the end of the map in `match_started_at` (owner approved) — the triggers, the cascade from the link, the 13 months and the signed tokens stay in one place, and FACEIT gives no start for a map. Migration `0027` widens the CHECK now, so wave 2 needs no migration; a release that does not know version 2 shows the post without its card — rejected: a second table, with its own triggers, indexes and retention.
+2026-12-30 — `post_match_card` also holds CS2 maps, as version 2 with `game = 'cs2'` and the end of the map in `match_started_at` (owner approved) — the triggers, the cascade from the link, the 13 months and the signed tokens stay in one place, and FACEIT gives no start for a map. Migration `0027` widens the CHECK now, so wave 2 needs no migration; a release that does not know version 2 shows the post without its card — rejected: a second table, with its own triggers, indexes and retention.
 
 2026-12-30 — FACEIT CS2 will be linked, shown and posted despite section 5.4 of FACEIT's Developer Terms (v2.0.1), a risk the owner accepts (owner approved) — the section restricts storing and showing FACEIT's content. From wave 2 on, MyTuums keeps a linked player's own numbers and matches for up to 13 months and copies a chosen one into a post. FACEIT has not approved this and can end the access at any time, so `purge-faceit`, which removes everything of FACEIT's, ships in wave 2, before anyone can link. Wave 1 stores and shows nothing of FACEIT's. The full entry is in MyTuums-Gaming's TRD — rejected: level and Elo only, without matches.
 

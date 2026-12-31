@@ -3,7 +3,7 @@ import type { LinkCardView } from "../../link-card.js";
 import type { PostAttachment } from "../../post-media.js";
 import type { createPost } from "../../post-service.js";
 import type { getThread, listPosts, RankingMetadata } from "../../posts.js";
-import { wirePostMatchCard } from "../match-card.js";
+import { wirePostCs2MatchCard, wirePostMatchCard } from "../match-card.js";
 import { wirePostSteamGameCard } from "../steam-game-card.js";
 import { wireUserCard } from "../user-card.js";
 
@@ -32,9 +32,13 @@ export function wireAttachment(attachment: PostAttachment) {
     : wire;
 }
 
+/** One stored card, under the name of its kind: a client reads only the shapes it knows. */
 function wireStoredMatchCard(stored: PostMatchCard | null) {
-  const matchCard = readPostMatchCard(stored);
-  return matchCard && wirePostMatchCard(matchCard);
+  const card = readPostMatchCard(stored);
+  return {
+    matchCard: card?.version === 1 ? wirePostMatchCard(card) : null,
+    cs2MatchCard: card?.version === 2 ? wirePostCs2MatchCard(card) : null,
+  };
 }
 
 type CreatedPost = Awaited<ReturnType<typeof createPost>>;
@@ -55,7 +59,7 @@ function wirePostFields(item: ReadPost | CreatedPost) {
     parentId: item.parentId,
     quotedPostId: item.quotedPostId,
     attachments: item.attachments.map(wireAttachment),
-    matchCard: wireStoredMatchCard(item.matchCard),
+    ...wireStoredMatchCard(item.matchCard),
     steamGameCard: item.steamGameCard && wirePostSteamGameCard(item.steamGameCard),
     author: wireUserCard(item.author),
     likeCount: item.likeCount,
@@ -91,7 +95,7 @@ export function wirePost(item: ReadPost) {
           deleted: item.quoted.deleted,
           removedReason: item.quoted.removedReason,
           attachments: item.quoted.attachments.map(wireAttachment),
-          matchCard: wireStoredMatchCard(item.quoted.matchCard),
+          ...wireStoredMatchCard(item.quoted.matchCard),
           steamGameCard:
             item.quoted.steamGameCard && wirePostSteamGameCard(item.quoted.steamGameCard),
           author: wireUserCard(item.quoted.author),

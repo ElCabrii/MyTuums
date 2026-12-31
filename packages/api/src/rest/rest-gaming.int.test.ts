@@ -13,7 +13,7 @@ import {
 import type { GamingInternalService } from "@my-tuums/gaming-contract";
 import { z } from "zod";
 import { base64Url, codeChallengeOf } from "../native-auth.js";
-import { fakeGaming } from "../testing/gaming.js";
+import { FACEIT_ACCOUNT, fakeGaming } from "../testing/gaming.js";
 import { createTestUser, freshSessionFor, truncateAll, type TestUser } from "../testing/harness.js";
 import { waitForBlocked } from "../testing/locks.js";
 import { jsonRequest, restRequest } from "../testing/rest.js";
@@ -24,7 +24,9 @@ import {
   gamingAccountsPageSchema,
   gamingLinkAttemptSchema,
   ownGameDataSchema,
+  recentCs2MatchesPageSchema,
   recentMatchesPageSchema,
+  sharedCs2MatchesPageSchema,
   sharedMatchesPageSchema,
   steamLibraryPageSchema,
   userGamingSchema,
@@ -421,22 +423,19 @@ describe("linking", () => {
     expect(await attempts()).toEqual([]);
   });
 
-  it.each(["chesscom", "faceit"])(
-    "refuses to link %s, which answers may already hold",
-    async (provider) => {
-      const account = await createTestUser();
-      const { service, calls } = fakeGaming();
-      const response = await restRequest(
-        `${ACCOUNTS}/link-attempts`,
-        jsonRequest("POST", { provider, consent: true }),
-        account,
-        { gaming: service },
-      );
-      expect(response.status).toBe(400);
-      expect(calls).toEqual([]);
-      expect(await attempts()).toEqual([]);
-    },
-  );
+  it("refuses to link chesscom, which answers may already hold", async () => {
+    const account = await createTestUser();
+    const { service, calls } = fakeGaming();
+    const response = await restRequest(
+      `${ACCOUNTS}/link-attempts`,
+      jsonRequest("POST", { provider: "chesscom", consent: true }),
+      account,
+      { gaming: service },
+    );
+    expect(response.status).toBe(400);
+    expect(calls).toEqual([]);
+    expect(await attempts()).toEqual([]);
+  });
 });
 
 describe("linking a Riot account", () => {
@@ -548,18 +547,15 @@ describe("linking a Riot account", () => {
     expect(await attempts()).toEqual([]);
   });
 
-  it.each(["chesscom", "faceit"])(
-    "ends a %s sign-in that a rolled-back release left, before Gaming sees its code as Riot's",
-    async (provider) => {
-      const account = await createTestUser();
-      const { service, calls, input } = await startRiot(account);
-      await db.execute(sql`update gaming_link_attempt set provider = ${provider}`);
-      const response = await complete(account, service, input.state, [["code", CODE]]);
-      expect(await refusal(response)).toMatchObject({ status: 400, reason: "PROOF_INVALID" });
-      expect(calls.map(({ method }) => method)).toEqual(["beginLink"]);
-      expect(await attempts()).toEqual([]);
-    },
-  );
+  it("ends a chesscom sign-in that a rolled-back release left, before Gaming sees its code as Riot's", async () => {
+    const account = await createTestUser();
+    const { service, calls, input } = await startRiot(account);
+    await db.execute(sql`update gaming_link_attempt set provider = 'chesscom'`);
+    const response = await complete(account, service, input.state, [["code", CODE]]);
+    expect(await refusal(response)).toMatchObject({ status: 400, reason: "PROOF_INVALID" });
+    expect(calls.map(({ method }) => method)).toEqual(["beginLink"]);
+    expect(await attempts()).toEqual([]);
+  });
 
   it("publishes nothing when Gaming refuses the code", async () => {
     const account = await createTestUser();
@@ -570,6 +566,104 @@ describe("linking a Riot account", () => {
     expect(await refusal(refused)).toMatchObject({ status: 400, reason: "PROOF_INVALID" });
     expect(await attempts()).toEqual([]);
     expect(await db.select().from(userGamingAccount)).toEqual([]);
+  });
+});
+
+describe("linking a FACEIT account", () => {
+  const returnTo = `${webOrigin}/settings/gaming/callback/faceit`;
+  const ISSUER = "https://api.faceit.com/auth";
+
+  /** Starts a FACEIT sign-in and keeps what Gaming was asked. */
+  async function startFaceit(account: TestUser) {
+    const begun: Parameters<GamingInternalService["beginLink"]>[1][] = [];
+    const proofs: Parameters<GamingInternalService["linkAccount"]>[1][] = [];
+    const defaults = fakeGaming().service;
+    const { service, calls } = fakeGaming({
+      beginLink: (call, input) => {
+        begun.push(input);
+        return defaults.beginLink(call, input);
+      },
+      linkAccount: (call, input) => {
+        proofs.push(input);
+        return defaults.linkAccount(call, input);
+      },
+    });
+    const response = await restRequest(
+      `${ACCOUNTS}/link-attempts`,
+      jsonRequest("POST", { provider: "faceit", consent: true }),
+      account,
+      { gaming: service },
+    );
+    expect(response.status).toBe(201);
+    return { service, calls, proofs, input: begun[0] };
+  }
+
+  it("passes on the code and who FACEIT says it is, records the consent, and starts private", async () => {
+    const account = await createTestUser();
+    const { service, proofs, input } = await startFaceit(account);
+    expect(input).toMatchObject({ provider: "faceit", returnTo });
+
+    const response = await complete(account, service, input.state, [
+      ["code", "one-use"],
+      ["iss", ISSUER],
+    ]);
+    expect(response.status).toBe(200);
+    expect(gamingAccountSchema.parse(await response.json())).toMatchObject({
+      provider: "faceit",
+      displayName: "gordon_cs",
+      visibility: "only_me",
+      showMatches: false,
+      publicStatsProfile: false,
+    });
+    const [{ proof }] = proofs;
+    if (proof.kind !== "faceit_oauth") throw new Error("not a FACEIT proof");
+    const { codeVerifier, ...sent } = proof;
+    expect(sent).toEqual({
+      kind: "faceit_oauth",
+      code: "one-use",
+      nonce: input.nonce,
+      redirectUri: returnTo,
+      issuer: ISSUER,
+    });
+    expect(await codeChallengeOf(codeVerifier)).toBe(input.codeChallenge);
+    expect(await db.select().from(userGamingAccount)).toMatchObject([
+      { consentVersion: "2026-12-30.1" },
+    ]);
+  });
+
+  it("leaves a missing issuer for Gaming to judge", async () => {
+    const account = await createTestUser();
+    const { service, proofs, input } = await startFaceit(account);
+    expect((await complete(account, service, input.state, [["code", "one-use"]])).status).toBe(200);
+    expect(proofs[0]?.proof).not.toHaveProperty("issuer");
+  });
+
+  it.each([
+    ["refused at FACEIT", [["error", "access_denied"]]],
+    [
+      "with a repeated issuer",
+      [
+        ["code", "one-use"],
+        ["iss", ISSUER],
+        ["iss", "https://elsewhere.test"],
+      ],
+    ],
+    [
+      "with an issuer over the contract's bound",
+      [
+        ["code", "one-use"],
+        ["iss", "i".repeat(257)],
+      ],
+    ],
+  ])("ends a sign-in %s before Gaming sees it", async (_case, entries) => {
+    const account = await createTestUser();
+    const { service, calls, input } = await startFaceit(account);
+    expect(await refusal(await complete(account, service, input.state, entries))).toMatchObject({
+      status: 400,
+      reason: "PROOF_INVALID",
+    });
+    expect(calls.map(({ method }) => method)).toEqual(["beginLink"]);
+    expect(await attempts()).toEqual([]);
   });
 });
 
@@ -617,7 +711,10 @@ describe("managing a link", () => {
   it("turns achievements on and off with the consent itself, and only for Steam", async () => {
     const owner = await createTestUser();
     const linkId = await seedLink(owner);
-    const riot = await seedLink(owner, { provider: "riot" });
+    const others = [
+      await seedLink(owner, { provider: "riot" }),
+      await seedLink(owner, { provider: "faceit" }),
+    ];
     // Nothing but the queue tells Gaming: a call from here could overtake a ban's revision.
     const { service, calls } = fakeGaming();
     const patch = (link: string, body: { syncAchievements: boolean; visibility?: string }) =>
@@ -656,16 +753,18 @@ describe("managing a link", () => {
       payload: { syncAchievements: false },
     });
 
-    for (const syncAchievements of [true, false]) {
-      const refused = await patch(riot, { syncAchievements, visibility: "everyone" });
-      expect(await refusal(refused)).toMatchObject({ status: 400, code: "BAD_REQUEST" });
+    for (const other of others) {
+      for (const syncAchievements of [true, false]) {
+        const refused = await patch(other, { syncAchievements, visibility: "everyone" });
+        expect(await refusal(refused)).toMatchObject({ status: 400, code: "BAD_REQUEST" });
+      }
+      expect(await consentOf(other)).toEqual(none);
+      expect(await intentOf(other)).toMatchObject({ revision: 1 });
+      const list = await restRequest(ACCOUNTS, {}, owner);
+      expect(gamingAccountsPageSchema.parse(await list.json()).items).toContainEqual(
+        expect.objectContaining({ linkId: other, visibility: "only_me", syncAchievements: false }),
+      );
     }
-    expect(await consentOf(riot)).toEqual(none);
-    expect(await intentOf(riot)).toMatchObject({ revision: 1 });
-    const list = await restRequest(ACCOUNTS, {}, owner);
-    expect(gamingAccountsPageSchema.parse(await list.json()).items).toContainEqual(
-      expect.objectContaining({ linkId: riot, visibility: "only_me", syncAchievements: false }),
-    );
     expect(calls).toEqual([]);
   });
 
@@ -673,6 +772,7 @@ describe("managing a link", () => {
     const owner = await createTestUser();
     const linkId = await seedLink(owner);
     const riot = await seedLink(owner, { provider: "riot" });
+    const faceit = await seedLink(owner, { provider: "faceit" });
     const { service, calls } = fakeGaming();
     const patch = (link: string, showOnGamePages: boolean) =>
       restRequest(`${ACCOUNTS}/${link}`, jsonRequest("PATCH", { showOnGamePages }), owner, {
@@ -710,16 +810,19 @@ describe("managing a link", () => {
     expect(gamingAccountsPageSchema.parse(await list.json()).items).toMatchObject([
       { linkId, showOnGamePages: true },
       { linkId: riot, showOnGamePages: false },
+      { linkId: faceit, showOnGamePages: false },
     ]);
 
     expect(await saved(false)).toBe(false);
     expect(await consentOf(linkId)).toEqual(none);
-    for (const showOnGamePages of [true, false])
-      expect(await refusal(await patch(riot, showOnGamePages))).toMatchObject({
-        status: 400,
-        code: "BAD_REQUEST",
-      });
-    expect(await consentOf(riot)).toEqual(none);
+    for (const other of [riot, faceit]) {
+      for (const showOnGamePages of [true, false])
+        expect(await refusal(await patch(other, showOnGamePages))).toMatchObject({
+          status: 400,
+          code: "BAD_REQUEST",
+        });
+      expect(await consentOf(other)).toEqual(none);
+    }
     expect(await intentOf(linkId)).toMatchObject({ revision: 1 });
     expect(calls).toEqual([]);
   });
@@ -836,8 +939,11 @@ describe("a profile's gaming accounts", () => {
       displayName: "Gordon",
       showsLibrary: false,
       showsMatches: false,
+      showsLevel: false,
       steam: null,
+      faceit: null,
       sync: null,
+      publicPath: null,
       games: [],
     });
     const counts = { steam: { gameCount: 2, totalPlaytimeMinutes: 90 }, showsLibrary: true };
@@ -884,8 +990,11 @@ describe("a profile's gaming accounts", () => {
       displayName: "Faker#KR1",
       showsLibrary: false,
       showsMatches: false,
+      showsLevel: false,
       steam: null,
+      faceit: null,
       sync: null,
+      publicPath: null,
       games: [played],
     });
     expect(await card(owner)).toMatchObject({ showsLibrary: false, showsMatches: true });
@@ -897,12 +1006,19 @@ describe("a profile's gaming accounts", () => {
     });
   });
 
-  it.each([
-    {
-      provider: "chesscom" as const,
-      displayName: "gordon_plays",
-      data: {
-        chess: {
+  it("keeps a Steam card whole beside a chesscom account, which shows its name only and can be unlinked", async () => {
+    const owner = await createTestUser();
+    const steam = await seedLink(owner, { showLibrary: true });
+    const provider = "chesscom" as const;
+    const displayName = "gordon_plays";
+    const other = await seedLink(owner, { provider, showLibrary: true, showMatches: true });
+    const { service } = fakeGaming();
+    const gaming: GamingInternalService = {
+      ...service,
+      getUserGamingSummary: async (call, input) => {
+        const answer = await service.getUserGamingSummary(call, input);
+        if (!answer.ok) return answer;
+        const chess = {
           title: null,
           league: "Wood",
           rapid: { current: 1512, best: 1600, wins: 3, losses: 2, draws: 1 },
@@ -911,76 +1027,113 @@ describe("a profile's gaming accounts", () => {
           daily: null,
           puzzleHighest: null,
           puzzleRushBest: null,
-        },
+        };
+        const accounts = answer.data.accounts.map((account) =>
+          account.linkId === other
+            ? { ...account, provider, displayName, steam: null, chess }
+            : account,
+        );
+        return { ok: true, data: { accounts } };
       },
-    },
-    {
-      provider: "faceit" as const,
+    };
+    const answer = userGamingSchema.parse(await (await readGaming(owner, owner, gaming)).json());
+    expect(answer.status).toBe("ok");
+    expect(answer.accounts).toHaveLength(2);
+    expect(answer.accounts.find(({ linkId }) => linkId === steam)).toMatchObject({
+      provider: "steam",
+      showsLibrary: true,
+      steam: { gameCount: 2 },
+    });
+    expect(answer.accounts.find(({ linkId }) => linkId === other)).toEqual({
+      linkId: other,
+      provider,
+      displayName,
+      showsLibrary: false,
+      showsMatches: false,
+      showsLevel: false,
+      steam: null,
+      faceit: null,
+      sync: null,
+      publicPath: null,
+      games: [],
+    });
+
+    const list = async () =>
+      gamingAccountsPageSchema.parse(await (await restRequest(ACCOUNTS, {}, owner)).json()).items;
+    expect((await list()).find(({ linkId }) => linkId === other)).toMatchObject({
+      provider,
+      displayName,
+      syncAchievements: false,
+    });
+
+    const removed = await restRequest(`${ACCOUNTS}/${other}`, { method: "DELETE" }, owner, {
+      gaming,
+    });
+    expect(await removed.json()).toEqual({ removed: true });
+    expect(await intentOf(other)).toMatchObject({ desiredState: "unlinked" });
+    expect((await list()).map(({ linkId }) => linkId)).toEqual([steam]);
+  });
+
+  it("shows a FACEIT account's level, matches and public page each only while its owner allows it", async () => {
+    const [owner, viewer] = await Promise.all([createTestUser(), createTestUser()]);
+    const linkId = await seedLink(owner, {
+      provider: "faceit",
+      visibility: "everyone",
+      showRanks: false,
+    });
+    const synced = { status: "ok", lastSyncedAt: null, nextRefreshAt: null } as const;
+    const publicPath = "/cs2/gordon_cs";
+    // Gaming's own answer never hides anything: it may not have heard of a change yet.
+    const { service } = fakeGaming({
+      getUserGamingSummary: () =>
+        Promise.resolve({
+          ok: true,
+          data: {
+            accounts: [
+              {
+                linkId,
+                provider: "faceit",
+                displayName: "gordon_cs",
+                publicPath,
+                steam: null,
+                topRanks: [],
+                sync: synced,
+                faceit: FACEIT_ACCOUNT,
+              },
+            ],
+          },
+        }),
+    });
+    const card = async (account: TestUser) =>
+      userGamingSchema.parse(await (await readGaming(account, owner, service)).json()).accounts[0];
+
+    const hidden = {
+      linkId,
+      provider: "faceit",
       displayName: "gordon_cs",
-      data: {
-        faceit: {
-          level: 7,
-          elo: 1450,
-          region: "EU",
-          lifetime: { matches: 120, winRatePercent: 52, headshotPercent: 44, kdRatio: 1.34 },
-        },
-      },
-    },
-  ])(
-    "keeps a Steam card whole beside a $provider account, which shows its name only and can be unlinked",
-    async ({ provider, displayName, data }) => {
-      const owner = await createTestUser();
-      const steam = await seedLink(owner, { showLibrary: true });
-      const other = await seedLink(owner, { provider, showLibrary: true, showMatches: true });
-      const { service } = fakeGaming();
-      const gaming: GamingInternalService = {
-        ...service,
-        getUserGamingSummary: async (call, input) => {
-          const answer = await service.getUserGamingSummary(call, input);
-          if (!answer.ok) return answer;
-          const accounts = answer.data.accounts.map((account) =>
-            account.linkId === other
-              ? { ...account, provider, displayName, steam: null, ...data }
-              : account,
-          );
-          return { ok: true, data: { accounts } };
-        },
-      };
-      const answer = userGamingSchema.parse(await (await readGaming(owner, owner, gaming)).json());
-      expect(answer.status).toBe("ok");
-      expect(answer.accounts).toHaveLength(2);
-      expect(answer.accounts.find(({ linkId }) => linkId === steam)).toMatchObject({
-        provider: "steam",
-        showsLibrary: true,
-        steam: { gameCount: 2 },
-      });
-      expect(answer.accounts.find(({ linkId }) => linkId === other)).toEqual({
-        linkId: other,
-        provider,
-        displayName,
-        showsLibrary: false,
-        showsMatches: false,
-        steam: null,
-        sync: null,
-        games: [],
-      });
+      showsLibrary: false,
+      showsMatches: false,
+      showsLevel: false,
+      steam: null,
+      faceit: null,
+      sync: null,
+      publicPath: null,
+      games: [],
+    };
+    const level = { showsLevel: true, faceit: FACEIT_ACCOUNT, sync: synced };
+    expect(await card(viewer)).toEqual(hidden);
+    expect(await card(owner)).toEqual({ ...hidden, ...level, showsMatches: true });
 
-      const list = async () =>
-        gamingAccountsPageSchema.parse(await (await restRequest(ACCOUNTS, {}, owner)).json()).items;
-      expect((await list()).find(({ linkId }) => linkId === other)).toMatchObject({
-        provider,
-        displayName,
-        syncAchievements: false,
-      });
-
-      const removed = await restRequest(`${ACCOUNTS}/${other}`, { method: "DELETE" }, owner, {
-        gaming,
-      });
-      expect(await removed.json()).toEqual({ removed: true });
-      expect(await intentOf(other)).toMatchObject({ desiredState: "unlinked" });
-      expect((await list()).map(({ linkId }) => linkId)).toEqual([steam]);
-    },
-  );
+    for (const [setting, shown] of [
+      [{ showRanks: true }, level],
+      [{ showMatches: true }, { showsMatches: true, sync: synced }],
+      [{ publicStatsProfile: true }, { publicPath }],
+    ] as const) {
+      const none = { showRanks: false, showMatches: false, publicStatsProfile: false };
+      await db.update(userGamingAccount).set({ ...none, ...setting });
+      expect(await card(viewer)).toEqual({ ...hidden, ...shown });
+    }
+  });
 
   it("saves the name Gaming answers with for each link, without queueing anything for Gaming", async () => {
     const [owner, viewer] = await Promise.all([createTestUser(), createTestUser()]);
@@ -1042,8 +1195,11 @@ describe("a profile's gaming accounts", () => {
           displayName: "Stored name",
           showsLibrary: true,
           showsMatches: false,
+          showsLevel: false,
           steam: null,
+          faceit: null,
           sync: null,
+          publicPath: null,
           games: [],
         },
       ],
@@ -1160,8 +1316,8 @@ describe("a Steam library", () => {
 
 describe("a game's page", () => {
   const PATH = `${ACCOUNTS}/games/half-life`;
-  const read = async (account: TestUser, gaming?: GamingInternalService) => {
-    const response = await restRequest(PATH, {}, account, { gaming });
+  const read = async (account: TestUser, gaming?: GamingInternalService, path = PATH) => {
+    const response = await restRequest(path, {}, account, { gaming });
     expect(response.status).toBe(200);
     return ownGameDataSchema.parse(await response.json());
   };
@@ -1191,7 +1347,7 @@ describe("a game's page", () => {
       },
     });
 
-    const steam = { provider: "steam", ...counted };
+    const steam = { provider: "steam", ...counted, faceit: null };
     expect(await read(owner, service)).toEqual({
       status: "ok",
       items: [
@@ -1200,6 +1356,55 @@ describe("a game's page", () => {
       ],
     });
     expect(asked).toEqual([{ linkIds: [first, second, without], igdbId: 231 }]);
+  });
+
+  it("adds FACEIT accounts for Counter-Strike 2, and never asks about them for another game", async () => {
+    const [both, faceitOnly] = await Promise.all([createTestUser(), createTestUser()]);
+    await seedGame();
+    await db.insert(game).values({
+      igdbId: 242_408,
+      slug: "counter-strike-2",
+      hashtagKey: "counterstrike2",
+      name: "Counter-Strike 2",
+    });
+    const steam = await seedLink(both, { createdAt: new Date("2026-01-01") });
+    const settings = { provider: "faceit", showRanks: false } as const;
+    const links = [await seedLink(both, settings), await seedLink(faceitOnly, settings)];
+    const asked: string[][] = [];
+    const { service } = fakeGaming({
+      getGameData: (_call, { linkIds }) => {
+        asked.push(linkIds);
+        const items = linkIds.map((linkId) =>
+          links.includes(linkId)
+            ? {
+                linkId,
+                playtimeMinutes: null,
+                achievements: null,
+                ranks: [],
+                faceit: FACEIT_ACCOUNT,
+              }
+            : { linkId, ...counted },
+        );
+        return Promise.resolve({ ok: true, data: { items } });
+      },
+    });
+    const cs2 = `${ACCOUNTS}/games/counter-strike-2`;
+    const faceit = {
+      provider: "faceit",
+      displayName: "Stored name",
+      playtimeMinutes: null,
+      achievements: null,
+      ranks: [],
+      faceit: FACEIT_ACCOUNT,
+    };
+    expect((await read(both, service, cs2)).items).toEqual([
+      expect.objectContaining({ linkId: steam, playtimeMinutes: 90, faceit: null }),
+      { ...faceit, linkId: links[0] },
+    ]);
+    expect((await read(faceitOnly, service, cs2)).items).toEqual([{ ...faceit, linkId: links[1] }]);
+    expect((await read(both, service)).items).toHaveLength(1);
+    expect(await read(faceitOnly, service)).toEqual({ status: "ok", items: [] });
+    expect(asked).toEqual([[steam, links[0]], [links[1]], [steam]]);
   });
 
   it("asks Gaming nothing for a visitor, an unknown game, or without a Steam account", async () => {
@@ -1303,7 +1508,8 @@ describe("the people someone follows on a game's page", () => {
     await person({ visibility: "only_me" });
     await person({ showLibrary: false });
     await person({ gamePagesConsentedAt: null, gamePagesConsentVersion: null });
-    await person({ provider: "riot", gamePagesConsentedAt: null, gamePagesConsentVersion: null });
+    for (const provider of ["riot", "faceit"] as const)
+      await person({ provider, gamePagesConsentedAt: null, gamePagesConsentVersion: null });
     await person({ visibility: "everyone" }, false);
     const pending = await person({}, false);
     await db.insert(followRequest).values({ requesterId: viewer.id, targetId: pending.account.id });
@@ -1620,5 +1826,123 @@ describe("Riot matches", () => {
       listRecentMatches: () => Promise.resolve({ ok: false, error: { code: "BAD_CURSOR" } }),
     });
     expect((await read(viewer, `${ACCOUNTS}/matches?cursor=old`, service)).status).toBe(400);
+  });
+});
+
+describe("CS2 matches", () => {
+  const read = (viewer: TestUser, path: string, gaming?: GamingInternalService) =>
+    restRequest(path, {}, viewer, { gaming });
+  const OWN = `${ACCOUNTS}/cs2-matches`;
+  const of = (owner: TestUser, list: "cs2-matches" | "shared-cs2-matches") =>
+    `/api/v1/users/${owner.session.user.username}/gaming/${list}`;
+  const LISTS = ["cs2-matches", "shared-cs2-matches"] as const;
+
+  it("asks Gaming only about FACEIT links whose matches this viewer may see", async () => {
+    const [owner, viewer] = await Promise.all([createTestUser(), createTestUser()]);
+    const mine = await seedLink(viewer, { provider: "faceit" });
+    await seedLink(viewer, { provider: "riot" });
+    const open = { provider: "faceit", visibility: "everyone", showMatches: true } as const;
+    const shown = await seedLink(owner, open);
+    // Its matches kept back; hidden; and other providers that show theirs.
+    const kept = await seedLink(owner, { ...open, showMatches: false });
+    const hidden = await seedLink(owner, { ...open, visibility: "only_me" });
+    const riot = await seedLink(owner, { ...open, provider: "riot" });
+    await seedLink(owner, { ...open, provider: "steam" });
+    const asked: object[] = [];
+    const defaults = fakeGaming().service;
+    const { service } = fakeGaming({
+      listCs2Matches: (call, input) => {
+        asked.push({ ...input, linkIds: [...input.linkIds].sort() });
+        return defaults.listCs2Matches?.(call, input) ?? Promise.reject(new Error("missing"));
+      },
+      getSharedCs2Matches: (call, input) => {
+        asked.push(input);
+        return defaults.getSharedCs2Matches?.(call, input) ?? Promise.reject(new Error("missing"));
+      },
+    });
+
+    const recent = recentCs2MatchesPageSchema.parse(
+      await (await read(viewer, `${of(owner, "cs2-matches")}?limit=5`, service)).json(),
+    );
+    expect(recent).toMatchObject({
+      status: "ok",
+      items: [{ linkId: shown, card: { map: "de_mirage", result: "win", adr: 88.4 } }],
+      nextCursor: "next",
+    });
+    const shared = sharedCs2MatchesPageSchema.parse(
+      await (await read(viewer, of(owner, "shared-cs2-matches"), service)).json(),
+    );
+    expect(shared).toMatchObject({
+      status: "ok",
+      items: [{ sameTeam: false, viewerCard: { result: "win" }, targetCard: { result: "loss" } }],
+      total: 1,
+    });
+    expect((await read(owner, of(owner, "cs2-matches"), service)).status).toBe(200);
+    expect((await read(owner, `${OWN}?linkId=${kept}`, service)).status).toBe(200);
+    const expected = [
+      { linkIds: [shown], limit: 5 },
+      { viewerLinkIds: [mine], targetLinkIds: [shown], limit: 10 },
+      { linkIds: [shown, kept, hidden].sort(), limit: 10 },
+      { linkIds: [kept], limit: 10 },
+    ];
+    expect(asked).toEqual(expected);
+
+    // Neither provider's lists take the other's link.
+    for (const path of [`${OWN}?linkId=${riot}`, `${ACCOUNTS}/matches?linkId=${kept}`])
+      expect(await (await read(owner, path, service)).json(), path).toMatchObject({ items: [] });
+    for (const linkId of [hidden, kept, riot, mine]) {
+      const page = await read(viewer, `${of(owner, "cs2-matches")}?linkId=${linkId}`, service);
+      expect(await page.json()).toEqual({ status: "ok", items: [], nextCursor: null });
+    }
+    expect(asked).toEqual(expected);
+  });
+
+  it("never calls Gaming for a private or blocking profile", async () => {
+    const [owner, viewer] = await Promise.all([createTestUser(), createTestUser()]);
+    const { service, calls } = fakeGaming();
+    for (const account of [owner, viewer])
+      await seedLink(account, { provider: "faceit", visibility: "everyone", showMatches: true });
+    const expectHidden = async () => {
+      for (const list of LISTS)
+        expect((await read(viewer, of(owner, list), service)).status, list).toBe(404);
+    };
+    await db.update(user).set({ isPrivate: true }).where(eq(user.id, owner.id));
+    await expectHidden();
+    await db.update(user).set({ isPrivate: false }).where(eq(user.id, owner.id));
+    await db.insert(userBlock).values({ blockerId: owner.id, blockedId: viewer.id });
+    await expectHidden();
+    expect(calls).toEqual([]);
+  });
+
+  it("answers an empty page that says so while Gaming is down or older", async () => {
+    const [owner, viewer] = await Promise.all([createTestUser(), createTestUser()]);
+    for (const account of [owner, viewer])
+      await seedLink(account, { provider: "faceit", visibility: "everyone", showMatches: true });
+    const down = () => Promise.reject(new Error("down"));
+    // A Gaming deployed before contract 1.7.0 has neither method.
+    const older = {
+      ...fakeGaming().service,
+      listCs2Matches: undefined,
+      getSharedCs2Matches: undefined,
+    };
+    for (const gaming of [
+      undefined,
+      older,
+      fakeGaming({ listCs2Matches: down, getSharedCs2Matches: down }).service,
+    ]) {
+      for (const path of [OWN, ...LISTS.map((list) => of(owner, list))]) {
+        const response = await read(viewer, path, gaming);
+        expect(response.status).toBe(200);
+        expect(await response.json()).toMatchObject({
+          status: "unavailable",
+          items: [],
+          nextCursor: null,
+        });
+      }
+    }
+    const { service } = fakeGaming({
+      listCs2Matches: () => Promise.resolve({ ok: false, error: { code: "BAD_CURSOR" } }),
+    });
+    expect((await read(viewer, `${OWN}?cursor=old`, service)).status).toBe(400);
   });
 });

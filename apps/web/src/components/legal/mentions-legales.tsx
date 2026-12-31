@@ -63,6 +63,7 @@ export function MentionsLegales() {
       </p>
       <RiotDisclaimer />
       <p>{m.legal_notice_steam()}</p>
+      <p>{m.legal_notice_faceit()}</p>
 
       <h2>{m.legal_notice_s5_title()}</h2>
       <p>

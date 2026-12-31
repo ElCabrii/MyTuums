@@ -10,6 +10,7 @@ import {
 import { toast } from "sonner";
 import {
   completeGamingLink,
+  createCs2MatchCard,
   createMatchCard,
   createSteamGameCard,
   getOwnGameData,
@@ -21,6 +22,7 @@ import {
 } from "@/api/generated/api";
 import type {
   CompleteGamingLinkBody,
+  CreateCs2MatchCard201,
   CreateMatchCard201,
   CreateSteamGameCard201,
   GetOwnGameData200,
@@ -35,12 +37,14 @@ import type {
 import { protectedProductReadyAtom } from "@/atoms/query-readiness";
 import { POST_CACHE_KEYS } from "@/lib/post-cache";
 import {
+  cs2MatchesQueryOptions,
   followedGamePlayersQueryOptions,
   gamingAccountsQueryOptions,
   isOwnGameDataKey,
   isUserGamingKey,
   matchesQueryOptions,
   ownGameDataQueryOptions,
+  sharedCs2MatchesQueryOptions,
   sharedMatchesQueryOptions,
   steamLibraryQueryOptions,
   userGamingQueryOptions,
@@ -224,6 +228,29 @@ export function sharedMatchesAtomFamily({ username, game }: SharedMatchesQuery) 
   return sharedMatchesFamily(JSON.stringify({ username, game }));
 }
 
+type Cs2MatchesQuery = Pick<MatchListQuery, "username" | "linkId">;
+
+const cs2MatchesFamily = atomFamily((key: string) =>
+  atomWithInfiniteQuery((get) => ({
+    // SAFETY: `cs2MatchesAtomFamily` is the only writer of these keys.
+    ...cs2MatchesQueryOptions(JSON.parse(key) as Cs2MatchesQuery),
+    enabled: get(protectedProductReadyAtom),
+  })),
+);
+
+/** The CS2 matches of a profile, or the viewer's own, page by page. */
+export function cs2MatchesAtomFamily({ username, linkId }: Cs2MatchesQuery) {
+  return cs2MatchesFamily(JSON.stringify({ username, linkId }));
+}
+
+/** The CS2 matches the viewer and a profile's owner were both in, page by page. */
+export const sharedCs2MatchesAtomFamily = atomFamily((username: string) =>
+  atomWithInfiniteQuery((get) => ({
+    ...sharedCs2MatchesQueryOptions(username),
+    enabled: get(protectedProductReadyAtom),
+  })),
+);
+
 function refetchProfiles(queryClient: QueryClient): void {
   void queryClient.invalidateQueries({ predicate: ({ queryKey }) => isUserGamingKey(queryKey) });
 }
@@ -360,6 +387,15 @@ export const createMatchCardAtom = atomWithMutation<
   mutationFn: ({ linkId, matchId }) => createMatchCard(linkId, { matchId }),
 }));
 
+/** The same for one own CS2 match. */
+export const createCs2MatchCardAtom = atomWithMutation<
+  CreateCs2MatchCard201,
+  { linkId: string; matchId: string },
+  Error
+>(() => ({
+  mutationFn: ({ linkId, matchId }) => createCs2MatchCard(linkId, { matchId }),
+}));
+
 /** The same for one game of an own Steam account. */
 export const createSteamGameCardAtom = atomWithMutation<
   CreateSteamGameCard201,
@@ -379,4 +415,7 @@ export function clearGamingFamilies(): void {
   for (const key of steamLibraryFamily.getParams()) steamLibraryFamily.remove(key);
   for (const key of matchesFamily.getParams()) matchesFamily.remove(key);
   for (const key of sharedMatchesFamily.getParams()) sharedMatchesFamily.remove(key);
+  for (const key of cs2MatchesFamily.getParams()) cs2MatchesFamily.remove(key);
+  for (const username of sharedCs2MatchesAtomFamily.getParams())
+    sharedCs2MatchesAtomFamily.remove(username);
 }

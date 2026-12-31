@@ -49,6 +49,8 @@ fun main(args: Array<String>) {
     check(post.content == "hello" && post.parentId == null && post.videoId == null, "kotlin: a post without optional parts")
     val card = post.matchCard?.card
     check(card?.unit?.name == "Ahri" && card.placement == null, "kotlin: the match a post shows")
+    val cs2 = post.cs2MatchCard?.card
+    check(cs2?.map == "de_mirage" && cs2.adr == null, "kotlin: the CS2 match a post shows")
     val steam = post.steamGameCard
     check(steam?.name == "Half-Life" && steam.achievements == null && steam.game == null, "kotlin: the Steam game a post shows")
     val reply = PostsApi(base).createPost("reply", parentId = post.id)
