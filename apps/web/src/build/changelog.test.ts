@@ -53,14 +53,18 @@ describe("parseChangelogSource", () => {
     expect(parseChangelogSource(source, "test.md")).toEqual(expected);
   });
 
-  it.each(["---\nanounce: true\n---\nNotes", "---\nannounce: yes\n---\nNotes", "---\nNotes"])(
-    "rejects a header it does not understand: %j",
-    (source) => {
-      expect(() => parseChangelogSource(source, "test.md")).toThrow(
-        "test.md has invalid frontmatter",
-      );
-    },
-  );
+  it.each([
+    "---\nanounce: true\n---\nNotes",
+    "---\nannounce: yes\n---\nNotes",
+    "---\nNotes",
+    "\n---\nannounce: true\n---\nNotes",
+    "\uFEFF---\nannounce: true\n---\nNotes",
+    "--- \nannounce: true\n---\nNotes",
+  ])("rejects a header it does not understand: %j", (source) => {
+    expect(() => parseChangelogSource(source, "test.md")).toThrow(
+      "test.md has invalid frontmatter",
+    );
+  });
 });
 
 describe("loadBuiltChangelog", () => {
@@ -93,7 +97,6 @@ describe("loadBuiltChangelog", () => {
       current: {
         version: "0.20.1",
         notes: { en: "<p>Notes 0.20.1 en</p>\n", fr: "<p>Notes 0.20.1 fr</p>\n" },
-        announced: false,
       },
       latestAnnounced: {
         version: "0.20.0",
@@ -108,7 +111,7 @@ describe("loadBuiltChangelog", () => {
 
     for (const version of ["0.5.0", "0.6.0"]) {
       expect(loadBuiltChangelog(directory, version)).toEqual({
-        current: { version, notes: null, announced: false },
+        current: { version, notes: null },
         latestAnnounced: null,
       });
     }

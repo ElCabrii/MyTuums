@@ -4,6 +4,7 @@ import { useSetAtom } from "jotai";
 import { changelogOpenAtom } from "@/atoms/changelog";
 import type { BuiltChangelog } from "@/build/changelog";
 import { m } from "@/paraglide/messages.js";
+import { APP_CHANGELOG } from "@/lib/app-version";
 import { AnalyticsPreferencesButton } from "@/components/analytics-consent";
 import { LazyErrorBoundary } from "@/components/lazy-error-boundary";
 
@@ -21,11 +22,7 @@ const localeMenuPlaceholder = <span aria-hidden="true" className="inline-flex h-
  * The site-wide footer: wordmark, copyright, legal links, and the lazy-loaded
  * locale switcher. Rendered by `__root.tsx` on every route, signed in or not.
  */
-export function Footer({
-  changelog: { current } = __APP_CHANGELOG__,
-}: {
-  changelog?: BuiltChangelog;
-}) {
+export function Footer({ changelog: { current } = APP_CHANGELOG }: { changelog?: BuiltChangelog }) {
   const openChangelog = useSetAtom(changelogOpenAtom);
 
   return (

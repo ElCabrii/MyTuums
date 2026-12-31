@@ -924,7 +924,8 @@ isolated persistent bucket; preview and production each bind their own bucket.
   everything else; the French text of `/mentions-legales` is the legally
   authoritative filing.
 - Each release carries English and French release notes. The version in the
-  footer opens the running release's notes, signed in or out.
+  footer opens the running release's notes, signed in or out. Closing them
+  counts as having seen that release when signed in.
 - A release marked as announced also opens its notes by itself, once per
   device, for a signed-in person whose device has seen an older version. Quiet
   releases after it do not hide it. A signed-in person's new device records the

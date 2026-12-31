@@ -47,7 +47,7 @@ const base = () => ({
     // the single source of truth for the bundle.
     __APP_VERSION__: JSON.stringify("0.0.0"),
     __APP_CHANGELOG__: JSON.stringify({
-      current: { version: "0.0.0", notes: null, announced: false },
+      current: { version: "0.0.0", notes: null },
       latestAnnounced: null,
     }),
   },

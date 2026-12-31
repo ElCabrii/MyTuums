@@ -19,7 +19,6 @@ const CHANGELOG: BuiltChangelog = {
   current: {
     version: "0.20.1",
     notes: { en: "<p>Small fixes</p>", fr: "<p>Petites corrections</p>" },
-    announced: false,
   },
   latestAnnounced: {
     version: "0.20.0",
@@ -97,7 +96,7 @@ describe("the footer version", () => {
     ["signed out", false, null],
     ["signed in", true, "0.21.0"],
   ])(
-    "opens the running release's notes %s and records nothing",
+    "opens the running release's notes %s and keeps what is stored",
     async (_case, signedInAs, seen) => {
       const user = userEvent.setup();
       await renderApp(seen, { signedInAs });
@@ -116,12 +115,34 @@ describe("the footer version", () => {
     },
   );
 
+  it("counts as seen once a signed-in person closes the notes", async () => {
+    const user = userEvent.setup();
+    // Outdated consent holds the announcement back, so the footer comes first.
+    await renderApp("0.19.0", { signedInAs: { legalVersion: "2020-01-01" } });
+
+    await user.click(versionButton());
+    await user.click(await screen.findByRole("button", { name: m.changelog_dialog_dismiss() }));
+
+    expect(localStorage.getItem(STORAGE_KEY)).toBe('"0.20.1"');
+  });
+
+  it("closes its notes when the page changes", async () => {
+    const user = userEvent.setup();
+    const { router } = await renderApp(null, { initialPath: "/login" });
+    await user.click(versionButton());
+    await screen.findByRole("dialog");
+
+    await act(() => router.navigate({ to: "/privacy" }));
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  });
+
   it("is plain text for a release without notes", async () => {
     await renderApp(
       null,
       {},
       {
-        current: { version: "0.20.1", notes: null, announced: false },
+        current: { version: "0.20.1", notes: null },
         latestAnnounced: null,
       },
     );

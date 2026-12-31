@@ -1,3 +1,5 @@
+import type { BuiltChangelog } from "@/build/changelog";
+
 export type AppStage = "alpha" | "beta" | null;
 
 /**
@@ -23,6 +25,13 @@ export function appStage(version: string): AppStage {
 
 /** The version string baked into this bundle (see vite.config.ts `define`). */
 export const APP_VERSION: string = __APP_VERSION__;
+
+/**
+ * The release notes baked into this bundle. Read them here only: `define` pastes
+ * the whole text at every mention. Not in `lib/changelog.ts`, which Vite's own
+ * config loads before the constant exists.
+ */
+export const APP_CHANGELOG: BuiltChangelog = __APP_CHANGELOG__;
 
 /** The header tag for this build: "alpha", "beta", or nothing when stable. */
 export const APP_STAGE: AppStage = appStage(APP_VERSION);

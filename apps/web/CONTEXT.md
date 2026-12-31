@@ -388,7 +388,8 @@ app's build from the same origin.
   older version, after the mandatory legal-consent dialog. A signed-in device with
   nothing stored records the running version silently; signed-out visits store
   nothing. The footer's version opens `current` through `changelogOpenAtom` for
-  everyone and records nothing. `seenChangelogVersionAtom` reads storage again
+  everyone; closing it records `current` when signed in, and a route change closes
+  it without recording. `seenChangelogVersionAtom` reads storage again
   before it writes, so an older tab never overwrites a newer seen version.
 - **Exactly one effect owns each redirect.** Auth pages call
   `useRedirectWhenSignedIn` and never navigate on success themselves;

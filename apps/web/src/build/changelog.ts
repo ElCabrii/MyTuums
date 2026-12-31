@@ -12,7 +12,6 @@ export interface BuiltChangelog {
   readonly current: {
     readonly version: string;
     readonly notes: ReleaseNotes | null;
-    readonly announced: boolean;
   };
   /** The newest release up to the running one marked `announce: true`: what pops up. */
   readonly latestAnnounced: { readonly version: string; readonly notes: ReleaseNotes } | null;
@@ -52,7 +51,8 @@ const FRONTMATTER_PATTERN = /^---\r?\n(?:announce: (true|false)\r?\n)?---(?:\r?\
 
 /** Splits the optional `announce` header from the notes; anything else in it fails the build. */
 export function parseChangelogSource(source: string, sourceName: string) {
-  if (!/^---\r?\n/.test(source)) return { announce: false, body: source };
+  // Loose on purpose: a header with a stray space, blank line or BOM must fail, not get published.
+  if (!/^\s*---/.test(source)) return { announce: false, body: source };
 
   const match = FRONTMATTER_PATTERN.exec(source);
   if (!match) {
@@ -108,5 +108,6 @@ export function loadBuiltChangelog(directory: string, version: string): BuiltCha
     }
   }
 
-  return { current: loadRelease(directory, version), latestAnnounced };
+  const { notes } = loadRelease(directory, version);
+  return { current: { version, notes }, latestAnnounced };
 }

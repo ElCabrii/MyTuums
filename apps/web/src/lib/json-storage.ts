@@ -12,7 +12,7 @@ import { createJSONStorage } from "jotai/utils";
  * in-memory behaviour and the atom simply doesn't persist.
  *
  * A browser that blocks storage throws on access instead, and `getOnInit` reads
- * while the module loads: the probe turns that into the same in-memory behaviour.
+ * while the module loads: the probe turns that into in-memory behaviour, until the atom remounts.
  */
 export function jsonStorage() {
   return createJSONStorage(() => {

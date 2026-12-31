@@ -1,5 +1,6 @@
 import { ResponsiveDialogContent } from "@/components/responsive-dialog-content";
 import { useEffect } from "react";
+import { useLocation } from "@tanstack/react-router";
 import { useAtom, useAtomValue } from "jotai";
 import { changelogOpenAtom, seenChangelogVersionAtom } from "@/atoms/changelog";
 import { legalConsentRequiredAtom } from "@/atoms/legal-consent";
@@ -14,6 +15,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { APP_CHANGELOG } from "@/lib/app-version";
 import { shouldShowChangelog } from "@/lib/changelog";
 import { m } from "@/paraglide/messages.js";
 import { getLocale } from "@/paraglide/runtime.js";
@@ -24,7 +26,7 @@ import { getLocale } from "@/paraglide/runtime.js";
  * version opens the running release's notes on demand.
  */
 export function ChangelogDialog({
-  changelog: { current, latestAnnounced } = __APP_CHANGELOG__,
+  changelog: { current, latestAnnounced } = APP_CHANGELOG,
 }: {
   changelog?: BuiltChangelog;
 }) {
@@ -32,10 +34,15 @@ export function ChangelogDialog({
   const [seenVersion, markSeen] = useAtom(seenChangelogVersionAtom);
   const signedIn = useAtomValue(isSignedInAtom);
   const legalConsentRequired = useAtomValue(legalConsentRequiredAtom);
+  const { pathname } = useLocation();
 
   useEffect(() => {
     if (signedIn && seenVersion === null) markSeen(current.version);
   }, [current.version, markSeen, seenVersion, signedIn]);
+
+  // Leaving the page closes the requested notes, so they never cover the next
+  // one or the legal gate.
+  useEffect(() => () => setRequested(false), [pathname, setRequested]);
 
   // Two dialogs, so neither changes its text while it fades out.
   return (
@@ -57,7 +64,11 @@ export function ChangelogDialog({
           version={current.version}
           notes={current.notes}
           open={requested}
-          onClose={() => setRequested(false)}
+          onClose={() => {
+            setRequested(false);
+            // Read here, they need no popup later. Signed-out visits store nothing.
+            if (signedIn) markSeen(current.version);
+          }}
         />
       )}
     </>
