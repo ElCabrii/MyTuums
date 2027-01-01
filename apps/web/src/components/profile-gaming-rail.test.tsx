@@ -824,6 +824,17 @@ describe("Dota2AccountCard", () => {
     expect(within(await findRail()).getAllByRole("listitem")).toHaveLength(1);
   });
 
+  it.each([
+    ["the owner", "viewer-1", 2],
+    ["nobody else", "user-2", 1],
+  ])("stays on the profile for %s during an outage", async (_name, id, cards) => {
+    await renderProfile(
+      { status: "unavailable", accounts: [dota2({ dota2: null, sync: null, steam: null })] },
+      { id },
+    );
+    expect(within(await findRail()).getAllByRole("listitem")).toHaveLength(cards);
+  });
+
   it("opens its own matches, not the library, and keeps them through an outage", async () => {
     riotAnswers["dota2-matches"] = page({ linkId: "link-1", card: dota2Match() });
     const rendered = await renderProfile({ status: "ok", accounts: [dota2()] });

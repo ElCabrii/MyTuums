@@ -819,7 +819,7 @@ link there, before the flag is `live` in production.
 If Valve ends our access, or the feature is withdrawn, no purge script is needed. Every step on a hosted environment needs the
 owner's go-ahead.
 
-1. Set `DOTA2_STATUS=coming-soon` on the Gaming Workers that have it and deploy. Nothing is read or shown from then on.
+1. Set `DOTA2_STATUS=coming-soon` on the Gaming Workers that have it and deploy. Nothing is read or shown from then on, except matches already in posts.
 2. In Core's database, withdraw every consent:
 
    ```sql
