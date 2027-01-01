@@ -15,7 +15,7 @@ type Fixtures = {
   analyticsRefusal: void;
   /** Most specs share Alice, so without this a fast machine spends her minute's read budget. */
   freshBudgets: void;
-  /** Release-note journeys opt in to the fresh-device popup. */
+  /** Release-note journeys opt in to a device that has seen no version yet. */
   showReleaseNotes: boolean;
   releaseNotesSeen: void;
 };

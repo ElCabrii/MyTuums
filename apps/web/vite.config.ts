@@ -47,7 +47,7 @@ export default defineConfig({
     // deliberately does not load this file.
     __APP_VERSION__: JSON.stringify(pkg.version),
     // Release notes are repository-owned Markdown, compiled here so the
-    // browser ships neither a parser nor notes from any other version.
+    // browser ships no parser, and only the running and latest announced notes.
     __APP_CHANGELOG__: JSON.stringify(changelog),
   },
   plugins: [

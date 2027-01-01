@@ -54,8 +54,8 @@ interface ImportMeta {
  */
 declare const __APP_VERSION__: string;
 
-/** The current release's build-rendered Markdown, selected by device locale. */
-declare const __APP_CHANGELOG__: Readonly<Record<"en" | "fr", string | null>>;
+/** The build-rendered release notes: the running release's, and the latest announced ones. */
+declare const __APP_CHANGELOG__: import("./build/changelog").BuiltChangelog;
 
 /**
  * `gifenc` (issue #201) ships no types of its own and has none published to

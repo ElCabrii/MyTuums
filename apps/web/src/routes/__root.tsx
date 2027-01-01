@@ -137,8 +137,9 @@ function RootLayout() {
             documents itself. Duplicating half of that here would let the two
             drift. */}
         <LegalConsentDialog />
-        {/* Informational release notes yield to the mandatory legal gate, then
-            remember dismissal per device. The dialog owns that decision. */}
+        {/* Announced release notes pop up for signed-in people only, yield to the
+            mandatory legal gate, then remember dismissal per device. The
+            footer's version opens them too. The dialog owns that decision. */}
         <ChangelogDialog />
         {/* This controller owns both the non-blocking consent banner and GA's
             lifecycle. With no build-time measurement id it renders nothing

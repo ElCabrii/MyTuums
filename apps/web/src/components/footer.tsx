@@ -1,7 +1,10 @@
 import { lazy, Suspense } from "react";
 import { Link } from "@tanstack/react-router";
+import { useSetAtom } from "jotai";
+import { changelogOpenAtom } from "@/atoms/changelog";
+import type { BuiltChangelog } from "@/build/changelog";
 import { m } from "@/paraglide/messages.js";
-import { APP_VERSION } from "@/lib/app-version";
+import { APP_CHANGELOG } from "@/lib/app-version";
 import { AnalyticsPreferencesButton } from "@/components/analytics-consent";
 import { LazyErrorBoundary } from "@/components/lazy-error-boundary";
 
@@ -19,7 +22,9 @@ const localeMenuPlaceholder = <span aria-hidden="true" className="inline-flex h-
  * The site-wide footer: wordmark, copyright, legal links, and the lazy-loaded
  * locale switcher. Rendered by `__root.tsx` on every route, signed in or not.
  */
-export function Footer() {
+export function Footer({ changelog: { current } = APP_CHANGELOG }: { changelog?: BuiltChangelog }) {
+  const openChangelog = useSetAtom(changelogOpenAtom);
+
   return (
     <footer className="bg-background mt-auto w-full border-t py-6 md:py-8">
       <div className="text-muted-foreground flex w-full flex-col items-start justify-between gap-4 px-4 text-sm sm:px-8 md:flex-row md:items-center">
@@ -32,7 +37,18 @@ export function Footer() {
             className="h-5 w-auto"
           />
           <span className="text-foreground font-semibold">MyTuums</span>
-          <span className="text-xs">{`v${APP_VERSION}`}</span>
+          {current.notes ? (
+            <button
+              type="button"
+              className="hover:text-foreground focus-visible:ring-ring rounded-sm py-1 text-xs outline-none hover:underline focus-visible:ring-2"
+              aria-label={m.changelog_dialog_title({ version: current.version })}
+              onClick={() => openChangelog(true)}
+            >
+              {`v${current.version}`}
+            </button>
+          ) : (
+            <span className="text-xs">{`v${current.version}`}</span>
+          )}
           <span className="min-w-0 break-words">
             {m.footer_copyright({ year: String(new Date().getFullYear()) })}
           </span>
