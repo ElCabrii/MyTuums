@@ -15,6 +15,7 @@ import { db } from "./runtime.js";
 const TOKEN_FIELDS = {
   matchCard: "matchCardToken",
   cs2MatchCard: "matchCardToken",
+  dota2MatchCard: "matchCardToken",
   steamGameCard: "steamGameCardToken",
 };
 type Field = keyof typeof TOKEN_FIELDS;

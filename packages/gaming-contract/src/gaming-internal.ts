@@ -1,5 +1,6 @@
 import * as z from "zod";
 import { cs2MatchCardDtoSchema, cs2MatchIdSchema, sharedCs2MatchDtoSchema } from "./cs2.js";
+import { dota2MatchCardDtoSchema, dota2MatchIdSchema, sharedDota2MatchDtoSchema } from "./dota2.js";
 import {
   accountGameDataDtoSchema,
   gamingAccountDtoSchema,
@@ -127,6 +128,8 @@ export const gamingInternalContract = {
       syncLibrary: z.boolean(),
       /** Since 1.2.0, Steam only. False deletes the stored counts; absent changes nothing. */
       syncAchievements: z.boolean().optional(),
+      /** Since 1.8.0, Steam only. False deletes the stored matches; absent changes nothing. */
+      syncDota2: z.boolean().optional(),
       paused: z.boolean(),
     }),
     z.object({ appliedRevision: revision }),
@@ -239,6 +242,30 @@ export const gamingInternalPhase1bContract = {
       limit: pageLimit,
     }),
     pageSchema(sharedCs2MatchDtoSchema).extend({
+      total: z.int().nonnegative(),
+      totalIsCapped: z.boolean(),
+    }),
+    ["BAD_CURSOR"],
+  ),
+  /** The three below since 1.8.0: Dota 2 on Steam, by the rules of the CS2 ones above. */
+  listDota2Matches: rpcMethod(
+    z.object({ linkIds, cursor: cursorSchema.optional(), limit: pageLimit }),
+    pageSchema(dota2MatchCardDtoSchema.extend({ linkId: opaqueIdSchema })),
+    ["BAD_CURSOR"],
+  ),
+  getDota2MatchCard: rpcMethod(
+    z.object({ linkId: opaqueIdSchema, matchId: dota2MatchIdSchema }),
+    dota2MatchCardDtoSchema,
+    ["NOT_FOUND"],
+  ),
+  getSharedDota2Matches: rpcMethod(
+    z.object({
+      viewerLinkIds: linkIds,
+      targetLinkIds: linkIds,
+      cursor: cursorSchema.optional(),
+      limit: pageLimit,
+    }),
+    pageSchema(sharedDota2MatchDtoSchema).extend({
       total: z.int().nonnegative(),
       totalIsCapped: z.boolean(),
     }),

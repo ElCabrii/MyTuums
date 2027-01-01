@@ -135,6 +135,7 @@ type CoreLink = {
   revision: number;
   publicProfile: boolean;
   syncAchievements: boolean;
+  syncDota2: boolean;
   paused: boolean;
 };
 
@@ -148,13 +149,14 @@ async function checkSettings(
   gaming: GamingClient,
   after: string | undefined,
 ): Promise<GamingReconcileStep> {
-  // `paused` as the trigger of 0020 computes it, and committed together with `revision`.
+  // `paused` as the trigger of 0028 computes it, and committed together with `revision`.
   const links = await withDb((db) =>
     runSql<CoreLink>(
       db,
       sql`select link.link_id as "linkId", link.revision,
           link.public_stats_profile as "publicProfile",
           link.achievements_consented_at is not null as "syncAchievements",
+          link.dota2_consented_at is not null as "syncDota2",
           owner.banned or owner.deletion_requested_at is not null as paused
         from user_gaming_account link join "user" owner on owner.id = link.user_id
         where link.link_id > ${after ?? ""}
@@ -167,13 +169,15 @@ async function checkSettings(
   for (let start = 0; start < links.length; start += CONCURRENCY) {
     const group = links.slice(start, start + CONCURRENCY);
     const answers = await Promise.all(
-      group.map(({ linkId, revision, publicProfile, syncAchievements, paused }) =>
+      group.map(({ linkId, revision, publicProfile, syncAchievements, syncDota2, paused }) =>
         gaming.call("updateLinkPreferences", {
           linkId,
           linkRevision: revision,
           publicProfile,
           syncLibrary: true,
           syncAchievements,
+          // Gaming takes a missing one for "unchanged", and a drift would never be corrected.
+          syncDota2,
           paused,
         }),
       ),

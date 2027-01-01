@@ -9,16 +9,26 @@ import {
   userGamingAccount,
 } from "@my-tuums/db/schema";
 import { api } from "../testing/api.js";
-import { cs2MatchCardFixture, fakeGaming, matchCardFixture } from "../testing/gaming.js";
+import { insertPostMatchCard } from "../match-card.js";
+import {
+  cs2MatchCardFixture,
+  dota2MatchCardFixture,
+  fakeGaming,
+  matchCardFixture,
+} from "../testing/gaming.js";
 import { contextFor, createTestUser, truncateAll, type TestUser } from "../testing/harness.js";
 import { waitForBlocked } from "../testing/locks.js";
 import { cardScene, create, created, reason, seedLink, type Json } from "../testing/post-cards.js";
 import { jsonRequest, restRequest } from "../testing/rest.js";
 import { appealToken, closeDb, db, local, matchCardToken } from "../testing/runtime.js";
-import { cs2MatchCardTokenSchema, matchCardTokenSchema } from "./gaming/contract.js";
+import {
+  cs2MatchCardTokenSchema,
+  dota2MatchCardTokenSchema,
+  matchCardTokenSchema,
+} from "./gaming/contract.js";
 
 /**
- * A Riot or CS2 match in a post: who may put one there, that creating the post never
+ * A Riot, CS2 or Dota 2 match in a post: who may put one there, that creating the post never
  * asks Gaming anything, and every place that shows or hides it. The row's own
  * life (unlink, tombstone, 13 months) is in packages/db and content-retention.
  */
@@ -332,7 +342,7 @@ describe("where a post's match is shown", () => {
     await db.insert(postMatchCard).values({
       postId: made.id,
       linkId,
-      version: 3,
+      version: 4,
       game: "cs2",
       matchId: card.matchId,
       matchStartedAt: new Date(),
@@ -340,7 +350,12 @@ describe("where a post's match is shown", () => {
     });
     const page = await restRequest(`/api/v1/posts/${made.id}`, {}, author);
     expect(await page.json()).toMatchObject({
-      post: { content: "from the future", matchCard: null, cs2MatchCard: null },
+      post: {
+        content: "from the future",
+        matchCard: null,
+        cs2MatchCard: null,
+        dota2MatchCard: null,
+      },
     });
   });
 });
@@ -498,5 +513,190 @@ describe("a CS2 match", () => {
     expect(await removed.json()).toEqual({ removed: true });
     for (const { path, cards } of await shown()) expect(cards, path).toEqual(cards.map(() => null));
     expect(await db.select().from(postMatchCard)).toEqual([]);
+  });
+});
+
+describe("a Dota 2 match", () => {
+  const MATCH = "8612345678";
+  const consented = {
+    provider: "steam",
+    dota2ConsentedAt: new Date(),
+    dota2ConsentVersion: "test",
+  } as const;
+  const WITHDRAW =
+    "update user_gaming_account set dota2_consented_at = null, dota2_consent_version = null where link_id = $1";
+  const mintDota2 = (
+    account: TestUser,
+    linkId: string,
+    matchId = MATCH,
+    answers: Parameters<typeof fakeGaming>[0] = {},
+  ) =>
+    restRequest(
+      `/api/v1/me/gaming-accounts/${linkId}/dota2-match-cards`,
+      jsonRequest("POST", { matchId }),
+      account,
+      { gaming: fakeGaming(answers).service },
+    );
+  async function dota2TokenFor(account: TestUser, linkId: string) {
+    const response = await mintDota2(account, linkId);
+    expect(response.status).toBe(201);
+    return dota2MatchCardTokenSchema.parse(await response.json());
+  }
+  const turnOff = (account: TestUser, linkId: string) =>
+    restRequest(
+      `/api/v1/me/gaming-accounts/${linkId}`,
+      jsonRequest("PATCH", { syncDota2: false }),
+      account,
+      { gaming: fakeGaming().service },
+    );
+
+  it("is given for a match of the caller's own Steam link only, while Dota 2 is on", async () => {
+    const [owner, stranger] = await Promise.all([createTestUser(), createTestUser()]);
+    const linkId = await seedLink(owner, consented);
+    const { token, dota2MatchCard } = await dota2TokenFor(owner, linkId);
+    expect(dota2MatchCard.card).toMatchObject({ matchId: MATCH, hero: { name: "Anti-Mage" } });
+    expect(token).not.toContain(linkId);
+
+    const without = await seedLink(owner, { provider: "steam" });
+    const riotLink = await seedLink(owner, riot);
+    const asked = fakeGaming();
+    for (const [account, link] of [
+      [owner, without],
+      [owner, riotLink],
+      [stranger, linkId],
+    ] as const)
+      expect((await mintDota2(account, link, MATCH, asked.service)).status).toBe(404);
+    expect(asked.calls).toEqual([]);
+    expect((await mintDota2(owner, linkId, "0123")).status).toBe(400);
+    const missing = await mintDota2(owner, linkId, MATCH, {
+      getDota2MatchCard: () => Promise.resolve({ ok: false, error: { code: "NOT_FOUND" } }),
+    });
+    expect(missing.status).toBe(404);
+  });
+
+  it("is stored whole as version 3, and refused on a link of another provider", async () => {
+    const author = await createTestUser();
+    const linkId = await seedLink(author, consented);
+    const { token, dota2MatchCard } = await dota2TokenFor(author, linkId);
+    const made = await created(author, { content: "gg", matchCardToken: token });
+    expect(made).toMatchObject({
+      dota2MatchCard,
+      cs2MatchCard: null,
+      matchCard: null,
+      steamGameCard: null,
+    });
+    const { card } = dota2MatchCard;
+    const stored = {
+      version: 3 as const,
+      game: "dota2" as const,
+      matchId: MATCH,
+      card: { v: 1 as const, ...card },
+    };
+    expect(await db.select().from(postMatchCard)).toMatchObject([
+      { ...stored, postId: made.id, linkId, matchStartedAt: new Date(card.startedAt) },
+    ]);
+
+    const signed = await matchCardToken.sign({
+      userId: author.id,
+      linkId: await seedLink(author, riot),
+      matchCard: { ...stored, matchStartedAt: card.startedAt },
+    });
+    const refused = await create(author, { content: "hi", matchCardToken: signed.token });
+    expect(await reason(refused)).toEqual(INVALID);
+  });
+
+  it("shows on posts and quoted posts under its own name, and goes at once when Dota 2 is turned off", async () => {
+    let linkId = "";
+    let dota2MatchCard: Json = null;
+    const { author, quote, reader, shown, top } = await cardScene(
+      "dota2MatchCard",
+      async (account) => {
+        linkId = await seedLink(account, consented);
+        const granted = await dota2TokenFor(account, linkId);
+        dota2MatchCard = granted.dota2MatchCard;
+        return granted.token;
+      },
+    );
+    const { token } = await dota2TokenFor(author, linkId);
+    const found = await shown();
+    expect(found.filter(({ cards }) => cards.length > 0).length).toBeGreaterThan(10);
+    for (const { path, cards } of found)
+      expect(cards, path).toEqual(cards.map(() => dota2MatchCard));
+    const body = await (await restRequest(`/api/v1/posts/${quote.id}`, {}, reader)).text();
+    expect(JSON.parse(body)).toMatchObject({
+      post: { quoted: { id: top.id, matchCard: null, cs2MatchCard: null, dota2MatchCard } },
+    });
+    expect(body).not.toContain(linkId);
+
+    expect((await turnOff(author, linkId)).status).toBe(200);
+    for (const { path, cards } of await shown()) expect(cards, path).toEqual(cards.map(() => null));
+    expect(await db.select().from(postMatchCard)).toEqual([]);
+    // A match chosen before cannot bring it back.
+    expect(await reason(await create(author, { content: "hi", matchCardToken: token }))).toEqual(
+      INVALID,
+    );
+  });
+
+  // Publication started first: the withdrawal waits for the card, then deletes it. Under
+  // FOR KEY SHARE, as for the other matches, it would not wait, and the card would survive it.
+  it("does not survive a withdrawal made while its post is being published", async () => {
+    const author = await createTestUser();
+    const linkId = await seedLink(author, consented);
+    const postId = crypto.randomUUID();
+    const card = dota2MatchCardFixture();
+    let [inserted, release] = [() => {}, () => {}];
+    const isInserted = new Promise<void>((resolve) => (inserted = resolve));
+    const isReleased = new Promise<void>((resolve) => (release = resolve));
+    const publishing = db.transaction(async (tx) => {
+      await tx.insert(post).values({ id: postId, authorId: author.id, content: "hi" });
+      await insertPostMatchCard(tx, postId, {
+        userId: author.id,
+        linkId,
+        matchCard: {
+          version: 3,
+          game: "dota2",
+          matchId: card.matchId,
+          matchStartedAt: card.startedAt,
+          card,
+        },
+      });
+      inserted();
+      await isReleased;
+    });
+    let withdrawing: Promise<Response> | undefined;
+    try {
+      await Promise.race([isInserted, publishing]);
+      withdrawing = turnOff(author, linkId);
+      await waitForBlocked(local.pool);
+    } finally {
+      release();
+      await publishing;
+    }
+    expect((await withdrawing).status).toBe(200);
+    expect(await db.select({ id: post.id }).from(post)).toEqual([{ id: postId }]);
+    expect(await db.select().from(postMatchCard)).toEqual([]);
+  });
+
+  // The other order, and an unlink: publication waits, then finds the consent or the link gone.
+  it.each([
+    ["Dota 2 off", WITHDRAW],
+    ["an unlink", "delete from user_gaming_account where link_id = $1"],
+  ])("lets %s in progress win over the post", async (_case, statement) => {
+    const author = await createTestUser();
+    const linkId = await seedLink(author, consented);
+    const { token } = await dota2TokenFor(author, linkId);
+    const changing = await local.connect();
+    try {
+      await changing.query("begin");
+      await changing.query(statement, [linkId]);
+      const posting = create(author, { content: "hi", matchCardToken: token });
+      await waitForBlocked(local.pool);
+      await changing.query("commit");
+      expect(await reason(await posting)).toEqual(INVALID);
+    } finally {
+      await changing.query("rollback");
+      changing.release();
+    }
+    expect(await db.select().from(post)).toEqual([]);
   });
 });

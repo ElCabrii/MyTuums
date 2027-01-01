@@ -1,5 +1,6 @@
 import * as z from "zod";
 import { faceitAccountDtoSchema } from "./cs2.js";
+import { dota2RecentDtoSchema } from "./dota2.js";
 import { isoDateTimeSchema, opaqueIdSchema } from "./rpc.js";
 import { regionSchema } from "./url.js";
 
@@ -133,6 +134,14 @@ export const gamingAccountDtoSchema = z.object({
   chess: chessAccountDtoSchema.nullable().optional(),
   /** FACEIT only, since 1.7.0. Null until the first sync, and when the player is not found. */
   faceit: faceitAccountDtoSchema.nullable().optional(),
+  /**
+   * Steam only, since 1.8.0. Absent while Gaming has Dota 2 closed, and null while its owner has it off
+   * or has paused the account. `recent` is null until a match is stored.
+   */
+  dota2: z
+    .object({ sync: syncDtoSchema, recent: dota2RecentDtoSchema.nullable() })
+    .nullable()
+    .optional(),
 });
 export type GamingAccountDto = z.infer<typeof gamingAccountDtoSchema>;
 

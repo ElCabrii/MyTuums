@@ -142,28 +142,33 @@ describe("reconcileGamingLinks", () => {
     expect(links.get(linkId)).toEqual({ linkRevision: 1, paused: false });
   });
 
-  it("sends whether achievements are on for every link, because Gaming keeps them when it is not said", async () => {
+  it("sends whether achievements and Dota 2 are on for every link, because Gaming keeps them when it is not said", async () => {
     const owner = await createTestUser();
-    const [on, off] = [await seedLink(owner), await seedLink(owner)];
+    const [achievements, dota2] = [await seedLink(owner), await seedLink(owner)];
     await db
       .update(userGamingAccount)
       .set({ achievementsConsentedAt: new Date(), achievementsConsentVersion: "test" })
-      .where(eq(userGamingAccount.linkId, on));
+      .where(eq(userGamingAccount.linkId, achievements));
+    await db
+      .update(userGamingAccount)
+      .set({ dota2ConsentedAt: new Date(), dota2ConsentVersion: "test" })
+      .where(eq(userGamingAccount.linkId, dota2));
     await db.delete(gamingSyncIntent);
-    const sent = new Map<string, boolean | undefined>();
-    const { service } = gamingWith([on, off]);
+    const sent = new Map<string, object>();
+    const { service } = gamingWith([achievements, dota2]);
     const watched: GamingInternalService = {
       ...service,
       updateLinkPreferences: (call, input) => {
-        sent.set(input.linkId, input.syncAchievements);
+        const { syncAchievements, syncDota2 } = input;
+        sent.set(input.linkId, { syncAchievements, syncDota2 });
         return service.updateLinkPreferences(call, input);
       },
     };
     expect(await reconcile(watched)).toEqual({ ...clean, listed: 2, checked: 2 });
     expect(sent).toEqual(
       new Map([
-        [on, true],
-        [off, false],
+        [achievements, { syncAchievements: true, syncDota2: false }],
+        [dota2, { syncAchievements: false, syncDota2: true }],
       ]),
     );
   });

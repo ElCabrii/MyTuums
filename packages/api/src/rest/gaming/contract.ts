@@ -6,8 +6,10 @@ import {
 } from "../../constants.js";
 import {
   cs2MatchCardSchema,
+  dota2MatchCardSchema,
   matchCardSchema,
   postCs2MatchCardSchema,
+  postDota2MatchCardSchema,
   postMatchCardSchema,
   riotGameSchema,
 } from "../match-card.js";
@@ -38,6 +40,8 @@ export const gamingAccountSchema = z.object({
   publicStatsProfile: z.boolean(),
   /** Steam only, so always false for any other provider. */
   syncAchievements: z.boolean(),
+  /** Steam only. While it is false, `showMatches` shows nothing. */
+  syncDota2: z.boolean(),
   /** Steam only. Followers see the account on game pages, while they may also open its library. */
   showOnGamePages: z.boolean(),
   createdAt: isoDateTime,
@@ -75,6 +79,8 @@ export const updateGamingAccountBodySchema = z
     publicStatsProfile: z.boolean().optional(),
     /** Steam only. True records the consent the owner just gave, false withdraws it. */
     syncAchievements: z.boolean().optional(),
+    /** Steam only, under the same rule. False also sets `showMatches` to false. */
+    syncDota2: z.boolean().optional(),
     /** Steam only, under the same rule. */
     showOnGamePages: z.boolean().optional(),
   })
@@ -125,6 +131,33 @@ const faceitAccountSchema = z.object({
     .nullable(),
 });
 
+/** Dota 2 on a Steam account. Counted over the newest stored matches, and never a rank: Steam gives none. */
+const dota2AccountSchema = z.object({
+  /** Null until a match is stored. */
+  recent: z
+    .object({
+      /** 1 to 50. */
+      matches: z.number().int(),
+      wins: z.number().int(),
+      /** Totals over `matches`, as `deaths` and `assists`. */
+      kills: z.number().int(),
+      deaths: z.number().int(),
+      assists: z.number().int(),
+      /** At most three, most played first. */
+      topHeroes: z.array(
+        z.object({
+          id: z.number().int(),
+          name: z.string(),
+          matches: z.number().int(),
+          wins: z.number().int(),
+        }),
+      ),
+    })
+    .nullable(),
+  /** The owner's alone, null for anyone else. `provider_private`: Dota 2 hides the matches. */
+  sync: syncSchema.nullable(),
+});
+
 /**
  * One linked account on a profile. `sync` is null for a Steam account with a hidden library, for a
  * FACEIT one that shows neither its level nor its matches, and for any other provider.
@@ -135,7 +168,7 @@ export const userGamingAccountSchema = z.object({
   displayName: z.string(),
   /** Whether this viewer may open the library. */
   showsLibrary: z.boolean(),
-  /** Whether this viewer may read the account's matches. Riot and FACEIT only, so always false for any other provider. */
+  /** Whether this viewer may read the account's matches: Riot, FACEIT, and Steam while Dota 2 is on. */
   showsMatches: z.boolean(),
   /** Whether this viewer may read `faceit`. FACEIT only, so always false for any other provider. */
   showsLevel: z.boolean(),
@@ -149,6 +182,10 @@ export const userGamingAccountSchema = z.object({
     .nullable(),
   /** Null while hidden, before the first sync, and when FACEIT no longer has the player. */
   faceit: faceitAccountSchema.nullable(),
+  /** Steam only. Null while Dota 2 is off, hidden from this viewer, or not answered by Gaming. */
+  dota2: dota2AccountSchema.nullable(),
+  /** The owner's alone: whether `syncDota2` can be turned on for this account now. */
+  offersDota2: z.boolean(),
   sync: syncSchema.nullable(),
   /** FACEIT only: the page's path on stats.mytuums.com, or null while the public profile is off. A Riot account has one for each game. */
   publicPath: z.string().nullable(),
@@ -248,11 +285,11 @@ export const steamLibraryQuerySchema = z.object({
 
 /** `unavailable`: Gaming did not answer, so the page is empty. Ask for the same page again later. */
 const matchPageStatus = { status: z.enum(["ok", "unavailable"]) };
-const cs2MatchPageQuery = {
+const pageQuery = {
   cursor: gamingCursor,
   limit: z.coerce.number().int().min(1).max(50).default(10),
 };
-const matchPageQuery = { game: riotGameSchema.optional(), ...cs2MatchPageQuery };
+const matchPageQuery = { game: riotGameSchema.optional(), ...pageQuery };
 export const sharedMatchesQuerySchema = z.object(matchPageQuery);
 export const matchesQuerySchema = z.object({
   /** One Riot account of the caller or the profile; all of them by default. */
@@ -260,11 +297,18 @@ export const matchesQuerySchema = z.object({
   ...matchPageQuery,
 });
 
-export const sharedCs2MatchesQuerySchema = z.object(cs2MatchPageQuery);
+export const sharedCs2MatchesQuerySchema = z.object(pageQuery);
 export const cs2MatchesQuerySchema = z.object({
   /** One FACEIT account of the caller or the profile; all of them by default. */
   linkId: z.string().min(1).max(64).optional(),
-  ...cs2MatchPageQuery,
+  ...pageQuery,
+});
+
+export const sharedDota2MatchesQuerySchema = z.object(pageQuery);
+export const dota2MatchesQuerySchema = z.object({
+  /** One Steam account of the caller or the profile; by default all that have Dota 2 on. */
+  linkId: z.string().min(1).max(64).optional(),
+  ...pageQuery,
 });
 
 /** `linkId` is the account that played it. */
@@ -309,6 +353,26 @@ export const sharedCs2MatchesPageSchema = pageOf(
   totalIsCapped: z.boolean(),
 });
 
+/** `linkId` is the account that played it. */
+export const recentDota2MatchesPageSchema = pageOf(
+  z.object({ linkId: z.string(), card: dota2MatchCardSchema }),
+).extend(matchPageStatus);
+
+export const sharedDota2MatchesPageSchema = pageOf(
+  z.object({
+    matchId: z.string(),
+    startedAt: isoDateTime,
+    sameTeam: z.boolean(),
+    viewerCard: dota2MatchCardSchema,
+    targetCard: dota2MatchCardSchema,
+  }),
+).extend({
+  ...matchPageStatus,
+  total: z.number().int(),
+  /** There are more than `total`. */
+  totalIsCapped: z.boolean(),
+});
+
 export const createMatchCardBodySchema = z.object({ matchId: z.string().min(1).max(128) });
 export const matchCardTokenSchema = z.object({
   /** Send it as `matchCardToken` when creating the post. Only the caller can use it. */
@@ -328,6 +392,18 @@ export const cs2MatchCardTokenSchema = z.object({
   expiresAt: isoDateTime,
   /** What the post will show. */
   cs2MatchCard: postCs2MatchCardSchema,
+});
+
+export const createDota2MatchCardBodySchema = z.object({
+  /** From `dota2-matches`. The contract's own pattern: Gaming refuses anything else. */
+  matchId: z.string().regex(/^[1-9]\d{0,15}$/),
+});
+export const dota2MatchCardTokenSchema = z.object({
+  /** Send it as `matchCardToken` when creating the post. Only the caller can use it. */
+  token: z.string(),
+  expiresAt: isoDateTime,
+  /** What the post will show. */
+  dota2MatchCard: postDota2MatchCardSchema,
 });
 
 export const createSteamGameCardBodySchema = z.object({
@@ -427,14 +503,14 @@ export const updateGamingAccountRoute = createRoute({
   path: "/api/v1/me/gaming-accounts/{linkId}",
   summary: "Change a linked gaming account's settings",
   description:
-    "`syncAchievements: true` is the owner's consent to have their Steam achievement counts read and stored, so ask for it first. `false` hides the counts at once and has them deleted within minutes. `showOnGamePages: true` is likewise the consent to be shown to followers on the pages of their games, which also needs `showLibrary`; `false` hides them at once.",
+    "`syncAchievements: true` is the owner's consent to have their Steam achievement counts read and stored, so ask for it first. `false` hides the counts at once and has them deleted within minutes. `syncDota2: true` is likewise the consent to have their Dota 2 matches read and stored; `false` removes them from their posts and turns `showMatches` off at once, and has them deleted within minutes. Offer it only while `offersDota2` says so, or to turn it off. `showOnGamePages: true` is likewise the consent to be shown to followers on the pages of their games, which also needs `showLibrary`; `false` hides them at once.",
   tags: ["gaming"],
   request: { params: linkIdParam, body: body(updateGamingAccountBodySchema) },
   responses: {
     200: jsonResponse(gamingAccountSchema, "The account with its new settings"),
     ...writeErrors,
     400: errorResponse(
-      "Malformed input, or `syncAchievements` or `showOnGamePages` for an account that is not Steam's",
+      "Malformed input, or `syncAchievements`, `syncDota2` or `showOnGamePages` for an account that is not Steam's",
     ),
     404: errorResponse("No such linked account"),
   },
@@ -501,6 +577,25 @@ export const ownCs2MatchesRoute = createRoute({
     200: jsonResponse(
       recentCs2MatchesPageSchema,
       "One page, newest first; empty without a FACEIT link",
+    ),
+    ...readErrors,
+  },
+});
+
+/** `GET /api/v1/me/gaming-accounts/dota2-matches` — the same for Dota 2. */
+export const ownDota2MatchesRoute = createRoute({
+  operationId: "listOwnDota2Matches",
+  method: "get",
+  path: "/api/v1/me/gaming-accounts/dota2-matches",
+  summary: "The signed-in user's recent Dota 2 matches on Steam",
+  description:
+    "Ranked and unranked matches of the last 13 months. Answers 200 with `status: unavailable` during a Gaming outage.",
+  tags: ["gaming"],
+  request: { query: dota2MatchesQuerySchema },
+  responses: {
+    200: jsonResponse(
+      recentDota2MatchesPageSchema,
+      "One page, newest first; empty without a Steam link that has `syncDota2` on",
     ),
     ...readErrors,
   },
@@ -578,6 +673,24 @@ export const createCs2MatchCardRoute = createRoute({
     201: jsonResponse(cs2MatchCardTokenSchema, "The card and its token"),
     ...writeErrors,
     404: errorResponse("No such linked FACEIT account, or no such match"),
+    503: errorResponse("Gaming is unavailable (`GAMING_UNAVAILABLE`), or writes are paused"),
+  },
+});
+
+/** `POST /api/v1/me/gaming-accounts/{linkId}/dota2-match-cards` — a Dota 2 match to put in a post. */
+export const createDota2MatchCardRoute = createRoute({
+  operationId: "createDota2MatchCard",
+  method: "post",
+  path: "/api/v1/me/gaming-accounts/{linkId}/dota2-match-cards",
+  summary: "Get one of the signed-in user's Dota 2 matches ready to post",
+  description:
+    "Answers the card and a signed token for `createPost`, valid for ten minutes. Nothing is stored until the post is created.",
+  tags: ["gaming"],
+  request: { params: linkIdParam, body: body(createDota2MatchCardBodySchema) },
+  responses: {
+    201: jsonResponse(dota2MatchCardTokenSchema, "The card and its token"),
+    ...writeErrors,
+    404: errorResponse("No such linked Steam account with `syncDota2` on, or no such match"),
     503: errorResponse("Gaming is unavailable (`GAMING_UNAVAILABLE`), or writes are paused"),
   },
 });
@@ -708,12 +821,51 @@ export const sharedCs2MatchesRoute = createRoute({
   },
 });
 
+/** `GET /api/v1/users/{username}/gaming/dota2-matches` — a profile's recent Dota 2 matches. */
+export const userDota2MatchesRoute = createRoute({
+  operationId: "getUserDota2Matches",
+  method: "get",
+  path: "/api/v1/users/{username}/gaming/dota2-matches",
+  summary: "The recent Dota 2 matches a profile shows the caller",
+  description: "Answers 200 with `status: unavailable` during a Gaming outage.",
+  tags: ["gaming"],
+  request: { params: usernameParam, query: dota2MatchesQuerySchema },
+  responses: {
+    200: jsonResponse(
+      recentDota2MatchesPageSchema,
+      "One page, newest first; empty when no match is shown to this viewer",
+    ),
+    ...readErrors,
+    404: errorResponse("No such user, or hidden"),
+  },
+});
+
+/** `GET /api/v1/users/{username}/gaming/shared-dota2-matches` — Dota 2 matches both people were in. */
+export const sharedDota2MatchesRoute = createRoute({
+  operationId: "getSharedDota2Matches",
+  method: "get",
+  path: "/api/v1/users/{username}/gaming/shared-dota2-matches",
+  summary: "The Dota 2 matches the caller and a profile's owner were both in",
+  description: "Answers 200 with `status: unavailable` during a Gaming outage.",
+  tags: ["gaming"],
+  request: { params: usernameParam, query: sharedDota2MatchesQuerySchema },
+  responses: {
+    200: jsonResponse(
+      sharedDota2MatchesPageSchema,
+      "One page, newest first; empty on the caller's own profile, without a Steam account of the caller that has `syncDota2` on, and when no match is shown to them",
+    ),
+    ...readErrors,
+    404: errorResponse("No such user, or hidden"),
+  },
+});
+
 export const gamingRoutes = [
   listGamingAccountsRoute,
   startGamingLinkRoute,
   completeGamingLinkRoute,
   // Before `/{linkId}`, which it would otherwise read as.
   ownCs2MatchesRoute,
+  ownDota2MatchesRoute,
   updateGamingAccountRoute,
   removeGamingAccountRoute,
   refreshGamingAccountRoute,
@@ -724,9 +876,12 @@ export const gamingRoutes = [
   followedGamePlayersRoute,
   createMatchCardRoute,
   createCs2MatchCardRoute,
+  createDota2MatchCardRoute,
   createSteamGameCardRoute,
   userMatchesRoute,
   sharedMatchesRoute,
   userCs2MatchesRoute,
   sharedCs2MatchesRoute,
+  userDota2MatchesRoute,
+  sharedDota2MatchesRoute,
 ] as const;

@@ -7,11 +7,13 @@ import type {
 } from "../../gaming-accounts.js";
 import type {
   readSharedCs2Matches,
+  readSharedDota2Matches,
   readSharedMatches,
   readUserCs2Matches,
+  readUserDota2Matches,
   readUserMatches,
 } from "../../gaming-matches.js";
-import { wireCs2MatchCard, wireMatchCard } from "../match-card.js";
+import { wireCs2MatchCard, wireDota2MatchCard, wireMatchCard } from "../match-card.js";
 import { wireUserCard } from "../user-card.js";
 
 /** The owner's view. The consent record and the sync revision stay inside. */
@@ -26,6 +28,7 @@ export function wireGamingAccount(account: GamingAccountRow) {
     showMatches: account.showMatches,
     publicStatsProfile: account.publicStatsProfile,
     syncAchievements: account.achievementsConsentedAt !== null,
+    syncDota2: account.dota2ConsentedAt !== null,
     showOnGamePages: account.gamePagesConsentedAt !== null,
     createdAt: account.createdAt.toISOString(),
   };
@@ -58,6 +61,27 @@ function wireFaceit(faceit: UserGaming["accounts"][number]["faceit"]) {
   );
 }
 
+function wireDota2(dota2: UserGaming["accounts"][number]["dota2"]) {
+  return (
+    dota2 && {
+      recent: dota2.recent && {
+        matches: dota2.recent.matches,
+        wins: dota2.recent.wins,
+        kills: dota2.recent.kills,
+        deaths: dota2.recent.deaths,
+        assists: dota2.recent.assists,
+        topHeroes: dota2.recent.topHeroes.map(({ id, name, matches, wins }) => ({
+          id,
+          name,
+          matches,
+          wins,
+        })),
+      },
+      sync: dota2.sync && wireSync(dota2.sync),
+    }
+  );
+}
+
 export function wireUserGaming({ status, accounts }: UserGaming) {
   return {
     status,
@@ -74,6 +98,8 @@ export function wireUserGaming({ status, accounts }: UserGaming) {
         achievementsUnlocked: steam.achievementsUnlocked,
       },
       faceit: wireFaceit(account.faceit),
+      dota2: wireDota2(account.dota2),
+      offersDota2: account.offersDota2,
       sync: sync && wireSync(sync),
       publicPath: account.publicPath,
       games: games.map((played) => ({
@@ -199,6 +225,34 @@ export function wireSharedCs2Matches(page: Awaited<ReturnType<typeof readSharedC
       sameTeam: match.sameTeam,
       viewerCard: wireCs2MatchCard(match.viewerCard),
       targetCard: wireCs2MatchCard(match.targetCard),
+    })),
+    nextCursor: page.nextCursor,
+    total: page.total,
+    totalIsCapped: page.totalIsCapped,
+  };
+}
+
+export function wireRecentDota2Matches({
+  status,
+  items,
+  nextCursor,
+}: Awaited<ReturnType<typeof readUserDota2Matches>>) {
+  return {
+    status,
+    items: items.map(({ linkId, card }) => ({ linkId, card: wireDota2MatchCard(card) })),
+    nextCursor,
+  };
+}
+
+export function wireSharedDota2Matches(page: Awaited<ReturnType<typeof readSharedDota2Matches>>) {
+  return {
+    status: page.status,
+    items: page.items.map((match) => ({
+      matchId: match.matchId,
+      startedAt: match.startedAt,
+      sameTeam: match.sameTeam,
+      viewerCard: wireDota2MatchCard(match.viewerCard),
+      targetCard: wireDota2MatchCard(match.targetCard),
     })),
     nextCursor: page.nextCursor,
     total: page.total,

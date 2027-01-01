@@ -86,7 +86,7 @@ See CONTEXT.md and docs/architecture.md for detailed boundaries.
   route calls it, `POST /api/v1/posts` included. In an outage profiles list the accounts without their data, the
   match lists and both gaming answers of a game's page answer 200 with `status: "unavailable"`, and the Steam library, `match-cards` and `steam-game-cards` answer 503.
   Steam, Riot and FACEIT link through the same two routes (`link-attempts`, `link-completions`), each with its own consent.
-  Core vendors Contract `1.7.0` (`packages/gaming-contract`): Riot in `beginLink` and `linkAccount`, an account's
+  Core vendors Contract `1.8.0` (`packages/gaming-contract`): Riot in `beginLink` and `linkAccount`, an account's
   `games[]`, `endedLinkIds` in `reconcileLinks`, and `listRecentMatches`, `getMatchCard` (with `matchStartedAt`) and
   `getSharedMatches`. Core uses all of it; a Gaming without the last three counts as an outage.
   Since `1.2.0` it also holds Steam achievements, as two counts per game and never which ones: `syncAchievements` in
@@ -109,6 +109,11 @@ achievements }], total, totalIsCapped }`, at most 12, most played first, with th
   level and numbers, `showMatches` and `publicStatsProfile`. `GET /api/v1/me/gaming-accounts/cs2-matches` and
   `GET /api/v1/users/{username}/gaming/cs2-matches` and `/shared-cs2-matches` list matches as the Riot routes do; a Gaming without
   these methods counts as an outage. Until Gaming opens FACEIT (`FACEIT_LINKING_STATUS`), starting a link answers 400 `PROVIDER_DISABLED`.
+  Since `1.8.0` it knows Dota 2 on a Steam link: `syncDota2` in `updateLinkPreferences` and `PATCH` (Steam only, otherwise 400), and `dota2`
+  of an account, which Gaming leaves out while it has Dota 2 closed (`DOTA2_STATUS`). `GET /api/v1/users/{username}/gaming` answers
+  `dota2: { recent, sync } | null`, with `sync` for the owner alone, and `offersDota2`, which tells the owner that it can be turned on.
+  `GET /api/v1/me/gaming-accounts/dota2-matches` and `GET /api/v1/users/{username}/gaming/dota2-matches` and `/shared-dota2-matches`
+  list matches as the CS2 routes do, for links with the consent only.
 - A match in a post: `POST /api/v1/me/gaming-accounts/{linkId}/match-cards` with `{ matchId }` fetches the card and
   answers `{ token, expiresAt, matchCard }`. The token is HMAC-SHA256 over the user, the link, the card and an expiry
   ten minutes later, signed with `APPEAL_TOKEN_SECRET` under the purpose `match-card`. `POST /api/v1/posts` takes it as
@@ -117,7 +122,8 @@ achievements }], total, totalIsCapped }`, at most 12, most played first, with th
   A CS2 match goes the same way through `POST /api/v1/me/gaming-accounts/{linkId}/cs2-match-cards`, which answers `cs2MatchCard`
   instead, with a token `POST /api/v1/posts` takes as the same `matchCardToken`. Every answer that holds a post has
   `cs2MatchCard: { matchId, matchStartedAt, card } | null` beside `matchCard`, at most one of them set: a separate field, so that
-  a native client of an earlier version keeps reading every post.
+  a native client of an earlier version keeps reading every post. A Dota 2 match does the same through
+  `POST /api/v1/me/gaming-accounts/{linkId}/dota2-match-cards`, with `dota2MatchCard: { card } | null`.
 - A Steam game in a post: `POST /api/v1/me/gaming-accounts/{linkId}/steam-game-cards` with `{ appId }` answers
   `{ token, expiresAt, steamGameCard }` in the same way, under the purpose `steam-game-card`. `POST /api/v1/posts` takes
   it as `steamGameCardToken`, under the same rules, and never with a `matchCardToken`. Every answer that holds a post has
@@ -175,6 +181,8 @@ at once: on while set. A CHECK keeps both or neither, and only on a Steam link.
 Migration `0025_chesscom_provider` lets `provider` be `chesscom` in the first two tables; nothing writes it yet.
 Migration `0027_faceit_provider` does the same for `faceit`, which can be linked. `show_ranks` (default true) is
 whether others see a FACEIT account's level and numbers; nothing reads it for another provider.
+`dota2_consented_at` and `dota2_consent_version` (nullable, migration `0028_dota2_match_card`) are the same for Dota 2
+matches. `show_matches` decides whether others see them and is turned off with the consent.
 `game_pages_consented_at` and `game_pages_consent_version` (nullable, migration
 `0021_game_pages_consent`) are the same for being shown to followers on game pages. Core
 alone applies that one, so changing it raises no revision and queues nothing.
@@ -183,12 +191,15 @@ alone applies that one, so changing it raises no revision and queues nothing.
 shows, at most one per post: `post_id` (key), `link_id`, `version`, `game`, `match_id`,
 `match_started_at`, `card` (JSON) and `created_at`. Today that is a Riot match (`lol` or `tft`), as
 `version` 1, or a CS2 map from FACEIT (`cs2`, since migration `0027_faceit_provider`) as `version` 2, with the
-end of the map in `match_started_at`. A `BEFORE UPDATE` trigger refuses every change. The row is deleted with its link (an unlink, an
-opt-out in Gaming, the account purge), when its post is deleted or becomes a tombstone
+end of the map in `match_started_at`, or a Dota 2 match (`dota2`, since migration `0028_dota2_match_card`) as `version` 3.
+A `BEFORE UPDATE` trigger refuses every change. The row is deleted with its link (an unlink, an
+opt-out in Gaming, the account purge), when Dota 2 is turned off on that link (`dota2` cards only, trigger on
+`dota2_consented_at`), when its post is deleted or becomes a tombstone
 (trigger on `post.deleted_at`), and 13 months after the match by the daily pruning
 Workflow. The post stays. A moderator's removal, which can be undone, keeps it but hides
 it. Only the transaction that publishes a post writes the table, after it has locked the
-link and found it the author's, Riot's and not paused.
+link and found it the author's, of the card's provider and not paused. For a Dota 2 match that lock is `FOR SHARE` and the
+consent is checked under it, so that a withdrawal leaves no card behind.
 
 `post_steam_game_card` (migration `0022_post_steam_game_card`) holds the Steam game a post
 shows, at most one per post: `post_id` (key), `link_id`, `app_id`, `name`, `igdb_id`,
@@ -264,6 +275,8 @@ Playwright HTTP and browser journeys against isolated resources.
 Follow TESTING_STRATEGY.md. Verify UI changes in a browser.
 
 ## Decisions log
+
+2027-01-01 — Dota 2 matches have a consent of their own, per Steam link (`0028`) (owner approved) — the consent at linking names the profile and the library only. It is off by default, its date and version are the setting, as for achievements, and "Show matches" stays off until the owner turns it on. Turning it off deletes the posted cards in the same transaction, so their insert holds the link `FOR SHARE`: under `FOR KEY SHARE` a card posted at that moment survived. Cards are version 3 of `post_match_card`, and the API answers them as a new nullable `dota2MatchCard`, which keeps released native clients reading every post. There is no hard rollback floor, because no enum of Gaming's answers grows; deploy MyTuums-Gaming with contract `1.8.0` first (docs/operations.md). The privacy policy names the same fields as the notice of stats.mytuums.com, and `LEGAL_VERSION` stays — rejected: turning it on for linked accounts; the two-wave release of FACEIT; a flag in Core, since Gaming's answer already says whether Dota 2 is open.
 
 2026-12-31 — The "What's new" dialog interrupts only for releases marked `announce: true`, and only signed-in people whose device already saw an older version (owner approved) — every release carries notes (2026-12-20, below: unchanged, notes stay required), so every release opened the dialog: 26 versions in 10 days, on about 90% of daily visits, on every new device and on `/login`. The mark is optional frontmatter in `apps/web/changelog/<version>.{en,fr}.md` (default off); the build fails when the two locales disagree. The bundle holds the running release's notes and the newest announced release up to it, so a quiet `0.20.1` does not swallow `0.20.0`'s announcement. A signed-in device with nothing stored records the running version silently; signed-out visits show and store nothing. The footer's version opens the running release's notes on demand, signed in or out; closing them counts as seen when signed in. `my-tuums.seen-changelog-version` only moves forward: the live value is read again before each write, so a tab on an older release cannot undo a newer one. This replaces the "every release pops up" and "shown signed out and on a first visit" behaviour — rejected: silencing patch releases only (still 65–96% of daily visits), per-account tracking in the database (a migration and an API for a hint), a weekly cooldown (hides announcements by chance).
 

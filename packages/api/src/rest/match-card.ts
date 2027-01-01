@@ -1,8 +1,8 @@
 import { z } from "@hono/zod-openapi";
-import type { PostCs2MatchCard, PostRiotMatchCard } from "../match-card.js";
+import type { PostCs2MatchCard, PostDota2MatchCard, PostRiotMatchCard } from "../match-card.js";
 import { isoDateTime } from "./schema.js";
 
-/** Riot and CS2 matches as the gaming routes and the posts both send them. */
+/** Riot, CS2 and Dota 2 matches as the gaming routes and the posts both send them. */
 
 export const riotGameSchema = z.enum(["lol", "tft"]);
 
@@ -72,6 +72,32 @@ export const postCs2MatchCardSchema = z.object({
   card: cs2MatchCardSchema,
 });
 
+/** One player's side of a Dota 2 match on Steam, never anyone else's. */
+export const dota2MatchCardSchema = z
+  .object({
+    matchId: z.string(),
+    startedAt: isoDateTime,
+    durationSeconds: z.number().int(),
+    /** The name is the same in every language. */
+    hero: z.object({ id: z.number().int(), name: z.string() }),
+    /** Valve's own number, such as 22 for All Pick. New ones appear, so show nothing for an unknown one. */
+    gameMode: z.number().int(),
+    isRanked: z.boolean(),
+    side: z.enum(["radiant", "dire"]),
+    result: z.enum(["win", "loss"]),
+    kills: z.number().int(),
+    deaths: z.number().int(),
+    assists: z.number().int(),
+    lastHits: z.number().int(),
+    denies: z.number().int(),
+    goldPerMinute: z.number().int(),
+    experiencePerMinute: z.number().int(),
+  })
+  .openapi("Dota2MatchCard");
+
+/** The Dota 2 match a post shows: a copy that never changes, and never beside another card. */
+export const postDota2MatchCardSchema = z.object({ card: dota2MatchCardSchema });
+
 export function wireMatchCard(card: PostRiotMatchCard["card"]) {
   return {
     matchId: card.matchId,
@@ -125,3 +151,27 @@ export function wireCs2MatchCard(card: PostCs2MatchCard["card"]) {
 export function wirePostCs2MatchCard({ matchId, matchStartedAt, card }: PostCs2MatchCard) {
   return { matchId, matchStartedAt, card: wireCs2MatchCard(card) };
 }
+
+export function wireDota2MatchCard(card: PostDota2MatchCard["card"]) {
+  return {
+    matchId: card.matchId,
+    startedAt: card.startedAt,
+    durationSeconds: card.durationSeconds,
+    hero: { id: card.hero.id, name: card.hero.name },
+    gameMode: card.gameMode,
+    isRanked: card.isRanked,
+    side: card.side,
+    result: card.result,
+    kills: card.kills,
+    deaths: card.deaths,
+    assists: card.assists,
+    lastHits: card.lastHits,
+    denies: card.denies,
+    goldPerMinute: card.goldPerMinute,
+    experiencePerMinute: card.experiencePerMinute,
+  };
+}
+
+export const wirePostDota2MatchCard = ({ card }: PostDota2MatchCard) => ({
+  card: wireDota2MatchCard(card),
+});
