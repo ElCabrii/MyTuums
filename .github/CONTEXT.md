@@ -71,7 +71,7 @@ gates and the operator fallback are in
   Workflow checks. Builds precede lint/typecheck because Vite generates sources.
   On a PR from `release/<version>`, a step after checkout and setup, before
   `pnpm verify:ci`, fails unless both `package.json`
-  versions equal `<version>` and `apps/web/changelog/<version>.{en,fr}.md` exist;
+  versions equal `<version>` and `apps/web/changelog/<version>.{en,fr}.md` hold notes (frontmatter alone does not count);
   the branch name reaches the script through `env`, never inside `run:`.
 - `Native clients` runs `bash scripts/generate-native-clients.sh` (Swift, Kotlin
   and Rust generation, compilation and smoke tests) only when the spec, native

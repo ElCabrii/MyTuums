@@ -67,7 +67,8 @@ jobs:
             exit 1
           fi
           for locale in en fr; do
-            if [ ! -s "apps/web/changelog/$expected.$locale.md" ]; then
+            # The notes themselves: a file with only its frontmatter counts as empty.
+            if ! awk 'NR == 1 && /^---\r?$/ { head = 1; next } head { if (/^---\r?$/) head = 0; next } /[^[:space:]]/ { found = 1 } END { exit !found }' "apps/web/changelog/$expected.$locale.md"; then
               echo "::error::apps/web/changelog/$expected.$locale.md is missing or empty."
               exit 1
             fi

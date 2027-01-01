@@ -923,10 +923,15 @@ isolated persistent bucket; preview and production each bind their own bucket.
 - Legal pages (`/privacy`, `/terms`, `/mentions-legales`) are localized like
   everything else; the French text of `/mentions-legales` is the legally
   authoritative filing.
-- Each release can carry English and French release notes. The matching notes
-  are built into that version of the app and shown once per device, including
-  on a first or signed-out visit. Dismissal is local to the device; a rollback
-  never replays older notes, and a release without notes stays silent.
+- Each release carries English and French release notes. The version in the
+  footer opens the running release's notes, signed in or out. Closing them
+  counts as having seen that release when signed in.
+- A release marked as announced also opens its notes by itself, once per
+  device, for a signed-in person whose device has seen an older version. Quiet
+  releases after it do not hide it. A signed-in person's new device records the
+  running version and stays quiet; a signed-out visit never shows the popup and
+  stores nothing. Dismissal is local to the device, and a rollback never
+  replays older notes.
 - **Google Analytics 4 is configuration-dependent and opt-in.** Unless
   `VITE_GOOGLE_ANALYTICS=enabled`, no banner or analytics code runs. When
   enabled, every signed-in and signed-out surface offers equally prominent
