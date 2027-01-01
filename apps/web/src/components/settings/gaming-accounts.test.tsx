@@ -32,6 +32,7 @@ const account = (overrides: Partial<GamingAccount> = {}): GamingAccount => ({
   showMatches: false,
   publicStatsProfile: false,
   syncAchievements: false,
+  syncDota2: false,
   showOnGamePages: false,
   createdAt: "2026-12-24T00:00:00.000Z",
   ...overrides,
@@ -41,9 +42,19 @@ const rest = vi.fn<(url: string, options: RequestInit) => Promise<object>>();
 const requests = () =>
   rest.mock.calls.map(([url, { method, body }]) => ({ url, method, body: body ?? null }));
 
+/** Whether the viewer's own profile offers Dota 2 on the account, and whether it was asked. */
+let offersDota2: boolean;
+let profileAsked: boolean;
+
 beforeEach(() => {
   rest.mockReset();
-  installTestRestFetch(rest);
+  offersDota2 = false;
+  profileAsked = false;
+  installTestRestFetch((url: string, options: RequestInit) => {
+    if (!url.endsWith("/users/alexmercer/gaming")) return rest(url, options);
+    profileAsked = true;
+    return Promise.resolve({ status: "ok", accounts: [{ linkId: "link-1", offersDota2 }] });
+  });
 });
 afterEach(() => vi.unstubAllGlobals());
 
@@ -369,7 +380,7 @@ describe("GamingAccounts", () => {
     ]);
   });
 
-  it("drops the posts on screen when achievements go off and at an unlink, even if they cannot load again", async () => {
+  it("drops the posts on screen when achievements or Dota 2 go off and at an unlink, even if they cannot load again", async () => {
     const queryClient = createTestQueryClient();
     const keys = [
       [...postListQueryKeyPrefix, { limit: 20 }],
@@ -390,12 +401,13 @@ describe("GamingAccounts", () => {
       });
       onTestFinished(observer.subscribe(() => undefined));
     }
+    offersDota2 = true;
     await renderSection([account()], queryClient);
     const user = userEvent.setup();
     await user.click(rowButton(m.settings_linked_manage(), "Gordon"));
     const save = screen.getByRole("button", { name: m.common_save() });
-    const saveAchievements = async (syncAchievements: boolean) => {
-      const saved = account({ syncAchievements });
+    const saveSetting = async (label: string, settings: Partial<GamingAccount>) => {
+      const saved = account(settings);
       rest.mockImplementation(() => {
         // A refetch that ends first already holds the new setting.
         queryClient.setQueryData(gamingAccountsQueryOptions().queryKey, {
@@ -404,24 +416,94 @@ describe("GamingAccounts", () => {
         });
         return Promise.resolve(saved);
       });
-      await user.click(
-        screen.getByRole("switch", { name: m.settings_gaming_achievements_label() }),
-      );
+      await user.click(await screen.findByRole("switch", { name: label }));
       await user.click(save);
       await waitFor(() => expect(save).toBeDisabled());
     };
 
-    await saveAchievements(true);
-    expect(shown()).toEqual(["12 of 50", "12 of 50", "12 of 50"]);
-    await saveAchievements(false);
-    await waitFor(() => expect(shown()).toEqual([undefined, undefined, undefined]));
+    for (const [label, on, off] of [
+      [
+        m.settings_gaming_achievements_label(),
+        { syncAchievements: true },
+        { syncAchievements: false },
+      ],
+      [m.settings_gaming_dota2_label(), { syncDota2: true }, { syncDota2: false }],
+    ] satisfies [string, Partial<GamingAccount>, Partial<GamingAccount>][]) {
+      await saveSetting(label, on);
+      expect(shown()).toEqual(["12 of 50", "12 of 50", "12 of 50"]);
+      await saveSetting(label, off);
+      await waitFor(() => expect(shown()).toEqual([undefined, undefined, undefined]));
+      show();
+    }
 
-    show();
     rest.mockResolvedValue({ removed: true });
     await user.click(rowButton(m.settings_linked_unlink(), "Gordon"));
     const dialog = await screen.findByRole("dialog");
     await user.click(within(dialog).getByRole("button", { name: m.settings_linked_unlink() }));
     await waitFor(() => expect(shown()).toEqual([undefined, undefined, undefined]));
+  });
+
+  describe("Dota 2 on a Steam account", () => {
+    const dota2 = () => screen.findByRole("switch", { name: m.settings_gaming_dota2_label() });
+    const showMatches = () =>
+      screen.getByRole("switch", { name: m.settings_gaming_matches_label() });
+    const save = (user: ReturnType<typeof userEvent.setup>) =>
+      user.click(screen.getByRole("button", { name: m.common_save() }));
+    const saved = () => requests().map(({ body }) => body);
+    async function manage(...accounts: GamingAccount[]) {
+      const rendered = await renderSection(accounts);
+      const user = userEvent.setup();
+      await user.click(rowButton(m.settings_linked_manage(), "Gordon"));
+      return { user, ...rendered };
+    }
+
+    it("asks for the consent, and unlocks the matches only with it", async () => {
+      offersDota2 = true;
+      rest.mockResolvedValue(account({ syncDota2: true, showMatches: true }));
+      const { user } = await manage(account());
+      const toggle = await dota2();
+      expect(toggle).not.toBeChecked();
+      expect(toggle).not.toHaveAccessibleDescription();
+      expect(showMatches()).toHaveAttribute("aria-disabled", "true");
+
+      await user.click(toggle);
+      expect(toggle).toHaveAccessibleDescription(
+        `${m.settings_gaming_dota2_consent()} ${m.legal_privacy_policy()}`,
+      );
+      expect(showMatches()).not.toHaveAttribute("aria-disabled", "true");
+      expect(showMatches()).not.toBeChecked();
+      await user.click(showMatches());
+      await save(user);
+      await waitFor(() => expect(toggle).not.toHaveAccessibleDescription());
+      expect(saved()).toEqual([JSON.stringify({ syncDota2: true, showMatches: true })]);
+    });
+
+    it("says what turning it off deletes, hides the matches with it, and sends only that", async () => {
+      const on = account({ syncDota2: true, showMatches: true });
+      rest.mockResolvedValue(account());
+      const { user } = await manage(on);
+      const toggle = await dota2();
+      // A choice about the matches does not outlive the setting they depend on.
+      await user.click(showMatches());
+      await user.click(toggle);
+      expect(toggle).toHaveAccessibleDescription(m.settings_gaming_dota2_erasure());
+      expect(showMatches()).not.toBeChecked();
+      expect(showMatches()).toHaveAttribute("aria-disabled", "true");
+      await save(user);
+      await waitFor(() => expect(saved()).toEqual([JSON.stringify({ syncDota2: false })]));
+    });
+
+    it("is not offered while Gaming has it closed, and can still be turned off then", async () => {
+      const { user, unmount } = await manage(account());
+      await waitFor(() => expect(profileAsked).toBe(true));
+      expect(screen.queryByRole("switch", { name: m.settings_gaming_dota2_label() })).toBeNull();
+      expect(screen.queryByRole("switch", { name: m.settings_gaming_matches_label() })).toBeNull();
+      unmount();
+
+      await manage(account({ syncDota2: true }));
+      await user.click(await dota2());
+      expect(await dota2()).not.toBeChecked();
+    });
   });
 
   it("counts down a refused refresh on the row that asked", async () => {
@@ -504,6 +586,8 @@ describe("GamingAccounts", () => {
     });
 
     it("shares matches and the public page only when asked, then links to that page", async () => {
+      // The path of the stats page is in the profile's answer, which this test gives.
+      installTestRestFetch(rest);
       const synced = { status: "ok", lastSyncedAt: null, nextRefreshAt: null } as const;
       const saved = riot({ showMatches: true, publicStatsProfile: true });
       rest.mockImplementation((_url, { method }) =>
@@ -615,6 +699,8 @@ describe("GamingAccounts", () => {
     });
 
     it("saves the level, the matches and the stats page, then links to that page", async () => {
+      // The path of the stats page is in the profile's answer, which this test gives.
+      installTestRestFetch(rest);
       rest.mockImplementation((_url, { method }) =>
         Promise.resolve(
           method === "PATCH"

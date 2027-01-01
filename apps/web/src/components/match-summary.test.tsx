@@ -3,7 +3,14 @@ import { screen } from "@testing-library/react";
 import { PostCard } from "@/components/post-card";
 import { m } from "@/paraglide/messages.js";
 import { makeAuthor, makePost } from "@/test/factories";
-import { cs2Match, lolMatch, postCs2Match, postMatch, tftMatch } from "@/test/match-fixtures";
+import {
+  cs2Match,
+  dota2Match,
+  lolMatch,
+  postCs2Match,
+  postMatch,
+  tftMatch,
+} from "@/test/match-fixtures";
 import { installPostRest } from "@/test/post-rest";
 import { renderWithProviders } from "@/test/render";
 
@@ -52,6 +59,7 @@ describe("the match a post shows", () => {
         lolMatch({ unit: { id: "Ahri", name: "Ahri", iconKey: "lol/units/ahri" } }),
       ),
       cs2MatchCard: null,
+      dota2MatchCard: null,
       steamGameCard: null,
     };
     const { container } = await renderWithProviders(
@@ -89,5 +97,38 @@ describe("the match a post shows", () => {
         name: `${m.faceit_view_match()}: Mirage, ${m.match_win()} 13–9, Dec 21, 2026`,
       }),
     ).toHaveAttribute("href", "https://www.faceit.com/en/cs2/room/1-cs2");
+  });
+
+  it("says how a Dota 2 match went, and names Steam", async () => {
+    await renderWithProviders(
+      <PostCard post={makePost({ dota2MatchCard: { card: dota2Match({ isRanked: true }) } })} />,
+    );
+    for (const text of [
+      "Keeper of the Light",
+      m.match_win(),
+      "12 / 3 / 8",
+      "210 LH",
+      "14 DN",
+      "612 GPM",
+      "701 XPM",
+      "Dota 2",
+      "Turbo",
+      m.dota2_ranked(),
+      "Radiant",
+      "34 min",
+      "Dec 28, 2026",
+      m.dota2_attribution(),
+      `${m.match_gpm_label()} 612`,
+    ])
+      expect(screen.getByText(text)).toBeInTheDocument();
+  });
+
+  it("leaves out a Dota 2 mode Valve added since, and the word for a match that was not ranked", async () => {
+    await renderWithProviders(
+      <PostCard post={makePost({ dota2MatchCard: { card: dota2Match({ gameMode: 99 }) } })} />,
+    );
+    expect(screen.getByText("Dota 2").parentElement).toHaveTextContent(
+      /^Dota 2Radiant34 minDec 28, 2026$/,
+    );
   });
 });

@@ -11,6 +11,7 @@ import { toast } from "sonner";
 import {
   completeGamingLink,
   createCs2MatchCard,
+  createDota2MatchCard,
   createMatchCard,
   createSteamGameCard,
   getOwnGameData,
@@ -23,6 +24,7 @@ import {
 import type {
   CompleteGamingLinkBody,
   CreateCs2MatchCard201,
+  CreateDota2MatchCard201,
   CreateMatchCard201,
   CreateSteamGameCard201,
   GetOwnGameData200,
@@ -38,6 +40,7 @@ import { protectedProductReadyAtom } from "@/atoms/query-readiness";
 import { POST_CACHE_KEYS } from "@/lib/post-cache";
 import {
   cs2MatchesQueryOptions,
+  dota2MatchesQueryOptions,
   followedGamePlayersQueryOptions,
   gamingAccountsQueryOptions,
   isOwnGameDataKey,
@@ -45,6 +48,7 @@ import {
   matchesQueryOptions,
   ownGameDataQueryOptions,
   sharedCs2MatchesQueryOptions,
+  sharedDota2MatchesQueryOptions,
   sharedMatchesQueryOptions,
   steamLibraryQueryOptions,
   userGamingQueryOptions,
@@ -228,18 +232,18 @@ export function sharedMatchesAtomFamily({ username, game }: SharedMatchesQuery) 
   return sharedMatchesFamily(JSON.stringify({ username, game }));
 }
 
-type Cs2MatchesQuery = Pick<MatchListQuery, "username" | "linkId">;
+type AccountMatchesQuery = Pick<MatchListQuery, "username" | "linkId">;
 
 const cs2MatchesFamily = atomFamily((key: string) =>
   atomWithInfiniteQuery((get) => ({
     // SAFETY: `cs2MatchesAtomFamily` is the only writer of these keys.
-    ...cs2MatchesQueryOptions(JSON.parse(key) as Cs2MatchesQuery),
+    ...cs2MatchesQueryOptions(JSON.parse(key) as AccountMatchesQuery),
     enabled: get(protectedProductReadyAtom),
   })),
 );
 
 /** The CS2 matches of a profile, or the viewer's own, page by page. */
-export function cs2MatchesAtomFamily({ username, linkId }: Cs2MatchesQuery) {
+export function cs2MatchesAtomFamily({ username, linkId }: AccountMatchesQuery) {
   return cs2MatchesFamily(JSON.stringify({ username, linkId }));
 }
 
@@ -247,6 +251,27 @@ export function cs2MatchesAtomFamily({ username, linkId }: Cs2MatchesQuery) {
 export const sharedCs2MatchesAtomFamily = atomFamily((username: string) =>
   atomWithInfiniteQuery((get) => ({
     ...sharedCs2MatchesQueryOptions(username),
+    enabled: get(protectedProductReadyAtom),
+  })),
+);
+
+const dota2MatchesFamily = atomFamily((key: string) =>
+  atomWithInfiniteQuery((get) => ({
+    // SAFETY: `dota2MatchesAtomFamily` is the only writer of these keys.
+    ...dota2MatchesQueryOptions(JSON.parse(key) as AccountMatchesQuery),
+    enabled: get(protectedProductReadyAtom),
+  })),
+);
+
+/** The Dota 2 matches of a profile, or the viewer's own, page by page. */
+export function dota2MatchesAtomFamily({ username, linkId }: AccountMatchesQuery) {
+  return dota2MatchesFamily(JSON.stringify({ username, linkId }));
+}
+
+/** The Dota 2 matches the viewer and a profile's owner were both in, page by page. */
+export const sharedDota2MatchesAtomFamily = atomFamily((username: string) =>
+  atomWithInfiniteQuery((get) => ({
+    ...sharedDota2MatchesQueryOptions(username),
     enabled: get(protectedProductReadyAtom),
   })),
 );
@@ -332,9 +357,10 @@ export const updateGamingAccountAtom = atomWithMutation<
         accounts.map((account) => (account.linkId === saved.linkId ? saved : account)),
       );
       dropOwnGameData(queryClient);
-      // The counts on its games in posts went with the setting. The cached account is no
-      // evidence of a change: a refetch may already have brought the new one.
-      if (settings.syncAchievements === false) dropPosts(queryClient);
+      // The counts on its games in posts, or its Dota 2 matches there, went with the setting. The
+      // cached account is no evidence of a change: a refetch may already have brought the new one.
+      if (settings.syncAchievements === false || settings.syncDota2 === false)
+        dropPosts(queryClient);
       if (!saved.syncAchievements) stopAwaitingAchievements([saved.linkId]);
       else if (settings.syncAchievements && before?.syncAchievements !== true)
         awaitAchievements(saved.linkId);
@@ -396,6 +422,15 @@ export const createCs2MatchCardAtom = atomWithMutation<
   mutationFn: ({ linkId, matchId }) => createCs2MatchCard(linkId, { matchId }),
 }));
 
+/** The same for one own Dota 2 match. */
+export const createDota2MatchCardAtom = atomWithMutation<
+  CreateDota2MatchCard201,
+  { linkId: string; matchId: string },
+  Error
+>(() => ({
+  mutationFn: ({ linkId, matchId }) => createDota2MatchCard(linkId, { matchId }),
+}));
+
 /** The same for one game of an own Steam account. */
 export const createSteamGameCardAtom = atomWithMutation<
   CreateSteamGameCard201,
@@ -418,4 +453,7 @@ export function clearGamingFamilies(): void {
   for (const key of cs2MatchesFamily.getParams()) cs2MatchesFamily.remove(key);
   for (const username of sharedCs2MatchesAtomFamily.getParams())
     sharedCs2MatchesAtomFamily.remove(username);
+  for (const key of dota2MatchesFamily.getParams()) dota2MatchesFamily.remove(key);
+  for (const username of sharedDota2MatchesAtomFamily.getParams())
+    sharedDota2MatchesAtomFamily.remove(username);
 }

@@ -1,6 +1,7 @@
 import { signUpVerifiedSession } from "../../support/auth";
 import { expect, test } from "../../support/fixtures";
 import { postCardWithText } from "../../support/post-card";
+import { STEAM_ASSERTION } from "../../support/steam";
 
 /**
  * A Steam account from Settings to the profile and back, through the real Worker
@@ -11,19 +12,6 @@ import { postCardWithText } from "../../support/post-card";
 
 // A new account every time, so a retry starts with nothing linked.
 test.use({ storageState: { cookies: [], origins: [] } });
-
-/** What Steam adds to the return address once the person has signed in. */
-const STEAM_ASSERTION = {
-  ns: "http://specs.openid.net/auth/2.0",
-  mode: "id_res",
-  op_endpoint: "https://steamcommunity.com/openid/login",
-  claimed_id: "https://steamcommunity.com/openid/id/76561190000000000",
-  identity: "https://steamcommunity.com/openid/id/76561190000000000",
-  response_nonce: "2026-12-24T10:00:00Zabc",
-  assoc_handle: "1234567890",
-  signed: "signed,op_endpoint,claimed_id,identity,return_to,response_nonce,assoc_handle",
-  sig: "c2lnbmF0dXJl",
-};
 
 test("a linked Steam library shows on the profile and in a post until the account is unlinked", async ({
   page,

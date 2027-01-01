@@ -46,6 +46,8 @@ const summary = (linkId: string): GetUserGaming200 => ({
       showsMatches: false,
       showsLevel: false,
       faceit: null,
+      dota2: null,
+      offersDota2: false,
       publicPath: null,
       games: [],
       steam: {
@@ -256,6 +258,7 @@ describe("waiting for the first achievement counts", () => {
           showMatches: false,
           publicStatsProfile: false,
           syncAchievements: true,
+          syncDota2: false,
           showOnGamePages: false,
           createdAt: "2026-12-24T00:00:00.000Z",
         },

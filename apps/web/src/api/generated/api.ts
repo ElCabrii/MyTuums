@@ -94,6 +94,14 @@ import type {
   CreateCs2MatchCard429,
   CreateCs2MatchCard503,
   CreateCs2MatchCardBody,
+  CreateDota2MatchCard201,
+  CreateDota2MatchCard400,
+  CreateDota2MatchCard401,
+  CreateDota2MatchCard403,
+  CreateDota2MatchCard404,
+  CreateDota2MatchCard429,
+  CreateDota2MatchCard503,
+  CreateDota2MatchCardBody,
   CreateFeedSnapshot400,
   CreateFeedSnapshot401,
   CreateFeedSnapshot403,
@@ -354,6 +362,13 @@ import type {
   GetSharedCs2Matches404,
   GetSharedCs2Matches429,
   GetSharedCs2MatchesParams,
+  GetSharedDota2Matches200,
+  GetSharedDota2Matches400,
+  GetSharedDota2Matches401,
+  GetSharedDota2Matches403,
+  GetSharedDota2Matches404,
+  GetSharedDota2Matches429,
+  GetSharedDota2MatchesParams,
   GetSharedMatches200,
   GetSharedMatches400,
   GetSharedMatches401,
@@ -368,6 +383,13 @@ import type {
   GetUserCs2Matches404,
   GetUserCs2Matches429,
   GetUserCs2MatchesParams,
+  GetUserDota2Matches200,
+  GetUserDota2Matches400,
+  GetUserDota2Matches401,
+  GetUserDota2Matches403,
+  GetUserDota2Matches404,
+  GetUserDota2Matches429,
+  GetUserDota2MatchesParams,
   GetUserGaming200,
   GetUserGaming400,
   GetUserGaming401,
@@ -493,6 +515,12 @@ import type {
   ListOwnCs2Matches403,
   ListOwnCs2Matches429,
   ListOwnCs2MatchesParams,
+  ListOwnDota2Matches200,
+  ListOwnDota2Matches400,
+  ListOwnDota2Matches401,
+  ListOwnDota2Matches403,
+  ListOwnDota2Matches429,
+  ListOwnDota2MatchesParams,
   ListOwnMatches200,
   ListOwnMatches400,
   ListOwnMatches401,
@@ -9695,6 +9723,128 @@ export function useListOwnCs2Matches<TData = Awaited<ReturnType<typeof listOwnCs
 
 
 
+export const getListOwnDota2MatchesUrl = (params?: ListOwnDota2MatchesParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/me/gaming-accounts/dota2-matches?${stringifiedParams}` : `/api/v1/me/gaming-accounts/dota2-matches`
+}
+
+/**
+ * Ranked and unranked matches of the last 13 months. Answers 200 with `status: unavailable` during a Gaming outage.
+ * @summary The signed-in user's recent Dota 2 matches on Steam
+ */
+export const listOwnDota2Matches = async (params?: ListOwnDota2MatchesParams, options?: Parameters<typeof restFetch>[1]): Promise<ListOwnDota2Matches200> => {
+
+  return restFetch<ListOwnDota2Matches200>(getListOwnDota2MatchesUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListOwnDota2MatchesQueryKey = (params?: ListOwnDota2MatchesParams,) => {
+    const queryKey = [
+    `/api/v1/me/gaming-accounts/dota2-matches`, ...(params ? [params] : [])
+    ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof listOwnDota2Matches>>, ErrorType<ListOwnDota2Matches400 | ListOwnDota2Matches401 | ListOwnDota2Matches403 | ListOwnDota2Matches429>>;
+    }
+
+
+export const getListOwnDota2MatchesQueryOptions = <TData = Awaited<ReturnType<typeof listOwnDota2Matches>>, TError = ErrorType<ListOwnDota2Matches400 | ListOwnDota2Matches401 | ListOwnDota2Matches403 | ListOwnDota2Matches429>>(params?: ListOwnDota2MatchesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listOwnDota2Matches>>, TError, TData>>, request?: SecondParameter<typeof restFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListOwnDota2MatchesQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listOwnDota2Matches>>> = ({ signal }) => listOwnDota2Matches(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listOwnDota2Matches>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listOwnDota2Matches>>, TError> }
+}
+
+export type ListOwnDota2MatchesQueryResult = NonNullable<Awaited<ReturnType<typeof listOwnDota2Matches>>>
+export type ListOwnDota2MatchesQueryError = ErrorType<ListOwnDota2Matches400 | ListOwnDota2Matches401 | ListOwnDota2Matches403 | ListOwnDota2Matches429>
+
+
+/**
+ * Ranked and unranked matches of the last 13 months. Answers 200 with `status: unavailable` during a Gaming outage.
+ * @summary The signed-in user's recent Dota 2 matches on Steam
+ */
+export function useListOwnDota2Matches<TData = Awaited<ReturnType<typeof listOwnDota2Matches>>, TError = ErrorType<ListOwnDota2Matches400 | ListOwnDota2Matches401 | ListOwnDota2Matches403 | ListOwnDota2Matches429>>(
+ params: undefined |  ListOwnDota2MatchesParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listOwnDota2Matches>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listOwnDota2Matches>>,
+          TError,
+          Awaited<ReturnType<typeof listOwnDota2Matches>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listOwnDota2Matches>>, TError> }
+/**
+ * Ranked and unranked matches of the last 13 months. Answers 200 with `status: unavailable` during a Gaming outage.
+ * @summary The signed-in user's recent Dota 2 matches on Steam
+ */
+export function useListOwnDota2Matches<TData = Awaited<ReturnType<typeof listOwnDota2Matches>>, TError = ErrorType<ListOwnDota2Matches400 | ListOwnDota2Matches401 | ListOwnDota2Matches403 | ListOwnDota2Matches429>>(
+ params?: ListOwnDota2MatchesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listOwnDota2Matches>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listOwnDota2Matches>>,
+          TError,
+          Awaited<ReturnType<typeof listOwnDota2Matches>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listOwnDota2Matches>>, TError> }
+/**
+ * Ranked and unranked matches of the last 13 months. Answers 200 with `status: unavailable` during a Gaming outage.
+ * @summary The signed-in user's recent Dota 2 matches on Steam
+ */
+export function useListOwnDota2Matches<TData = Awaited<ReturnType<typeof listOwnDota2Matches>>, TError = ErrorType<ListOwnDota2Matches400 | ListOwnDota2Matches401 | ListOwnDota2Matches403 | ListOwnDota2Matches429>>(
+ params?: ListOwnDota2MatchesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listOwnDota2Matches>>, TError, TData>>, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listOwnDota2Matches>>, TError> }
+/**
+ * Ranked and unranked matches of the last 13 months. Answers 200 with `status: unavailable` during a Gaming outage.
+ * @summary The signed-in user's recent Dota 2 matches on Steam
+ */
+export function useListOwnDota2Matches<TData = Awaited<ReturnType<typeof listOwnDota2Matches>>, TError = ErrorType<ListOwnDota2Matches400 | ListOwnDota2Matches401 | ListOwnDota2Matches403 | ListOwnDota2Matches429>>(
+ params?: ListOwnDota2MatchesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listOwnDota2Matches>>, TError, TData>>, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listOwnDota2Matches>>, TError> } {
+
+  const queryOptions = getListOwnDota2MatchesQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listOwnDota2Matches>>, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
 export const getUpdateGamingAccountUrl = (linkId: string,) => {
 
 
@@ -9704,7 +9854,7 @@ export const getUpdateGamingAccountUrl = (linkId: string,) => {
 }
 
 /**
- * `syncAchievements: true` is the owner's consent to have their Steam achievement counts read and stored, so ask for it first. `false` hides the counts at once and has them deleted within minutes. `showOnGamePages: true` is likewise the consent to be shown to followers on the pages of their games, which also needs `showLibrary`; `false` hides them at once.
+ * `syncAchievements: true` is the owner's consent to have their Steam achievement counts read and stored, so ask for it first. `false` hides the counts at once and has them deleted within minutes. `syncDota2: true` is likewise the consent to have their Dota 2 matches read and stored; `false` removes them from their posts and turns `showMatches` off at once, and has them deleted within minutes. Offer it only while `offersDota2` says so, or to turn it off. `showOnGamePages: true` is likewise the consent to be shown to followers on the pages of their games, which also needs `showLibrary`; `false` hides them at once.
  * @summary Change a linked gaming account's settings
  */
 export const updateGamingAccount = async (linkId: string,
@@ -9758,7 +9908,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type UpdateGamingAccountMutationVariables = {linkId: string;data: UpdateGamingAccountBody}
 
     /**
- * `syncAchievements: true` is the owner's consent to have their Steam achievement counts read and stored, so ask for it first. `false` hides the counts at once and has them deleted within minutes. `showOnGamePages: true` is likewise the consent to be shown to followers on the pages of their games, which also needs `showLibrary`; `false` hides them at once.
+ * `syncAchievements: true` is the owner's consent to have their Steam achievement counts read and stored, so ask for it first. `false` hides the counts at once and has them deleted within minutes. `syncDota2: true` is likewise the consent to have their Dota 2 matches read and stored; `false` removes them from their posts and turns `showMatches` off at once, and has them deleted within minutes. Offer it only while `offersDota2` says so, or to turn it off. `showOnGamePages: true` is likewise the consent to be shown to followers on the pages of their games, which also needs `showLibrary`; `false` hides them at once.
  * @summary Change a linked gaming account's settings
  */
 export const useUpdateGamingAccount = <TError = ErrorType<UpdateGamingAccount400 | UpdateGamingAccount401 | UpdateGamingAccount403 | UpdateGamingAccount404 | UpdateGamingAccount429 | UpdateGamingAccount503>,
@@ -10654,6 +10804,83 @@ export const useCreateCs2MatchCard = <TError = ErrorType<CreateCs2MatchCard400 |
       return useMutation(getCreateCs2MatchCardMutationOptions(options), queryClient);
     }
 
+export const getCreateDota2MatchCardUrl = (linkId: string,) => {
+
+
+
+
+  return `/api/v1/me/gaming-accounts/${linkId}/dota2-match-cards`
+}
+
+/**
+ * Answers the card and a signed token for `createPost`, valid for ten minutes. Nothing is stored until the post is created.
+ * @summary Get one of the signed-in user's Dota 2 matches ready to post
+ */
+export const createDota2MatchCard = async (linkId: string,
+    createDota2MatchCardBody: CreateDota2MatchCardBody, options?: Parameters<typeof restFetch>[1]): Promise<CreateDota2MatchCard201> => {
+
+  return restFetch<CreateDota2MatchCard201>(getCreateDota2MatchCardUrl(linkId),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(createDota2MatchCardBody)
+  }
+);}
+
+
+
+
+
+export const getCreateDota2MatchCardMutationKey = () => ['createDota2MatchCard'] as const;
+
+export const getCreateDota2MatchCardMutationOptions = <TError = ErrorType<CreateDota2MatchCard400 | CreateDota2MatchCard401 | CreateDota2MatchCard403 | CreateDota2MatchCard404 | CreateDota2MatchCard429 | CreateDota2MatchCard503>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createDota2MatchCard>>, TError,CreateDota2MatchCardMutationVariables, TContext>, request?: SecondParameter<typeof restFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createDota2MatchCard>>, TError,CreateDota2MatchCardMutationVariables, TContext> => {
+
+const mutationKey = getCreateDota2MatchCardMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createDota2MatchCard>>, CreateDota2MatchCardMutationVariables> = (props) => {
+          const {linkId,data} = props ?? {};
+
+          return  createDota2MatchCard(linkId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateDota2MatchCardMutationResult = NonNullable<Awaited<ReturnType<typeof createDota2MatchCard>>>
+    export type CreateDota2MatchCardMutationBody = CreateDota2MatchCardBody
+    export type CreateDota2MatchCardMutationError = ErrorType<CreateDota2MatchCard400 | CreateDota2MatchCard401 | CreateDota2MatchCard403 | CreateDota2MatchCard404 | CreateDota2MatchCard429 | CreateDota2MatchCard503>
+    export type CreateDota2MatchCardMutationVariables = {linkId: string;data: CreateDota2MatchCardBody}
+
+    /**
+ * Answers the card and a signed token for `createPost`, valid for ten minutes. Nothing is stored until the post is created.
+ * @summary Get one of the signed-in user's Dota 2 matches ready to post
+ */
+export const useCreateDota2MatchCard = <TError = ErrorType<CreateDota2MatchCard400 | CreateDota2MatchCard401 | CreateDota2MatchCard403 | CreateDota2MatchCard404 | CreateDota2MatchCard429 | CreateDota2MatchCard503>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createDota2MatchCard>>, TError,CreateDota2MatchCardMutationVariables, TContext>, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof createDota2MatchCard>>,
+        TError,
+        CreateDota2MatchCardMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCreateDota2MatchCardMutationOptions(options), queryClient);
+    }
+
 export const getCreateSteamGameCardUrl = (linkId: string,) => {
 
 
@@ -11241,6 +11468,266 @@ export function useGetSharedCs2Matches<TData = Awaited<ReturnType<typeof getShar
   const queryOptions = getGetSharedCs2MatchesQueryOptions(username,params,options)
 
   const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getSharedCs2Matches>>, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetUserDota2MatchesUrl = (username: string,
+    params?: GetUserDota2MatchesParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/users/${username}/gaming/dota2-matches?${stringifiedParams}` : `/api/v1/users/${username}/gaming/dota2-matches`
+}
+
+/**
+ * Answers 200 with `status: unavailable` during a Gaming outage.
+ * @summary The recent Dota 2 matches a profile shows the caller
+ */
+export const getUserDota2Matches = async (username: string,
+    params?: GetUserDota2MatchesParams, options?: Parameters<typeof restFetch>[1]): Promise<GetUserDota2Matches200> => {
+
+  return restFetch<GetUserDota2Matches200>(getGetUserDota2MatchesUrl(username,params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetUserDota2MatchesQueryKey = (username: string,
+    params?: GetUserDota2MatchesParams,) => {
+    const queryKey = [
+    `/api/v1/users/${username}/gaming/dota2-matches`, ...(params ? [params] : [])
+    ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof getUserDota2Matches>>, ErrorType<GetUserDota2Matches400 | GetUserDota2Matches401 | GetUserDota2Matches403 | GetUserDota2Matches404 | GetUserDota2Matches429>>;
+    }
+
+
+export const getGetUserDota2MatchesQueryOptions = <TData = Awaited<ReturnType<typeof getUserDota2Matches>>, TError = ErrorType<GetUserDota2Matches400 | GetUserDota2Matches401 | GetUserDota2Matches403 | GetUserDota2Matches404 | GetUserDota2Matches429>>(username: string,
+    params?: GetUserDota2MatchesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getUserDota2Matches>>, TError, TData>>, request?: SecondParameter<typeof restFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetUserDota2MatchesQueryKey(username,params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getUserDota2Matches>>> = ({ signal }) => getUserDota2Matches(username,params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: username !== null && username !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getUserDota2Matches>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getUserDota2Matches>>, TError> }
+}
+
+export type GetUserDota2MatchesQueryResult = NonNullable<Awaited<ReturnType<typeof getUserDota2Matches>>>
+export type GetUserDota2MatchesQueryError = ErrorType<GetUserDota2Matches400 | GetUserDota2Matches401 | GetUserDota2Matches403 | GetUserDota2Matches404 | GetUserDota2Matches429>
+
+
+/**
+ * Answers 200 with `status: unavailable` during a Gaming outage.
+ * @summary The recent Dota 2 matches a profile shows the caller
+ */
+export function useGetUserDota2Matches<TData = Awaited<ReturnType<typeof getUserDota2Matches>>, TError = ErrorType<GetUserDota2Matches400 | GetUserDota2Matches401 | GetUserDota2Matches403 | GetUserDota2Matches404 | GetUserDota2Matches429>>(
+ username: string,
+    params: undefined |  GetUserDota2MatchesParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getUserDota2Matches>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getUserDota2Matches>>,
+          TError,
+          Awaited<ReturnType<typeof getUserDota2Matches>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getUserDota2Matches>>, TError> }
+/**
+ * Answers 200 with `status: unavailable` during a Gaming outage.
+ * @summary The recent Dota 2 matches a profile shows the caller
+ */
+export function useGetUserDota2Matches<TData = Awaited<ReturnType<typeof getUserDota2Matches>>, TError = ErrorType<GetUserDota2Matches400 | GetUserDota2Matches401 | GetUserDota2Matches403 | GetUserDota2Matches404 | GetUserDota2Matches429>>(
+ username: string,
+    params?: GetUserDota2MatchesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getUserDota2Matches>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getUserDota2Matches>>,
+          TError,
+          Awaited<ReturnType<typeof getUserDota2Matches>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getUserDota2Matches>>, TError> }
+/**
+ * Answers 200 with `status: unavailable` during a Gaming outage.
+ * @summary The recent Dota 2 matches a profile shows the caller
+ */
+export function useGetUserDota2Matches<TData = Awaited<ReturnType<typeof getUserDota2Matches>>, TError = ErrorType<GetUserDota2Matches400 | GetUserDota2Matches401 | GetUserDota2Matches403 | GetUserDota2Matches404 | GetUserDota2Matches429>>(
+ username: string,
+    params?: GetUserDota2MatchesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getUserDota2Matches>>, TError, TData>>, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getUserDota2Matches>>, TError> }
+/**
+ * Answers 200 with `status: unavailable` during a Gaming outage.
+ * @summary The recent Dota 2 matches a profile shows the caller
+ */
+export function useGetUserDota2Matches<TData = Awaited<ReturnType<typeof getUserDota2Matches>>, TError = ErrorType<GetUserDota2Matches400 | GetUserDota2Matches401 | GetUserDota2Matches403 | GetUserDota2Matches404 | GetUserDota2Matches429>>(
+ username: string,
+    params?: GetUserDota2MatchesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getUserDota2Matches>>, TError, TData>>, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getUserDota2Matches>>, TError> } {
+
+  const queryOptions = getGetUserDota2MatchesQueryOptions(username,params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getUserDota2Matches>>, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetSharedDota2MatchesUrl = (username: string,
+    params?: GetSharedDota2MatchesParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/users/${username}/gaming/shared-dota2-matches?${stringifiedParams}` : `/api/v1/users/${username}/gaming/shared-dota2-matches`
+}
+
+/**
+ * Answers 200 with `status: unavailable` during a Gaming outage.
+ * @summary The Dota 2 matches the caller and a profile's owner were both in
+ */
+export const getSharedDota2Matches = async (username: string,
+    params?: GetSharedDota2MatchesParams, options?: Parameters<typeof restFetch>[1]): Promise<GetSharedDota2Matches200> => {
+
+  return restFetch<GetSharedDota2Matches200>(getGetSharedDota2MatchesUrl(username,params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetSharedDota2MatchesQueryKey = (username: string,
+    params?: GetSharedDota2MatchesParams,) => {
+    const queryKey = [
+    `/api/v1/users/${username}/gaming/shared-dota2-matches`, ...(params ? [params] : [])
+    ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof getSharedDota2Matches>>, ErrorType<GetSharedDota2Matches400 | GetSharedDota2Matches401 | GetSharedDota2Matches403 | GetSharedDota2Matches404 | GetSharedDota2Matches429>>;
+    }
+
+
+export const getGetSharedDota2MatchesQueryOptions = <TData = Awaited<ReturnType<typeof getSharedDota2Matches>>, TError = ErrorType<GetSharedDota2Matches400 | GetSharedDota2Matches401 | GetSharedDota2Matches403 | GetSharedDota2Matches404 | GetSharedDota2Matches429>>(username: string,
+    params?: GetSharedDota2MatchesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSharedDota2Matches>>, TError, TData>>, request?: SecondParameter<typeof restFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetSharedDota2MatchesQueryKey(username,params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getSharedDota2Matches>>> = ({ signal }) => getSharedDota2Matches(username,params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: username !== null && username !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getSharedDota2Matches>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getSharedDota2Matches>>, TError> }
+}
+
+export type GetSharedDota2MatchesQueryResult = NonNullable<Awaited<ReturnType<typeof getSharedDota2Matches>>>
+export type GetSharedDota2MatchesQueryError = ErrorType<GetSharedDota2Matches400 | GetSharedDota2Matches401 | GetSharedDota2Matches403 | GetSharedDota2Matches404 | GetSharedDota2Matches429>
+
+
+/**
+ * Answers 200 with `status: unavailable` during a Gaming outage.
+ * @summary The Dota 2 matches the caller and a profile's owner were both in
+ */
+export function useGetSharedDota2Matches<TData = Awaited<ReturnType<typeof getSharedDota2Matches>>, TError = ErrorType<GetSharedDota2Matches400 | GetSharedDota2Matches401 | GetSharedDota2Matches403 | GetSharedDota2Matches404 | GetSharedDota2Matches429>>(
+ username: string,
+    params: undefined |  GetSharedDota2MatchesParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSharedDota2Matches>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getSharedDota2Matches>>,
+          TError,
+          Awaited<ReturnType<typeof getSharedDota2Matches>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getSharedDota2Matches>>, TError> }
+/**
+ * Answers 200 with `status: unavailable` during a Gaming outage.
+ * @summary The Dota 2 matches the caller and a profile's owner were both in
+ */
+export function useGetSharedDota2Matches<TData = Awaited<ReturnType<typeof getSharedDota2Matches>>, TError = ErrorType<GetSharedDota2Matches400 | GetSharedDota2Matches401 | GetSharedDota2Matches403 | GetSharedDota2Matches404 | GetSharedDota2Matches429>>(
+ username: string,
+    params?: GetSharedDota2MatchesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSharedDota2Matches>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getSharedDota2Matches>>,
+          TError,
+          Awaited<ReturnType<typeof getSharedDota2Matches>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getSharedDota2Matches>>, TError> }
+/**
+ * Answers 200 with `status: unavailable` during a Gaming outage.
+ * @summary The Dota 2 matches the caller and a profile's owner were both in
+ */
+export function useGetSharedDota2Matches<TData = Awaited<ReturnType<typeof getSharedDota2Matches>>, TError = ErrorType<GetSharedDota2Matches400 | GetSharedDota2Matches401 | GetSharedDota2Matches403 | GetSharedDota2Matches404 | GetSharedDota2Matches429>>(
+ username: string,
+    params?: GetSharedDota2MatchesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSharedDota2Matches>>, TError, TData>>, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getSharedDota2Matches>>, TError> }
+/**
+ * Answers 200 with `status: unavailable` during a Gaming outage.
+ * @summary The Dota 2 matches the caller and a profile's owner were both in
+ */
+export function useGetSharedDota2Matches<TData = Awaited<ReturnType<typeof getSharedDota2Matches>>, TError = ErrorType<GetSharedDota2Matches400 | GetSharedDota2Matches401 | GetSharedDota2Matches403 | GetSharedDota2Matches404 | GetSharedDota2Matches429>>(
+ username: string,
+    params?: GetSharedDota2MatchesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSharedDota2Matches>>, TError, TData>>, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getSharedDota2Matches>>, TError> } {
+
+  const queryOptions = getGetSharedDota2MatchesQueryOptions(username,params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getSharedDota2Matches>>, TError> };
 
   return withQueryKey(query, queryOptions.queryKey);
 }

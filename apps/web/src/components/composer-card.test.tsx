@@ -14,11 +14,12 @@ import { PostComposer } from "@/components/post-composer";
 // The picker loads these on demand. Loaded here, their compilation is not timed as part of a test.
 import "@/components/composer-steam-games";
 import "@/components/cs2-matches";
+import "@/components/dota2-matches";
 import "@/components/riot-matches";
 import { queryClient } from "@/lib/query-client";
 import { store } from "@/lib/store";
 import { m } from "@/paraglide/messages.js";
-import { cs2Match, lolMatch, postCs2Match, postMatch } from "@/test/match-fixtures";
+import { cs2Match, dota2Match, lolMatch, postCs2Match, postMatch } from "@/test/match-fixtures";
 import { steamGame } from "@/test/steam-fixtures";
 import { installPostRest, postRest } from "@/test/post-rest";
 import { renderWithProviders } from "@/test/render";
@@ -33,7 +34,12 @@ vi.stubGlobal(
 );
 
 /** What the gaming routes answer in this file, and what they were asked. */
-let accounts: { linkId: string; provider: "steam" | "riot" | "faceit"; displayName: string }[];
+let accounts: {
+  linkId: string;
+  provider: "steam" | "riot" | "faceit";
+  displayName: string;
+  syncDota2?: boolean;
+}[];
 let asked: string[];
 let mint: () => Promise<object>;
 let minted: { url: string; body: RequestInit["body"] }[];
@@ -52,6 +58,12 @@ installPostRest((url, { method, body }) => {
       items: [{ linkId: "link-4", card: cs2Match() }],
       nextCursor: null,
     });
+  if (url.includes("/me/gaming-accounts/dota2-matches"))
+    return Promise.resolve({
+      status: "ok",
+      items: [{ linkId: "link-2", card: dota2Match() }],
+      nextCursor: null,
+    });
   if (url.includes("/steam-library")) {
     asked.push(url);
     return Promise.resolve({
@@ -60,7 +72,7 @@ installPostRest((url, { method, body }) => {
       sync: { status: "ok", lastSyncedAt: null, nextRefreshAt: null },
     });
   }
-  if (method === "POST" && /\/(match|cs2-match|steam-game)-cards$/.test(url)) {
+  if (method === "POST" && /\/(match|cs2-match|dota2-match|steam-game)-cards$/.test(url)) {
     minted.push({ url, body });
     return mint();
   }
@@ -306,6 +318,47 @@ describe("a CS2 match in the composer", () => {
         body: JSON.stringify({ matchId: "1-cs2" }),
       })),
     );
+  });
+});
+
+describe("a Dota 2 match in the composer", () => {
+  it("is offered beside the games of an account that has it on, and is renewed once", async () => {
+    accounts = [{ ...STEAM, syncDota2: true }];
+    mint = () =>
+      Promise.resolve({
+        token: `token-${minted.length}`,
+        expiresAt: "2026-12-26T00:10:00.000Z",
+        dota2MatchCard: { card: dota2Match() },
+      });
+    postRest.create.mockRejectedValueOnce(refused());
+    await renderComposer();
+    const user = userEvent.setup();
+    expect(await screen.findByRole("button", { name: m.composer_steam_add() })).toBeEnabled();
+    await user.click(screen.getByRole("button", { name: m.composer_dota2_add() }));
+    const dialog = await screen.findByRole("dialog", { name: m.composer_dota2_add() });
+    expect(within(dialog).getByText(m.composer_dota2_description())).toBeVisible();
+    await user.click(await within(dialog).findByRole("button", { name: /Keeper of the Light/ }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(screen.getByText("Keeper of the Light")).toBeInTheDocument();
+    expect(screen.getByText(m.composer_match_needs_body())).toBeInTheDocument();
+
+    await write(user, "Blinded");
+    await user.click(publishButton());
+    await waitFor(() => expect(screen.queryByText("Keeper of the Light")).toBeNull());
+    expect(sentTokens()).toEqual(["token-1", "token-2"]);
+    expect(minted).toEqual(
+      Array.from({ length: 2 }, () => ({
+        url: "/api/v1/me/gaming-accounts/link-2/dota2-match-cards",
+        body: JSON.stringify({ matchId: "8612345678" }),
+      })),
+    );
+  });
+
+  it("is not offered for a Steam account that has it off", async () => {
+    accounts = [STEAM];
+    await renderComposer();
+    await screen.findByRole("button", { name: m.composer_steam_add() });
+    expect(screen.queryByRole("button", { name: m.composer_dota2_add() })).toBeNull();
   });
 });
 

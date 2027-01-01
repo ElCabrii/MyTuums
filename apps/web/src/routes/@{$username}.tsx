@@ -9,7 +9,7 @@ export const Route = createFileRoute("/@{$username}")({
     pageHead(`@${params.username}`, undefined, `/@${encodeURIComponent(params.username)}`),
   component: ProfileLayout,
   /**
-   * The gaming account whose Steam library, or Riot or CS2 matches, are open, so that Back returns
+   * The gaming account whose Steam library, or Riot, CS2 or Dota 2 matches, are open, so that Back returns
    * to them, with the tab and the game of the matches.
    */
   validateSearch: z.object({

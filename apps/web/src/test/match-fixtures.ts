@@ -1,4 +1,4 @@
-import type { Cs2MatchCard, MatchCard } from "@/api/generated/model";
+import type { Cs2MatchCard, Dota2MatchCard, MatchCard } from "@/api/generated/model";
 
 /** A match as Gaming sends one player's side of it: queues by number, names as Riot's IDs. */
 export function lolMatch(overrides: Partial<MatchCard> = {}): MatchCard {
@@ -52,6 +52,27 @@ export function cs2Match(overrides: Partial<Cs2MatchCard> = {}): Cs2MatchCard {
     headshotPercent: 47,
     mvps: 3,
     adr: 88.4,
+    ...overrides,
+  };
+}
+
+export function dota2Match(overrides: Partial<Dota2MatchCard> = {}): Dota2MatchCard {
+  return {
+    matchId: "8612345678",
+    startedAt: "2026-12-28T19:40:00.000Z",
+    durationSeconds: 2_050,
+    hero: { id: 90, name: "Keeper of the Light" },
+    gameMode: 23,
+    isRanked: false,
+    side: "radiant",
+    result: "win",
+    kills: 12,
+    deaths: 3,
+    assists: 8,
+    lastHits: 210,
+    denies: 14,
+    goldPerMinute: 612,
+    experiencePerMinute: 701,
     ...overrides,
   };
 }

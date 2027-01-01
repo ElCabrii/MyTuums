@@ -2,6 +2,7 @@ import type { ComponentType } from "react";
 import { getRouteApi } from "@tanstack/react-router";
 import { useAtomValue } from "jotai";
 import { userGamingAtomFamily, type ProfileGamingAccount } from "@/atoms/gaming";
+import { Dota2AccountCard } from "@/components/dota2-account-card";
 import { FaceitAccountCard } from "@/components/faceit-account-card";
 import { RiotAccountCard } from "@/components/riot-account-card";
 import { SteamAccountCard } from "@/components/steam-account-card";
@@ -23,19 +24,31 @@ export interface ProviderCardProps {
 
 interface ProviderCard {
   Card: ComponentType<ProviderCardProps>;
+  /** The search field that names the account whose dialog is open. */
   field: "library" | "matches";
+  shows: (account: ProfileGamingAccount, isOutage: boolean) => boolean;
 }
 
+const isOf = (provider: ProfileGamingAccount["provider"]) => (account: ProfileGamingAccount) =>
+  account.provider === provider;
+
 /**
- * One card per provider, and the search field that names the account whose dialog is
- * open. A new integration joins the profile here, never as a profile tab. An account of
- * a provider without a card, such as one a newer server knows, is left out.
+ * Every card an account can have. A new integration joins the profile here, never as a profile
+ * tab. An account without a card, such as one of a provider that a newer server knows, is left out.
  */
-const PROVIDER_CARDS = new Map<ProfileGamingAccount["provider"], ProviderCard>([
-  ["steam", { Card: SteamAccountCard, field: "library" }],
-  ["riot", { Card: RiotAccountCard, field: "matches" }],
-  ["faceit", { Card: FaceitAccountCard, field: "matches" }],
-]);
+const PROVIDER_CARDS: ProviderCard[] = [
+  { Card: SteamAccountCard, field: "library", shows: isOf("steam") },
+  {
+    Card: Dota2AccountCard,
+    field: "matches",
+    // Its owner also reads why there are no matches. An outage takes them from everyone, and must
+    // not take the card from under an open dialog.
+    shows: ({ provider, showsMatches, dota2, offersDota2 }, isOutage) =>
+      provider === "steam" && showsMatches && (isOutage || offersDota2 || !!dota2?.recent),
+  },
+  { Card: RiotAccountCard, field: "matches", shows: isOf("riot") },
+  { Card: FaceitAccountCard, field: "matches", shows: isOf("faceit") },
+];
 
 /**
  * The gaming accounts beside a profile's posts. It reads its own query and stays
@@ -54,10 +67,13 @@ export function ProfileGamingRail({
   if (!gaming.data || (gaming.isError && lostToError(gaming))) return null;
 
   const { accounts, status } = gaming.data;
-  const cards = accounts.flatMap((account) => {
-    const providerCard = PROVIDER_CARDS.get(account.provider);
-    return providerCard ? [{ account, ...providerCard }] : [];
-  });
+  const isOutage = status === "unavailable";
+  const cards = accounts.flatMap((account) =>
+    PROVIDER_CARDS.filter(({ shows }) => shows(account, isOutage)).map((card) => ({
+      account,
+      ...card,
+    })),
+  );
   if (cards.length === 0) return null;
 
   return (
@@ -65,11 +81,11 @@ export function ProfileGamingRail({
       <h2 className="text-foreground text-sm font-bold">{m.profile_gaming_title()}</h2>
       <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-1">
         {cards.map(({ account, Card, field }) => (
-          <li key={account.linkId} className="min-w-0">
+          <li key={`${account.linkId} ${field}`} className="min-w-0">
             <Card
               username={username}
               isOwnProfile={isOwnProfile}
-              isOutage={status === "unavailable"}
+              isOutage={isOutage}
               account={account}
               isDialogRequested={search[field] === account.linkId}
               onDialogOpenChange={(open) =>
@@ -91,7 +107,7 @@ export function ProfileGamingRail({
           </li>
         ))}
       </ul>
-      {status === "unavailable" && (
+      {isOutage && (
         <p className="text-muted-foreground text-xs">{m.profile_gaming_unavailable()}</p>
       )}
     </section>

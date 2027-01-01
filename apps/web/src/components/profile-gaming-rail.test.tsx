@@ -10,7 +10,7 @@ import { RIOT_DISCLAIMER } from "@/components/riot-disclaimer";
 import { m } from "@/paraglide/messages.js";
 import { setTestSession, signedInSession } from "@/test/auth-fixture";
 import { createTestQueryClient, makeProfile } from "@/test/factories";
-import { cs2Match, lolMatch, tftMatch } from "@/test/match-fixtures";
+import { cs2Match, dota2Match, lolMatch, tftMatch } from "@/test/match-fixtures";
 import { queryFixtures } from "@/test/query-fixtures";
 import { renderWithProviders } from "@/test/render";
 
@@ -26,6 +26,8 @@ const account = (overrides: Partial<Account> = {}): Account => ({
   showsLevel: false,
   games: [],
   faceit: null,
+  dota2: null,
+  offersDota2: false,
   publicPath: null,
   steam: { gameCount: 2, totalPlaytimeMinutes: 600, achievementsUnlocked: null },
   sync: synced,
@@ -46,12 +48,14 @@ const requests = (part: string) =>
 
 type Answer = GetUserGaming200 | "failed" | "pending";
 let gamingAnswer: Answer;
-/** What the Riot and CS2 routes answer, by the end of their path; anything else gets an empty page. */
+/** What the Riot, CS2 and Dota 2 routes answer, by the end of their path; anything else gets an empty page. */
 interface RiotAnswers {
   matches?: object | ((search: URLSearchParams) => object);
   "shared-matches"?: object;
   "cs2-matches"?: object;
   "shared-cs2-matches"?: object;
+  "dota2-matches"?: object;
+  "shared-dota2-matches"?: object;
   "gaming-accounts"?: object;
 }
 let riotAnswers: RiotAnswers = {};
@@ -90,6 +94,8 @@ async function renderProfile(
           "shared-matches",
           "cs2-matches",
           "shared-cs2-matches",
+          "dota2-matches",
+          "shared-dota2-matches",
           "gaming-accounts",
         ] as const
       ).find((end) => pathname.endsWith(`/${end}`));
@@ -744,5 +750,124 @@ describe("FaceitAccountCard", () => {
     expect(screen.getAllByText("9 / 14 / 5")).toHaveLength(2);
     expect(screen.getAllByText(m.riot_same_team())).toHaveLength(1);
     expect(screen.queryByText(m.riot_opponents())).toBeNull();
+  });
+});
+
+describe("Dota2AccountCard", () => {
+  const recent = {
+    matches: 20,
+    wins: 12,
+    kills: 161,
+    deaths: 102,
+    assists: 223,
+    topHeroes: [{ id: 90, name: "Keeper of the Light", matches: 7, wins: 5 }],
+  };
+  const dota2 = (overrides: Partial<Account> = {}) =>
+    account({ showsMatches: true, dota2: { recent, sync: null }, ...overrides });
+  const own = (shown: Account["dota2"]) => dota2({ offersDota2: true, dota2: shown });
+  const viewMatches = () => screen.findByRole("button", { name: m.riot_view_matches() });
+  const page = (...items: object[]) => ({ status: "ok", items, nextCursor: null });
+
+  it("stands beside the library of the same account, with its numbers and no rank", async () => {
+    await renderProfile({ status: "ok", accounts: [dota2()] });
+    const [library, matches] = within(await findRail()).getAllByRole("listitem");
+    expect(library).toHaveTextContent("Steam");
+    expect(matches).toHaveTextContent(
+      [
+        "GordonDota 2",
+        m.dota2_recent_wins(),
+        m.dota2_wins_of({ wins: 12, matches: 20 }),
+        m.dota2_average_kda(),
+        m.dota2_average_kda_label(),
+        "8.1 / 5.1 / 11.2",
+        m.dota2_top_heroes(),
+        "Keeper of the Light",
+        m.dota2_wins_of({ wins: 5, matches: 7 }),
+        m.dota2_attribution(),
+        m.riot_view_matches(),
+      ].join(""),
+    );
+  });
+
+  it.each([
+    ["the first reading is still to come", own(null), m.dota2_syncing],
+    [
+      "it is under way",
+      own({ recent: null, sync: { ...synced, status: "running" } }),
+      m.dota2_syncing,
+    ],
+    [
+      "it failed",
+      own({ recent: null, sync: { ...synced, status: "failed" } }),
+      m.dota2_sync_failed,
+    ],
+    [
+      "Steam keeps them private",
+      own({ recent: null, sync: { ...synced, status: "provider_private" } }),
+      m.dota2_private,
+    ],
+    ["there are none", own({ recent: null, sync: synced }), m.dota2_empty],
+  ] satisfies [string, Account, () => string][])(
+    "tells the owner when %s",
+    async (_name, shown, message) => {
+      await renderProfile({ status: "ok", accounts: [shown] }, { id: "viewer-1" });
+      expect(within(await findRail()).getByText(message())).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: m.riot_view_matches() })).toBeNull();
+    },
+  );
+
+  it.each([
+    ["nothing to show", dota2({ dota2: { recent: null, sync: null } })],
+    ["matches its owner hides", dota2({ showsMatches: false, dota2: null })],
+  ])("leaves other people only the library when there is %s", async (_name, shown) => {
+    await renderProfile({ status: "ok", accounts: [shown] });
+    expect(within(await findRail()).getAllByRole("listitem")).toHaveLength(1);
+  });
+
+  it("opens its own matches, not the library, and keeps them through an outage", async () => {
+    riotAnswers["dota2-matches"] = page({ linkId: "link-1", card: dota2Match() });
+    const rendered = await renderProfile({ status: "ok", accounts: [dota2()] });
+    const user = userEvent.setup();
+    await user.click(await viewMatches());
+    const dialog = await screen.findByRole("dialog", { name: "Gordon" });
+    expect(await within(dialog).findByText("Keeper of the Light")).toBeInTheDocument();
+    expect(within(dialog).getByText(m.dota2_attribution())).toBeInTheDocument();
+    expect(requests("dota2-matches")).toEqual([
+      "/api/v1/users/alex/gaming/dota2-matches?linkId=link-1",
+    ]);
+    expect(requests("/steam-library")).toEqual([]);
+    // Nobody to compare with: the viewer has no Steam account with Dota 2 on.
+    expect(within(dialog).queryByRole("tab")).toBeNull();
+
+    await refetchGaming(rendered, { status: "unavailable", accounts: [dota2({ dota2: null })] });
+    expect(within(dialog).getByText("Keeper of the Light")).toBeInTheDocument();
+  });
+
+  it.each([
+    [true, 1],
+    [false, 0],
+  ])("compares with a viewer whose own Dota 2 is on: %s", async (syncDota2, tabs) => {
+    riotAnswers["gaming-accounts"] = {
+      items: [{ linkId: "mine", provider: "steam", syncDota2 }],
+    };
+    riotAnswers["shared-dota2-matches"] = {
+      ...page({
+        matchId: "1",
+        sameTeam: false,
+        viewerCard: dota2Match(),
+        targetCard: dota2Match({ kills: 9, side: "dire", result: "loss" }),
+      }),
+      total: 1,
+      totalIsCapped: false,
+    };
+    await renderProfile({ status: "ok", accounts: [dota2()] });
+    const user = userEvent.setup();
+    await user.click(await viewMatches());
+    await screen.findByText(m.dota2_empty());
+    expect(screen.queryAllByRole("tab", { name: m.riot_tab_shared() })).toHaveLength(tabs);
+    if (!syncDota2) return;
+    await user.click(screen.getByRole("tab", { name: m.riot_tab_shared() }));
+    expect(await screen.findByText("9 / 3 / 8")).toBeInTheDocument();
+    expect(screen.getByText(m.riot_opponents())).toBeInTheDocument();
   });
 });

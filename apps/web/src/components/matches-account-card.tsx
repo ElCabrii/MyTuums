@@ -21,6 +21,7 @@ import { m } from "@/paraglide/messages.js";
  */
 export function MatchesAccountCard({
   account: { provider, displayName, showsMatches },
+  name = PROVIDER_NAMES[provider],
   hasMatches,
   summary,
   links,
@@ -30,6 +31,8 @@ export function MatchesAccountCard({
   onDialogOpenChange,
   children,
 }: Pick<ProviderCardProps, "account" | "isDialogRequested" | "onDialogOpenChange"> & {
+  /** Beside the account's own name: the provider, unless it is one game of the account. */
+  name?: string;
   /** Whether there are matches to read now. */
   hasMatches: boolean;
   summary?: ReactNode;
@@ -66,7 +69,7 @@ export function MatchesAccountCard({
       >
         <div className="flex items-center gap-2">
           <bdi className="min-w-0 truncate text-sm font-medium">{displayName}</bdi>
-          <Badge variant="secondary">{PROVIDER_NAMES[provider]}</Badge>
+          <Badge variant="secondary">{name}</Badge>
         </div>
         {summary}
         <div className="flex flex-wrap justify-between gap-x-3 gap-y-1 text-xs">

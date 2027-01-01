@@ -76,23 +76,29 @@ import {
   previewAppeal,
   searchModerationUsers,
   getGetSharedCs2MatchesQueryKey,
+  getGetSharedDota2MatchesQueryKey,
   getGetSharedMatchesQueryKey,
   getGetOwnGameDataQueryKey,
   getGetOwnGameDataQueryOptions,
   getFollowedGamePlayers,
   getGetUserGamingQueryOptions,
   getGetUserCs2MatchesQueryKey,
+  getGetUserDota2MatchesQueryKey,
   getGetUserMatchesQueryKey,
   getGetUserSteamLibraryQueryKey,
   getListGamingAccountsQueryOptions,
   getListOwnCs2MatchesQueryKey,
+  getListOwnDota2MatchesQueryKey,
   getListOwnMatchesQueryKey,
   getSharedCs2Matches,
+  getSharedDota2Matches,
   getSharedMatches,
   getUserCs2Matches,
+  getUserDota2Matches,
   getUserMatches,
   getUserSteamLibrary,
   listOwnCs2Matches,
+  listOwnDota2Matches,
   listOwnMatches,
 } from "@/api/generated/api";
 import type {
@@ -672,10 +678,32 @@ export function sharedCs2MatchesQueryOptions(username: string) {
   );
 }
 
-const userGamingKeyPattern =
-  /^\/api\/v1\/(?:users\/[^/]+\/(?:gaming(?:\/(?:shared-)?cs2-matches)?|steam-library|matches|shared-matches)|me\/gaming-accounts\/(?:matches|cs2-matches|games\/[^/]+))$/;
+/** The Dota 2 matches of a profile, or the viewer's own. */
+export function dota2MatchesQueryOptions({
+  username,
+  linkId,
+}: Pick<MatchListQuery, "username" | "linkId">) {
+  const filter = linkId ? { linkId } : {};
+  return username === null
+    ? matchListOptions(getListOwnDota2MatchesQueryKey(filter), (page, options) =>
+        listOwnDota2Matches({ ...filter, ...page }, options),
+      )
+    : matchListOptions(getGetUserDota2MatchesQueryKey(username, filter), (page, options) =>
+        getUserDota2Matches(username, { ...filter, ...page }, options),
+      );
+}
 
-/** Every profile's gaming accounts, Steam libraries, Riot and CS2 matches, and the viewer's own matches and game data: what a change to a link makes stale. */
+/** The Dota 2 matches the viewer and a profile's owner were both in. */
+export function sharedDota2MatchesQueryOptions(username: string) {
+  return matchListOptions(getGetSharedDota2MatchesQueryKey(username, {}), (page, options) =>
+    getSharedDota2Matches(username, page, options),
+  );
+}
+
+const userGamingKeyPattern =
+  /^\/api\/v1\/(?:users\/[^/]+\/(?:gaming(?:\/(?:shared-)?(?:cs2|dota2)-matches)?|steam-library|matches|shared-matches)|me\/gaming-accounts\/(?:matches|cs2-matches|dota2-matches|games\/[^/]+))$/;
+
+/** Every profile's gaming accounts, Steam libraries, Riot, CS2 and Dota 2 matches, and the viewer's own matches and game data: what a change to a link makes stale. */
 export function isUserGamingKey(queryKey: readonly unknown[]): boolean {
   return userGamingKeyPattern.test(String(queryKey[0]));
 }
