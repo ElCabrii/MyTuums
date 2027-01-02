@@ -30,7 +30,7 @@ test("Dota 2 matches show on the profile and in a post until they are turned off
   await page.getByRole("option", { name: "Everyone" }).click();
   await dota2.click();
   await expect(
-    page.getByText(/^By saving, you agree that MyTuums reads your Dota 2 match history/),
+    page.getByText(/^By saving, you agree that MyTuums reads and stores your Dota 2 match history/),
   ).toBeVisible();
   await expect(showMatches).not.toBeChecked();
   await showMatches.click();

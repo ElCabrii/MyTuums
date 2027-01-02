@@ -178,7 +178,9 @@ for (const colorScheme of ["light", "dark"] as const) {
       await page.goto("/settings/account");
       await page.getByRole("button", { name: "Manage Gordon" }).click();
       await page.getByRole("switch", { name: "Dota 2 matches" }).click();
-      await expect(page.getByText(/^By saving, you agree that MyTuums reads your/)).toBeVisible();
+      await expect(
+        page.getByText(/^By saving, you agree that MyTuums reads and stores your Dota 2/),
+      ).toBeVisible();
       await expectNoSeriousViolations(page);
 
       const saved = await page.request.patch(link, {

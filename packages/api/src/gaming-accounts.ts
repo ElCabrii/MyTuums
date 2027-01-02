@@ -30,15 +30,15 @@ type Provider = (typeof gamingLinkAttempt.$inferSelect)["provider"];
 
 /** The consent text each provider's linking shows. Change it when the text changes meaning. */
 const GAMING_CONSENT_VERSION = {
-  steam: "2026-12-28.1",
-  riot: "2026-12-26.1",
-  faceit: "2026-12-30.1",
+  steam: "2027-01-02.1",
+  riot: "2027-01-02.1",
+  faceit: "2027-01-02.1",
 } satisfies Record<Provider, string>;
 
 /** The texts beside the Achievements, "Show on game pages" and Dota 2 switches, under the same rule. */
-const ACHIEVEMENTS_CONSENT_VERSION = "2026-12-28.1";
-const GAME_PAGES_CONSENT_VERSION = "2026-12-27.1";
-const DOTA2_CONSENT_VERSION = "2027-01-01.1";
+const ACHIEVEMENTS_CONSENT_VERSION = "2027-01-02.1";
+const GAME_PAGES_CONSENT_VERSION = "2027-01-02.1";
+const DOTA2_CONSENT_VERSION = "2027-01-02.1";
 
 /** Every field Steam's positive assertion carries; Gaming then checks each value. */
 const STEAM_PROOF_FIELDS = [

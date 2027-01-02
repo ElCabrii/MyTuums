@@ -177,7 +177,7 @@ describe("creating a post with a Steam game", () => {
       achievementsUnlocked: 12,
       achievementsTotal: 50,
       capturedAt: new Date(CARD.capturedAt),
-      consentVersion: "2026-12-28.1",
+      consentVersion: "2027-01-02.1",
     });
   });
 
@@ -370,7 +370,7 @@ describe("where a post's Steam game is shown", () => {
     for (const account of [reader, undefined]) {
       const page = await (await restRequest(`/api/v1/posts/${top.id}`, {}, account)).text();
       expect(JSON.parse(page)).toMatchObject({ post: { steamGameCard: CARD } });
-      for (const secret of [linkId, "Gordon", "igdbId", "consentVersion", "2026-12-28.1"]) {
+      for (const secret of [linkId, "Gordon", "igdbId", "consentVersion", "2027-01-02.1"]) {
         expect(page).not.toContain(secret);
       }
     }
