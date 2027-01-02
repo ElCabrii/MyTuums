@@ -629,7 +629,7 @@ describe("linking a FACEIT account", () => {
     });
     expect(await codeChallengeOf(codeVerifier)).toBe(input.codeChallenge);
     expect(await db.select().from(userGamingAccount)).toMatchObject([
-      { consentVersion: "2026-12-30.1" },
+      { consentVersion: "2027-01-02.1" },
     ]);
   });
 
@@ -739,7 +739,7 @@ describe("managing a link", () => {
     expect(await saved(true)).toMatchObject({ syncAchievements: true });
     const consent = await consentOf(linkId);
     expect(consent?.at).toBeInstanceOf(Date);
-    expect(consent?.version).toBe("2026-12-28.1");
+    expect(consent?.version).toBe("2027-01-02.1");
     expect(await intentOf(linkId)).toMatchObject({
       revision: 2,
       payload: { syncAchievements: true },
@@ -799,7 +799,7 @@ describe("managing a link", () => {
     expect(await saved(true)).toBe(true);
     const consent = await consentOf(linkId);
     expect(consent?.at).toBeInstanceOf(Date);
-    expect(consent?.version).toBe("2026-12-27.1");
+    expect(consent?.version).toBe("2027-01-02.1");
     // As if they had agreed to an earlier text: a repeated save must not replace that proof.
     const first = { at: new Date("2026-01-01"), version: "earlier" };
     await db
@@ -861,7 +861,7 @@ describe("managing a link", () => {
     expect(await saved({ syncDota2: true })).toEqual([true, false]);
     const consent = await consentOf(linkId);
     expect(consent?.at).toBeInstanceOf(Date);
-    expect(consent?.version).toBe("2027-01-01.1");
+    expect(consent?.version).toBe("2027-01-02.1");
     expect(await intentOf(linkId)).toMatchObject({ revision: 2, payload: { syncDota2: true } });
 
     // A repeated save replaces neither the proof of when they agreed nor the choice made since.

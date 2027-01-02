@@ -16,7 +16,7 @@ import type { PgTx } from "./transactions.js";
  */
 
 /** The text `composer_steam_consent`. Change it when that text changes meaning. */
-const STEAM_GAME_CARD_CONSENT_VERSION = "2026-12-28.1";
+const STEAM_GAME_CARD_CONSENT_VERSION = "2027-01-02.1";
 
 const cardSchema = z.object({
   appId: z.int32().positive(),

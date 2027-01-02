@@ -50,7 +50,9 @@ test("a linked Riot account shows its matches and puts one in a post until it is
 
   await page.goto("/settings/account");
   await page.getByRole("button", { name: "Link Riot Games", exact: true }).click();
-  const consent = page.getByRole("checkbox", { name: /^I agree that MyTuums reads my Riot ID/ });
+  const consent = page.getByRole("checkbox", {
+    name: /^I agree that MyTuums reads and stores my Riot ID/,
+  });
   const link = page.getByRole("button", { name: "Link Riot Games account" });
   await expect(consent).not.toBeChecked();
   await expect(link).toBeDisabled();
