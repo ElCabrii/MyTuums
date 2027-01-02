@@ -29,7 +29,9 @@ test("a linked Steam library shows on the profile and in a post until the accoun
 
   await page.goto("/settings/account");
   await page.getByRole("button", { name: "Link Steam", exact: true }).click();
-  await page.getByRole("checkbox", { name: /^I agree that MyTuums reads my public Steam/ }).check();
+  await page
+    .getByRole("checkbox", { name: /^I agree that MyTuums reads and stores my public Steam/ })
+    .check();
   await page.getByRole("button", { name: "Link Steam account" }).click();
   await page.getByRole("link", { name: "Sign in" }).click();
 
@@ -49,9 +51,11 @@ test("a linked Steam library shows on the profile and in a post until the accoun
   await expect(gamePages).toBeDisabled();
   await page.getByRole("switch", { name: "Show Steam library" }).click();
   await gamePages.click();
-  await expect(page.getByText(/^By saving, you agree that people who follow you/)).toBeVisible();
+  await expect(page.getByText(/^By saving, you agree to show your MyTuums profile/)).toBeVisible();
   await page.getByRole("switch", { name: "Achievements" }).click();
-  await expect(page.getByText(/^By saving, you agree that MyTuums reads from Steam/)).toBeVisible();
+  await expect(
+    page.getByText(/^By saving, you agree that MyTuums reads and stores your Steam achievement/),
+  ).toBeVisible();
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByText("Settings saved.")).toBeVisible();
 
@@ -140,7 +144,7 @@ test("a linked Steam library shows on the profile and in a post until the accoun
   await page.goto("/");
   await page.getByRole("button", { name: "Add game" }).click();
   const picker = page.getByRole("dialog", { name: "Add game" });
-  await expect(picker.getByText(/^By adding a game to your post, you agree/)).toBeVisible();
+  await expect(picker.getByText(/^Choosing a game copies its name, playtime/)).toBeVisible();
   await picker.getByRole("button", { name: /^Half-Life/ }).click();
   await expect(page.getByRole("button", { name: "Remove game" })).toBeVisible();
   const text = `Back in City 17 ${Date.now().toString()}`;
