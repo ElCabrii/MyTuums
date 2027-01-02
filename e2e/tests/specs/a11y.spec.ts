@@ -1,6 +1,8 @@
 import type { Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
+import { signUpVerifiedSession } from "../../support/auth";
 import { test, expect } from "../../support/fixtures";
+import { linkSteamAccount } from "../../support/steam";
 import { ALICE, BOB, uniqueUser } from "../../support/users";
 
 /**
@@ -165,6 +167,31 @@ for (const colorScheme of ["light", "dark"] as const) {
 
       await row.click();
       await expect(page.locator("section").getByText("Message 3 of 3")).toBeVisible();
+      await expectNoSeriousViolations(page);
+    });
+
+    test("the Dota 2 settings, profile card and matches", async ({ page }) => {
+      // A new account in place of Alice, whom other specs share.
+      await page.context().clearCookies();
+      const { username } = await signUpVerifiedSession(page.request, "dota");
+      const link = await linkSteamAccount(page.request);
+      await page.goto("/settings/account");
+      await page.getByRole("button", { name: "Manage Gordon" }).click();
+      await page.getByRole("switch", { name: "Dota 2 matches" }).click();
+      await expect(page.getByText(/^By saving, you agree that MyTuums reads your/)).toBeVisible();
+      await expectNoSeriousViolations(page);
+
+      const saved = await page.request.patch(link, {
+        data: { syncDota2: true, showMatches: true },
+      });
+      await expect(saved).toBeOK();
+      await page.goto(`/@${username}`);
+      await page.getByRole("button", { name: "View matches" }).click();
+      const dialog = page.getByRole("dialog", { name: "Gordon" });
+      await expect(dialog.getByText("Anti-Mage", { exact: true })).toBeVisible();
+      await dialog.evaluate((element) =>
+        Promise.all(element.getAnimations().map(({ finished }) => finished)),
+      );
       await expectNoSeriousViolations(page);
     });
 

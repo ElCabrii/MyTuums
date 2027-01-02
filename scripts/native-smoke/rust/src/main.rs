@@ -64,6 +64,8 @@ fn main() {
     );
     let cs2 = &post.cs2_match_card.as_ref().unwrap().card;
     check(cs2.map == "de_mirage" && cs2.adr.is_none(), "rust: the CS2 match a post shows");
+    let dota2 = &post.dota2_match_card.as_ref().unwrap().card;
+    check(dota2.hero.name == "Keeper of the Light" && dota2.game_mode == 99, "rust: the Dota 2 match a post shows");
     let steam = post.steam_game_card.as_ref().unwrap();
     check(
         steam.name == "Half-Life" && steam.achievements.is_none() && steam.game.is_none(),

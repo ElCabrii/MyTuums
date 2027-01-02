@@ -11,7 +11,7 @@ import type { PgTx } from "./transactions.js";
 import { deactivated, effectivelyBanned } from "./visibility.js";
 
 /**
- * The Riot or CS2 match a post shows: a copy that lives in `post_match_card` and
+ * The Riot, CS2 or Dota 2 match a post shows: a copy that lives in `post_match_card` and
  * nowhere else, so that deleting the row deletes the data. Never put `card` in a
  * report, a notification, a snapshot or a cache. Nothing here calls Gaming.
  */
@@ -58,6 +58,26 @@ const storedCs2Card = z.object({
   adr: z.number().nonnegative().nullable(),
 });
 
+/** What the rows of version 3 hold, a Dota 2 match from Steam, under the same rule. */
+const storedDota2Card = z.object({
+  v: z.literal(1),
+  matchId: storedMatchId,
+  startedAt: z.iso.datetime(),
+  durationSeconds: count,
+  hero: z.object({ id: z.int().positive(), name: z.string().max(64) }),
+  gameMode: count,
+  isRanked: z.boolean(),
+  side: z.enum(["radiant", "dire"]),
+  result: z.enum(["win", "loss"]),
+  kills: count,
+  deaths: count,
+  assists: count,
+  lastHits: count,
+  denies: count,
+  goldPerMinute: count,
+  experiencePerMinute: count,
+});
+
 /** A row of `post_match_card`; `version` says how to read `card`. Unknown versions do not parse. */
 const postMatchCardSchema = z.discriminatedUnion("version", [
   z.object({
@@ -75,13 +95,24 @@ const postMatchCardSchema = z.discriminatedUnion("version", [
     matchStartedAt: z.iso.datetime(),
     card: storedCs2Card,
   }),
+  z.object({
+    version: z.literal(3),
+    game: z.literal("dota2"),
+    matchId: storedMatchId,
+    matchStartedAt: z.iso.datetime(),
+    card: storedDota2Card,
+  }),
 ]);
 export type PostMatchCard = z.infer<typeof postMatchCardSchema>;
 export type PostRiotMatchCard = Extract<PostMatchCard, { version: 1 }>;
 export type PostCs2MatchCard = Extract<PostMatchCard, { version: 2 }>;
+export type PostDota2MatchCard = Extract<PostMatchCard, { version: 3 }>;
 
 /** Whose link a card of this version comes from. A card is refused on a link of any other provider. */
-const cardProvider = ({ version }: PostMatchCard) => (version === 2 ? "faceit" : "riot");
+const CARD_PROVIDER = { 1: "riot", 2: "faceit", 3: "steam" } as const satisfies Record<
+  PostMatchCard["version"],
+  string
+>;
 
 /** Null for no card, and for a card this release cannot read: the post is still shown. */
 export function readPostMatchCard(stored: PostMatchCard | null): PostMatchCard | null {
@@ -161,6 +192,7 @@ export function activeGamingLink(
     .select({
       linkId: userGamingAccount.linkId,
       achievementsConsentedAt: userGamingAccount.achievementsConsentedAt,
+      dota2ConsentedAt: userGamingAccount.dota2ConsentedAt,
     })
     .from(userGamingAccount)
     .innerJoin(user, eq(user.id, userGamingAccount.userId))
@@ -178,17 +210,21 @@ export function activeGamingLink(
 /**
  * Stores the card in the transaction that publishes its post, which has locked the
  * author. The link's own lock makes an unlink in progress win: it either refuses
- * the post here or deletes the card with the link.
+ * the post here or deletes the card with the link. So does turning Dota 2 off, over a
+ * Dota 2 card.
  */
 export async function insertPostMatchCard(
   tx: PgTx,
   postId: string,
   { matchCard, ...link }: Grant,
 ): Promise<void> {
-  const [held] = await activeGamingLink(tx, cardProvider(matchCard), link).for("key share", {
-    of: userGamingAccount,
-  });
-  if (!held) throw matchCardRefused();
+  const isDota2 = matchCard.version === 3;
+  const [held] = await activeGamingLink(tx, CARD_PROVIDER[matchCard.version], link).for(
+    // SHARE for Dota 2: turning it off must wait for this card, or its trigger misses it.
+    isDota2 ? "share" : "key share",
+    { of: userGamingAccount },
+  );
+  if (!held || (isDota2 && !held.dota2ConsentedAt)) throw matchCardRefused();
   const matchStartedAt = new Date(matchCard.matchStartedAt);
   const stored = await tx.execute(sql`
     insert into post_match_card (post_id, link_id, version, game, match_id, match_started_at, card)

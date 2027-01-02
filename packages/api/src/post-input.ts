@@ -27,7 +27,7 @@ export const createPostFields = {
   attachments: postFiles,
   videoId: z.uuid().optional(),
   isPrivate: z.boolean().optional(),
-  /** From `createMatchCardToken` or `createCs2MatchCardToken`: the match to show under the post. */
+  /** From `createMatchCardToken` or the two beside it, CS2 and Dota 2: the match to show under the post. */
   matchCardToken: z.string().max(MATCH_CARD_TOKEN_MAX_LENGTH).optional(),
   /** From `createSteamGameCardToken`: the Steam game to show instead of a match. */
   steamGameCardToken: z.string().max(MATCH_CARD_TOKEN_MAX_LENGTH).optional(),

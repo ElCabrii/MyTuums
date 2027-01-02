@@ -1135,6 +1135,10 @@ joined members drops out of Message requests; neither reveals the block.
   consent are the setting itself (`user_gaming_account.achievements_consented_at`). Without it Core drops the
   counts Gaming may still answer and never asks for their order, for the owner too. Gaming deletes them when
   the queued intent reaches it.
+- **Dota 2 matches need their own consent too, and their posted copies end with it.** `dota2_consented_at` is the setting and
+  turns off `showMatches` when it goes. Without it Core asks Gaming for no match and drops what it answers, for the owner too. In that same
+  transaction a trigger deletes the matches in posts, a post being published at that moment included; Gaming deletes the rest when the intent
+  reaches it. Only the owner learns that Steam keeps the matches private, or that reading them failed.
 - **An unlink always reaches Gaming.** Deleting a link, or the account, queues the deletion of
   its synced data in the same transaction, and it is retried until Gaming confirms. A sign-in
   whose answer was lost is undone the same way. A daily check also unlinks what only Gaming still has,
@@ -1149,7 +1153,7 @@ joined members drops out of Message requests; neither reveals the block.
   the publishing transaction checks the link again under its lock. The token is readable by its owner, whose
   match or game it is; it can be used more than once until it expires.
 - **A posted match card is a copy with an end.** Nothing can change it, and it is deleted with the link,
-  with the post, and 13 months after the match at the latest (`post_match_card`). It is hidden wherever the
+  with the post, and 13 months after the match at the latest (`post_match_card`). A Dota 2 match also goes when its owner turns Dota 2 off. It is hidden wherever the
   post's attachments are, and never copied into a report, a notification or a feed snapshot.
 - **A posted Steam game is a copy that its owner agreed to, post by post.** The composer shows that text
   with the games, and the card keeps its version (`post_steam_game_card.consent_version`). It shows even when the

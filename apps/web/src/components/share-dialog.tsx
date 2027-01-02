@@ -2,7 +2,7 @@ import { ResponsiveDialogContent } from "@/components/responsive-dialog-content"
 import { useAtomValue, useSetAtom } from "jotai";
 import { Copy } from "lucide-react";
 import type { Post } from "@/lib/api-types";
-import { PostCs2MatchCard, PostMatchCard } from "@/components/match-summary";
+import { PostCs2MatchCard, PostDota2MatchCard, PostMatchCard } from "@/components/match-summary";
 import { PostSteamGameCard } from "@/components/post-steam-game-card";
 import { PostAttachmentGrid } from "@/components/post-attachment-grid";
 import { shareDialogAtom } from "@/atoms/share-dialog";
@@ -73,6 +73,9 @@ function ShareDialogBody({ post }: { post: Post }) {
           {post.matchCard && <PostMatchCard card={post.matchCard.card} className="mt-2" />}
           {post.cs2MatchCard && (
             <PostCs2MatchCard card={post.cs2MatchCard.card} isLinked={false} className="mt-2" />
+          )}
+          {post.dota2MatchCard && (
+            <PostDota2MatchCard card={post.dota2MatchCard.card} className="mt-2" />
           )}
           {post.steamGameCard && (
             <PostSteamGameCard card={post.steamGameCard} isLinked={false} className="mt-2" />

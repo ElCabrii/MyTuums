@@ -4,6 +4,8 @@ import {
   gamingInternalPhase1bContract,
   type Call,
   type Cs2MatchCardDto,
+  type Dota2MatchCardDto,
+  type Dota2RecentDto,
   type FaceitAccountDto,
   type GamingInternalService,
   type MatchCardDto,
@@ -36,6 +38,19 @@ export const FACEIT_ACCOUNT: FaceitAccountDto = {
   elo: 1_642,
   region: "EU",
   lifetime: { matches: 912, winRatePercent: 53, headshotPercent: 46, kdRatio: 1.12 },
+};
+
+/** What the fake answers for every Steam account. */
+export const DOTA2_RECENT: Dota2RecentDto = {
+  matches: 50,
+  wins: 27,
+  kills: 405,
+  deaths: 310,
+  assists: 590,
+  topHeroes: [
+    { id: 1, name: "Anti-Mage", matches: 14, wins: 9 },
+    { id: 90, name: "Keeper of the Light", matches: 9, wins: 4 },
+  ],
 };
 
 /** A Teamfight Tactics match as Gaming sends one player's side of it. */
@@ -78,11 +93,35 @@ export function cs2MatchCardFixture(changes: Partial<Cs2MatchCardDto> = {}): Cs2
   };
 }
 
+/** A Dota 2 match, as Gaming sends one player's side of it. */
+export function dota2MatchCardFixture(changes: Partial<Dota2MatchCardDto> = {}): Dota2MatchCardDto {
+  return {
+    v: 1,
+    matchId: "8612345678",
+    startedAt: new Date(Date.now() - 86_400_000).toISOString(),
+    durationSeconds: 2_050,
+    hero: { id: 1, name: "Anti-Mage" },
+    gameMode: 23,
+    isRanked: false,
+    side: "radiant",
+    result: "win",
+    kills: 12,
+    deaths: 3,
+    assists: 8,
+    lastHits: 210,
+    denies: 14,
+    goldPerMinute: 612,
+    experiencePerMinute: 701,
+    ...changes,
+  };
+}
+
 /**
  * MyTuums-Gaming in memory. Like the real one it parses each call with the
  * contract, so an input the service would refuse throws here. `answers`
  * replaces what single methods do. It always answers achievement counts, like the
- * real one before it has heard that they were turned off, so hiding them is Core's work.
+ * real one before it has heard that they were turned off, so hiding them is Core's work. The
+ * same goes for Dota 2.
  */
 export function fakeGaming(answers: Partial<GamingInternalService> = {}) {
   const calls: { method: string; linkId?: string }[] = [];
@@ -153,6 +192,7 @@ export function fakeGaming(answers: Partial<GamingInternalService> = {}) {
                 provider === "steam"
                   ? { gameCount: 2, totalPlaytimeMinutes: 90, achievementsUnlocked: 12 }
                   : null,
+              ...(provider === "steam" && { dota2: { sync, recent: DOTA2_RECENT } }),
               ...(provider === "riot" && {
                 games: (["lol", "tft"] as const).map((game) => ({
                   game,
@@ -258,6 +298,36 @@ export function fakeGaming(answers: Partial<GamingInternalService> = {}) {
         },
       });
     },
+    listDota2Matches: (_call, { linkIds }) =>
+      Promise.resolve({
+        ok: true,
+        data: {
+          items: linkIds.map((linkId) => ({ ...dota2MatchCardFixture(), linkId })),
+          nextCursor: "next",
+        },
+      }),
+    getDota2MatchCard: (_call, { matchId }) =>
+      Promise.resolve({ ok: true, data: dota2MatchCardFixture({ matchId }) }),
+    getSharedDota2Matches: () => {
+      const { matchId, startedAt } = dota2MatchCardFixture();
+      return Promise.resolve({
+        ok: true,
+        data: {
+          items: [
+            {
+              matchId,
+              startedAt,
+              sameTeam: false,
+              viewerCard: dota2MatchCardFixture(),
+              targetCard: dota2MatchCardFixture({ side: "dire", result: "loss" }),
+            },
+          ],
+          nextCursor: null,
+          total: 1,
+          totalIsCapped: false,
+        },
+      });
+    },
     reconcileLinks: () => Promise.resolve({ ok: true, data: { linkIds: [], nextCursor: null } }),
   };
   const chosen = { ...defaults, ...answers };
@@ -317,6 +387,18 @@ export function fakeGaming(answers: Partial<GamingInternalService> = {}) {
     getSharedCs2Matches: (call, input) => {
       accept("getSharedCs2Matches", call, input);
       return chosen.getSharedCs2Matches(call, input);
+    },
+    listDota2Matches: (call, input) => {
+      accept("listDota2Matches", call, input);
+      return chosen.listDota2Matches(call, input);
+    },
+    getDota2MatchCard: (call, input) => {
+      accept("getDota2MatchCard", call, input);
+      return chosen.getDota2MatchCard(call, input);
+    },
+    getSharedDota2Matches: (call, input) => {
+      accept("getSharedDota2Matches", call, input);
+      return chosen.getSharedDota2Matches(call, input);
     },
     reconcileLinks: (call, input) => {
       accept("reconcileLinks", call, input);

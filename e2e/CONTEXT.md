@@ -71,6 +71,7 @@ See [../TESTING_STRATEGY.md](../TESTING_STRATEGY.md).
   the API suites use (`GamingFixture` in `../apps/server/worker/tests/e2e-stream.ts`).
   It accepts any well-formed Steam, Riot or FACEIT answer; checking a real one is MyTuums-Gaming's job.
   It remembers whose account each link it made is, so a Riot or FACEIT account must be linked through the API.
+  `support/steam.ts` links a Steam account that way for a spec that is not about linking.
 - Better Auth's limiter is disabled only in this fixture, because one client IP
   drives the whole suite. The API limiter uses the real Durable Object. Native
   auth counter enforcement has its own runtime tests.

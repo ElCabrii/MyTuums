@@ -101,6 +101,7 @@ describe("deliverGamingIntents", () => {
           publicProfile: true,
           syncLibrary: true,
           syncAchievements: true,
+          syncDota2: false,
           paused: false,
         },
         {
@@ -109,6 +110,7 @@ describe("deliverGamingIntents", () => {
           publicProfile: false,
           syncLibrary: true,
           syncAchievements: false,
+          syncDota2: false,
           paused: true,
         },
       ]),

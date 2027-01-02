@@ -304,6 +304,7 @@ type Settings = Pick<
   | "showMatches"
   | "publicStatsProfile"
   | "syncAchievements"
+  | "syncDota2"
   | "showOnGamePages"
 >;
 
@@ -331,6 +332,7 @@ function GamingAccountItem({
     settings.showMatches !== account.showMatches ||
     settings.publicStatsProfile !== account.publicStatsProfile ||
     settings.syncAchievements !== account.syncAchievements ||
+    settings.syncDota2 !== account.syncDota2 ||
     settings.showOnGamePages !== account.showOnGamePages;
   const asksGamePages = settings.showOnGamePages && !account.showOnGamePages;
   const isOnNoGamePage =
@@ -462,6 +464,21 @@ function GamingAccountItem({
                 )
               }
             />
+            {handle && (
+              <Dota2Switches
+                handle={handle}
+                account={account}
+                settings={settings}
+                disabled={update.isPending}
+                onSync={(syncDota2) => {
+                  // Whether to show the matches is chosen again with them.
+                  const changed = { ...draft, syncDota2 };
+                  delete changed.showMatches;
+                  setDraft(changed);
+                }}
+                onShow={(showMatches) => setDraft({ ...draft, showMatches })}
+              />
+            )}
           </>
         ) : (
           <>
@@ -558,6 +575,61 @@ function GamingAccountItem({
         </div>
       </div>
     </li>
+  );
+}
+
+/**
+ * Dota 2 on a Steam account, for whoever has it on or can turn it on: the profile's answer says
+ * whether Gaming has it open, the settings list does not.
+ */
+function Dota2Switches({
+  handle,
+  account,
+  settings,
+  disabled,
+  onSync,
+  onShow,
+}: {
+  handle: string;
+  account: GamingAccount;
+  settings: Settings;
+  disabled: boolean;
+  onSync: (syncDota2: boolean) => void;
+  onShow: (showMatches: boolean) => void;
+}) {
+  const gaming = useAtomValue(userGamingAtomFamily(handle));
+  const isOffered = gaming.data?.accounts.some(
+    ({ linkId, offersDota2 }) => linkId === account.linkId && offersDota2,
+  );
+  if (!account.syncDota2 && !isOffered) return null;
+  const { syncDota2, showMatches } = settings;
+  return (
+    <>
+      <SettingSwitch
+        label={m.settings_gaming_dota2_label()}
+        hint={m.settings_gaming_dota2_hint()}
+        checked={syncDota2}
+        disabled={disabled}
+        onChange={onSync}
+        notice={
+          syncDota2 !== account.syncDota2 &&
+          (syncDota2 ? (
+            <>
+              {m.settings_gaming_dota2_consent()} <PrivacyPolicyLink />
+            </>
+          ) : (
+            m.settings_gaming_dota2_erasure()
+          ))
+        }
+      />
+      <SettingSwitch
+        label={m.settings_gaming_matches_label()}
+        hint={m.settings_gaming_matches_hint_dota2()}
+        checked={syncDota2 && showMatches}
+        disabled={disabled || !syncDota2}
+        onChange={onShow}
+      />
+    </>
   );
 }
 

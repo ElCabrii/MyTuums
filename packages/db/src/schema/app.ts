@@ -1105,6 +1105,9 @@ export const userGamingAccount = pgTable(
      */
     gamePagesConsentedAt: ts("game_pages_consented_at"),
     gamePagesConsentVersion: text("game_pages_consent_version"),
+    /** Steam only: Dota 2 matches are read while this is set, under the same rule as achievements. */
+    dota2ConsentedAt: ts("dota2_consented_at"),
+    dota2ConsentVersion: text("dota2_consent_version"),
     createdAt: ts("created_at").notNull().defaultNow(),
   },
   (t) => [
@@ -1125,15 +1128,20 @@ export const userGamingAccount = pgTable(
       "user_gaming_account_game_pages",
       sql`(${t.gamePagesConsentedAt} is null) = (${t.gamePagesConsentVersion} is null) and (${t.gamePagesConsentedAt} is null or ${t.provider} = 'steam')`,
     ),
+    check(
+      "user_gaming_account_dota2",
+      sql`(${t.dota2ConsentedAt} is null) = (${t.dota2ConsentVersion} is null) and (${t.dota2ConsentedAt} is null or ${t.provider} = 'steam')`,
+    ),
     index("user_gaming_account_user_idx").on(t.userId, t.createdAt, t.linkId),
   ],
 );
 
 /**
- * The Riot or CS2 match a post shows, copied once so that no post ever waits for Gaming.
+ * The Riot, CS2 or Dota 2 match a post shows, copied once so that no post ever waits for Gaming.
  * It is still the player's data: it goes with the link (an unlink, an opt-out, the
  * account), with the post, deleted or tombstoned (a trigger on `post.deleted_at`),
- * and 13 months after the match. A trigger refuses every update (both in 0019).
+ * and 13 months after the match. A trigger refuses every update (both in 0019). A Dota 2
+ * one also goes when its owner turns Dota 2 off (a trigger in 0028).
  */
 export const postMatchCard = pgTable(
   "post_match_card",
@@ -1144,9 +1152,9 @@ export const postMatchCard = pgTable(
     linkId: text("link_id")
       .notNull()
       .references(() => userGamingAccount.linkId, { onDelete: "cascade" }),
-    /** The shape of `card`: 1 for a Riot match, 2 for a CS2 map from FACEIT. */
+    /** The shape of `card`: 1 for a Riot match, 2 for a CS2 map from FACEIT, 3 for a Dota 2 match from Steam. */
     version: smallint("version").notNull(),
-    game: text("game").$type<"lol" | "tft" | "cs2">().notNull(),
+    game: text("game").$type<"lol" | "tft" | "cs2" | "dota2">().notNull(),
     matchId: text("match_id").notNull(),
     /** What the 13 months count from, whenever the card was posted. For `cs2`, when the map ended: FACEIT gives no start. */
     matchStartedAt: ts("match_started_at").notNull(),
@@ -1154,7 +1162,7 @@ export const postMatchCard = pgTable(
     createdAt: ts("created_at").notNull().defaultNow(),
   },
   (t) => [
-    check("post_match_card_game", sql`${t.game} in ('lol', 'tft', 'cs2')`),
+    check("post_match_card_game", sql`${t.game} in ('lol', 'tft', 'cs2', 'dota2')`),
     index("post_match_card_link_idx").on(t.linkId),
     index("post_match_card_started_idx").on(t.matchStartedAt),
   ],
@@ -1240,6 +1248,7 @@ export interface GamingSyncPayload {
   publicProfile?: boolean;
   syncLibrary?: boolean;
   syncAchievements?: boolean;
+  syncDota2?: boolean;
 }
 
 /**

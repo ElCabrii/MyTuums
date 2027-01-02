@@ -13,7 +13,7 @@ import {
 import type { GamingInternalService } from "@my-tuums/gaming-contract";
 import { z } from "zod";
 import { base64Url, codeChallengeOf } from "../native-auth.js";
-import { FACEIT_ACCOUNT, fakeGaming } from "../testing/gaming.js";
+import { DOTA2_RECENT, FACEIT_ACCOUNT, fakeGaming } from "../testing/gaming.js";
 import { createTestUser, freshSessionFor, truncateAll, type TestUser } from "../testing/harness.js";
 import { waitForBlocked } from "../testing/locks.js";
 import { jsonRequest, restRequest } from "../testing/rest.js";
@@ -25,8 +25,10 @@ import {
   gamingLinkAttemptSchema,
   ownGameDataSchema,
   recentCs2MatchesPageSchema,
+  recentDota2MatchesPageSchema,
   recentMatchesPageSchema,
   sharedCs2MatchesPageSchema,
+  sharedDota2MatchesPageSchema,
   sharedMatchesPageSchema,
   steamLibraryPageSchema,
   userGamingSchema,
@@ -827,6 +829,66 @@ describe("managing a link", () => {
     expect(calls).toEqual([]);
   });
 
+  it("records the consent to Dota 2 once, only for Steam, and hides the matches whenever it starts or ends", async () => {
+    const owner = await createTestUser();
+    const linkId = await seedLink(owner);
+    const others = [
+      await seedLink(owner, { provider: "riot", showMatches: true }),
+      await seedLink(owner, { provider: "faceit", showMatches: true }),
+    ];
+    const { service, calls } = fakeGaming();
+    const patch = (link: string, body: { syncDota2?: boolean; showMatches?: boolean }) =>
+      restRequest(`${ACCOUNTS}/${link}`, jsonRequest("PATCH", body), owner, { gaming: service });
+    const saved = async (body: Parameters<typeof patch>[1]) => {
+      const answer = gamingAccountSchema.parse(await (await patch(linkId, body)).json());
+      return [answer.syncDota2, answer.showMatches];
+    };
+    const consentOf = async (link: string) => {
+      const [row] = await db
+        .select({
+          at: userGamingAccount.dota2ConsentedAt,
+          version: userGamingAccount.dota2ConsentVersion,
+        })
+        .from(userGamingAccount)
+        .where(eq(userGamingAccount.linkId, link));
+      return row;
+    };
+    const none = { at: null, version: null };
+    expect(await consentOf(linkId)).toEqual(none);
+
+    // Said while Dota 2 was off, so it was no choice to show matches: they start hidden.
+    await saved({ showMatches: true });
+    expect(await saved({ syncDota2: true })).toEqual([true, false]);
+    const consent = await consentOf(linkId);
+    expect(consent?.at).toBeInstanceOf(Date);
+    expect(consent?.version).toBe("2027-01-01.1");
+    expect(await intentOf(linkId)).toMatchObject({ revision: 2, payload: { syncDota2: true } });
+
+    // A repeated save replaces neither the proof of when they agreed nor the choice made since.
+    expect(await saved({ showMatches: true })).toEqual([true, true]);
+    expect(await saved({ syncDota2: true })).toEqual([true, true]);
+    expect(await consentOf(linkId)).toEqual(consent);
+
+    expect(await saved({ syncDota2: false, showMatches: true })).toEqual([false, false]);
+    expect(await consentOf(linkId)).toEqual(none);
+    expect(await intentOf(linkId)).toMatchObject({ revision: 3, payload: { syncDota2: false } });
+    expect(await saved({ syncDota2: true, showMatches: true })).toEqual([true, true]);
+
+    for (const other of others) {
+      for (const syncDota2 of [true, false])
+        expect(await refusal(await patch(other, { syncDota2 }))).toMatchObject({
+          status: 400,
+          code: "BAD_REQUEST",
+        });
+      expect(await consentOf(other)).toEqual(none);
+      const list = await restRequest(ACCOUNTS, {}, owner);
+      expect(gamingAccountsPageSchema.parse(await list.json()).items).toContainEqual(
+        expect.objectContaining({ linkId: other, showMatches: true, syncDota2: false }),
+      );
+    }
+    expect(calls).toEqual([]);
+  });
+
   it("changes nothing once the account is being deleted", async () => {
     const owner = await createTestUser();
     const linkId = await seedLink(owner);
@@ -942,6 +1004,8 @@ describe("a profile's gaming accounts", () => {
       showsLevel: false,
       steam: null,
       faceit: null,
+      dota2: null,
+      offersDota2: false,
       sync: null,
       publicPath: null,
       games: [],
@@ -993,6 +1057,8 @@ describe("a profile's gaming accounts", () => {
       showsLevel: false,
       steam: null,
       faceit: null,
+      dota2: null,
+      offersDota2: false,
       sync: null,
       publicPath: null,
       games: [played],
@@ -1053,6 +1119,8 @@ describe("a profile's gaming accounts", () => {
       showsLevel: false,
       steam: null,
       faceit: null,
+      dota2: null,
+      offersDota2: false,
       sync: null,
       publicPath: null,
       games: [],
@@ -1116,6 +1184,8 @@ describe("a profile's gaming accounts", () => {
       showsLevel: false,
       steam: null,
       faceit: null,
+      dota2: null,
+      offersDota2: false,
       sync: null,
       publicPath: null,
       games: [],
@@ -1198,6 +1268,8 @@ describe("a profile's gaming accounts", () => {
           showsLevel: false,
           steam: null,
           faceit: null,
+          dota2: null,
+          offersDota2: false,
           sync: null,
           publicPath: null,
           games: [],
@@ -1942,6 +2014,194 @@ describe("CS2 matches", () => {
     }
     const { service } = fakeGaming({
       listCs2Matches: () => Promise.resolve({ ok: false, error: { code: "BAD_CURSOR" } }),
+    });
+    expect((await read(viewer, `${OWN}?cursor=old`, service)).status).toBe(400);
+  });
+});
+
+describe("Dota 2 matches", () => {
+  const consented = { dota2ConsentedAt: new Date(), dota2ConsentVersion: "test" };
+  const open = { ...consented, visibility: "everyone", showMatches: true } as const;
+  const read = (viewer: TestUser, path: string, gaming?: GamingInternalService) =>
+    restRequest(path, {}, viewer, { gaming });
+  const OWN = `${ACCOUNTS}/dota2-matches`;
+  const of = (owner: TestUser, list: "dota2-matches" | "shared-dota2-matches") =>
+    `/api/v1/users/${owner.session.user.username}/gaming/${list}`;
+  const LISTS = ["dota2-matches", "shared-dota2-matches"] as const;
+
+  /** Gaming with every question about Dota 2 matches written down. */
+  function listening() {
+    const asked: object[] = [];
+    const defaults = fakeGaming().service;
+    const missing = () => Promise.reject(new Error("missing"));
+    const { service, calls } = fakeGaming({
+      listDota2Matches: (call, input) => {
+        asked.push({ ...input, linkIds: [...input.linkIds].sort() });
+        return defaults.listDota2Matches?.(call, input) ?? missing();
+      },
+      getSharedDota2Matches: (call, input) => {
+        asked.push(input);
+        return defaults.getSharedDota2Matches?.(call, input) ?? missing();
+      },
+    });
+    return { asked, service, calls };
+  }
+
+  it("shows the account's numbers as its owner allows, and its sync state to them alone", async () => {
+    const [owner, viewer] = await Promise.all([createTestUser(), createTestUser()]);
+    await seedLink(owner, { visibility: "everyone", showMatches: true });
+    const { service } = fakeGaming();
+    const card = async (account: TestUser, gaming: GamingInternalService = service) => {
+      const answer = await (await readGaming(account, owner, gaming)).json();
+      const [{ showsMatches, dota2, offersDota2 }] = userGamingSchema.parse(answer).accounts;
+      return { showsMatches, dota2, offersDota2 };
+    };
+    const set = (settings: Settings) => db.update(userGamingAccount).set(settings);
+    const hidden = { showsMatches: false, dota2: null, offersDota2: false };
+    const synced = {
+      status: "ok",
+      lastSyncedAt: "2026-12-24T10:00:00.000Z",
+      nextRefreshAt: null,
+    };
+
+    // `fakeGaming` still answers them: a withdrawal reaches the real one minutes later.
+    expect(await card(viewer)).toEqual(hidden);
+    expect(await card(owner)).toEqual({ ...hidden, offersDota2: true });
+
+    await set({ ...consented, showMatches: false });
+    expect(await card(viewer)).toEqual(hidden);
+    const shown = { showsMatches: true, dota2: { recent: DOTA2_RECENT, sync: null } };
+    expect(await card(owner)).toEqual({
+      showsMatches: true,
+      dota2: { recent: DOTA2_RECENT, sync: synced },
+      offersDota2: true,
+    });
+
+    await set({ showMatches: true });
+    expect(await card(viewer)).toEqual({ ...shown, offersDota2: false });
+
+    // Off for the account at Gaming is an offer. Closed there, or older than 1.8.0, is none.
+    for (const [dota2, offersDota2] of [
+      [null, true],
+      [undefined, false],
+    ] as const) {
+      const gaming = fakeGaming({
+        getUserGamingSummary: async (call, input) => {
+          const answer = await service.getUserGamingSummary(call, input);
+          if (!answer.ok) return answer;
+          const accounts = answer.data.accounts.map((account) => ({ ...account, dota2 }));
+          return { ok: true, data: { accounts } };
+        },
+      }).service;
+      expect(await card(owner, gaming)).toEqual({ showsMatches: true, dota2: null, offersDota2 });
+      expect(await card(viewer, gaming)).toEqual({ ...hidden, showsMatches: true });
+    }
+  });
+
+  it("asks Gaming only about Steam links with the consent whose matches this viewer may see", async () => {
+    const [owner, viewer] = await Promise.all([createTestUser(), createTestUser()]);
+    const mine = await seedLink(viewer, consented);
+    // Without the consent, on either side, a link is never named to Gaming.
+    const unasked = await seedLink(viewer);
+    const without = await seedLink(owner, { visibility: "everyone", showMatches: true });
+    const shown = await seedLink(owner, open);
+    const kept = await seedLink(owner, { ...open, showMatches: false });
+    const faceit = await seedLink(owner, {
+      provider: "faceit",
+      visibility: "everyone",
+      showMatches: true,
+    });
+    const { asked, service } = listening();
+
+    const recent = recentDota2MatchesPageSchema.parse(
+      await (await read(viewer, `${of(owner, "dota2-matches")}?limit=5`, service)).json(),
+    );
+    expect(recent).toMatchObject({
+      status: "ok",
+      items: [{ linkId: shown, card: { hero: { name: "Anti-Mage" }, gameMode: 23 } }],
+      nextCursor: "next",
+    });
+    const shared = sharedDota2MatchesPageSchema.parse(
+      await (await read(viewer, of(owner, "shared-dota2-matches"), service)).json(),
+    );
+    expect(shared).toMatchObject({
+      status: "ok",
+      items: [{ sameTeam: false, viewerCard: { result: "win" }, targetCard: { result: "loss" } }],
+      total: 1,
+    });
+    expect((await read(owner, of(owner, "dota2-matches"), service)).status).toBe(200);
+    expect((await read(owner, `${OWN}?linkId=${kept}`, service)).status).toBe(200);
+    const expected = [
+      { linkIds: [shown], limit: 5 },
+      { viewerLinkIds: [mine], targetLinkIds: [shown], limit: 10 },
+      { linkIds: [shown, kept].sort(), limit: 10 },
+      { linkIds: [kept], limit: 10 },
+    ];
+    expect(asked).toEqual(expected);
+
+    for (const [reader, path] of [
+      [owner, `${OWN}?linkId=${without}`],
+      [owner, `${OWN}?linkId=${faceit}`],
+      [viewer, `${OWN}?linkId=${unasked}`],
+      ...[without, kept, faceit, mine].map(
+        (linkId) => [viewer, `${of(owner, "dota2-matches")}?linkId=${linkId}`] as const,
+      ),
+      // Nobody shares a match with themselves.
+      [owner, of(owner, "shared-dota2-matches")],
+    ] as const)
+      expect(await (await read(reader, path, service)).json(), path).toMatchObject({
+        status: "ok",
+        items: [],
+      });
+    // A viewer who has not turned it on shares none, whatever the profile shows.
+    await db.delete(userGamingAccount).where(eq(userGamingAccount.linkId, mine));
+    const none = await read(viewer, of(owner, "shared-dota2-matches"), service);
+    expect(await none.json()).toMatchObject({ status: "ok", items: [], total: 0 });
+    expect(asked).toEqual(expected);
+  });
+
+  it("never calls Gaming for a private or blocking profile", async () => {
+    const [owner, viewer] = await Promise.all([createTestUser(), createTestUser()]);
+    const { service, calls } = fakeGaming();
+    for (const account of [owner, viewer]) await seedLink(account, open);
+    const expectHidden = async () => {
+      for (const list of LISTS)
+        expect((await read(viewer, of(owner, list), service)).status, list).toBe(404);
+    };
+    await db.update(user).set({ isPrivate: true }).where(eq(user.id, owner.id));
+    await expectHidden();
+    await db.update(user).set({ isPrivate: false }).where(eq(user.id, owner.id));
+    await db.insert(userBlock).values({ blockerId: owner.id, blockedId: viewer.id });
+    await expectHidden();
+    expect(calls).toEqual([]);
+  });
+
+  it("answers an empty page that says so while Gaming is down or older", async () => {
+    const [owner, viewer] = await Promise.all([createTestUser(), createTestUser()]);
+    for (const account of [owner, viewer]) await seedLink(account, open);
+    const down = () => Promise.reject(new Error("down"));
+    // A Gaming deployed before contract 1.8.0 has neither method.
+    const older = {
+      ...fakeGaming().service,
+      listDota2Matches: undefined,
+      getSharedDota2Matches: undefined,
+    };
+    for (const gaming of [
+      older,
+      fakeGaming({ listDota2Matches: down, getSharedDota2Matches: down }).service,
+    ]) {
+      for (const path of [OWN, ...LISTS.map((list) => of(owner, list))]) {
+        const response = await read(viewer, path, gaming);
+        expect(response.status).toBe(200);
+        expect(await response.json()).toMatchObject({
+          status: "unavailable",
+          items: [],
+          nextCursor: null,
+        });
+      }
+    }
+    const { service } = fakeGaming({
+      listDota2Matches: () => Promise.resolve({ ok: false, error: { code: "BAD_CURSOR" } }),
     });
     expect((await read(viewer, `${OWN}?cursor=old`, service)).status).toBe(400);
   });

@@ -126,6 +126,45 @@ export interface Cs2MatchCard {
   adr: number | null;
 }
 
+export type Dota2MatchCardHero = {
+  id: number;
+  name: string;
+};
+
+export type Dota2MatchCardSide = typeof Dota2MatchCardSide[keyof typeof Dota2MatchCardSide];
+
+
+export const Dota2MatchCardSide = {
+  radiant: 'radiant',
+  dire: 'dire',
+} as const;
+
+export type Dota2MatchCardResult = typeof Dota2MatchCardResult[keyof typeof Dota2MatchCardResult];
+
+
+export const Dota2MatchCardResult = {
+  win: 'win',
+  loss: 'loss',
+} as const;
+
+export interface Dota2MatchCard {
+  matchId: string;
+  startedAt: string;
+  durationSeconds: number;
+  hero: Dota2MatchCardHero;
+  gameMode: number;
+  isRanked: boolean;
+  side: Dota2MatchCardSide;
+  result: Dota2MatchCardResult;
+  kills: number;
+  deaths: number;
+  assists: number;
+  lastHits: number;
+  denies: number;
+  goldPerMinute: number;
+  experiencePerMinute: number;
+}
+
 export type PostPageGameMentions = {[key: string]: string};
 
 export type PostItemMatchCardGame = typeof PostItemMatchCardGame[keyof typeof PostItemMatchCardGame];
@@ -184,6 +223,13 @@ export type PostItemCs2MatchCard = {
   matchId: string;
   matchStartedAt: string;
   card: Cs2MatchCard;
+} | null;
+
+/**
+ * @nullable
+ */
+export type PostItemDota2MatchCard = {
+  card: Dota2MatchCard;
 } | null;
 
 /**
@@ -313,6 +359,13 @@ export type PostItemQuotedCs2MatchCard = {
 /**
  * @nullable
  */
+export type PostItemQuotedDota2MatchCard = {
+  card: Dota2MatchCard;
+} | null;
+
+/**
+ * @nullable
+ */
 export type PostItemQuotedSteamGameCardAchievements = {
   unlocked: number;
   total: number;
@@ -370,6 +423,8 @@ export type PostItemQuoted = {
   /** @nullable */
   cs2MatchCard: PostItemQuotedCs2MatchCard;
   /** @nullable */
+  dota2MatchCard: PostItemQuotedDota2MatchCard;
+  /** @nullable */
   steamGameCard: PostItemQuotedSteamGameCard;
   author: PostItemQuotedAuthor;
 } | null;
@@ -397,6 +452,8 @@ export interface PostItem {
   matchCard: PostItemMatchCard;
   /** @nullable */
   cs2MatchCard: PostItemCs2MatchCard;
+  /** @nullable */
+  dota2MatchCard: PostItemDota2MatchCard;
   /** @nullable */
   steamGameCard: PostItemSteamGameCard;
   author: PostItemAuthor;
@@ -541,6 +598,13 @@ export type BookmarkedPostCs2MatchCard = {
 /**
  * @nullable
  */
+export type BookmarkedPostDota2MatchCard = {
+  card: Dota2MatchCard;
+} | null;
+
+/**
+ * @nullable
+ */
 export type BookmarkedPostSteamGameCardAchievements = {
   unlocked: number;
   total: number;
@@ -665,6 +729,13 @@ export type BookmarkedPostQuotedCs2MatchCard = {
 /**
  * @nullable
  */
+export type BookmarkedPostQuotedDota2MatchCard = {
+  card: Dota2MatchCard;
+} | null;
+
+/**
+ * @nullable
+ */
 export type BookmarkedPostQuotedSteamGameCardAchievements = {
   unlocked: number;
   total: number;
@@ -722,6 +793,8 @@ export type BookmarkedPostQuoted = {
   /** @nullable */
   cs2MatchCard: BookmarkedPostQuotedCs2MatchCard;
   /** @nullable */
+  dota2MatchCard: BookmarkedPostQuotedDota2MatchCard;
+  /** @nullable */
   steamGameCard: BookmarkedPostQuotedSteamGameCard;
   author: BookmarkedPostQuotedAuthor;
 } | null;
@@ -749,6 +822,8 @@ export interface BookmarkedPost {
   matchCard: BookmarkedPostMatchCard;
   /** @nullable */
   cs2MatchCard: BookmarkedPostCs2MatchCard;
+  /** @nullable */
+  dota2MatchCard: BookmarkedPostDota2MatchCard;
   /** @nullable */
   steamGameCard: BookmarkedPostSteamGameCard;
   author: BookmarkedPostAuthor;
@@ -831,6 +906,13 @@ export type SubmittedVideoPostCs2MatchCard = {
 /**
  * @nullable
  */
+export type SubmittedVideoPostDota2MatchCard = {
+  card: Dota2MatchCard;
+} | null;
+
+/**
+ * @nullable
+ */
 export type SubmittedVideoPostSteamGameCardAchievements = {
   unlocked: number;
   total: number;
@@ -901,6 +983,8 @@ export interface SubmittedVideoPost {
   /** @nullable */
   cs2MatchCard: SubmittedVideoPostCs2MatchCard;
   /** @nullable */
+  dota2MatchCard: SubmittedVideoPostDota2MatchCard;
+  /** @nullable */
   steamGameCard: SubmittedVideoPostSteamGameCard;
   author: SubmittedVideoPostAuthor;
   likeCount: number;
@@ -968,6 +1052,13 @@ export type CreatedPostCs2MatchCard = {
 /**
  * @nullable
  */
+export type CreatedPostDota2MatchCard = {
+  card: Dota2MatchCard;
+} | null;
+
+/**
+ * @nullable
+ */
 export type CreatedPostSteamGameCardAchievements = {
   unlocked: number;
   total: number;
@@ -1029,6 +1120,8 @@ export interface CreatedPost {
   matchCard: CreatedPostMatchCard;
   /** @nullable */
   cs2MatchCard: CreatedPostCs2MatchCard;
+  /** @nullable */
+  dota2MatchCard: CreatedPostDota2MatchCard;
   /** @nullable */
   steamGameCard: CreatedPostSteamGameCard;
   author: CreatedPostAuthor;
@@ -2250,6 +2343,13 @@ export type GetApiV1SearchPosts200ItemsItemCs2MatchCard = {
 /**
  * @nullable
  */
+export type GetApiV1SearchPosts200ItemsItemDota2MatchCard = {
+  card: Dota2MatchCard;
+} | null;
+
+/**
+ * @nullable
+ */
 export type GetApiV1SearchPosts200ItemsItemSteamGameCardAchievements = {
   unlocked: number;
   total: number;
@@ -2366,6 +2466,13 @@ export type GetApiV1SearchPosts200ItemsItemQuotedCs2MatchCard = {
 /**
  * @nullable
  */
+export type GetApiV1SearchPosts200ItemsItemQuotedDota2MatchCard = {
+  card: Dota2MatchCard;
+} | null;
+
+/**
+ * @nullable
+ */
 export type GetApiV1SearchPosts200ItemsItemQuotedSteamGameCardAchievements = {
   unlocked: number;
   total: number;
@@ -2423,6 +2530,8 @@ export type GetApiV1SearchPosts200ItemsItemQuoted = {
   /** @nullable */
   cs2MatchCard: GetApiV1SearchPosts200ItemsItemQuotedCs2MatchCard;
   /** @nullable */
+  dota2MatchCard: GetApiV1SearchPosts200ItemsItemQuotedDota2MatchCard;
+  /** @nullable */
   steamGameCard: GetApiV1SearchPosts200ItemsItemQuotedSteamGameCard;
   author: GetApiV1SearchPosts200ItemsItemQuotedAuthor;
 } | null;
@@ -2450,6 +2559,8 @@ export type GetApiV1SearchPosts200ItemsItem = {
   matchCard: GetApiV1SearchPosts200ItemsItemMatchCard;
   /** @nullable */
   cs2MatchCard: GetApiV1SearchPosts200ItemsItemCs2MatchCard;
+  /** @nullable */
+  dota2MatchCard: GetApiV1SearchPosts200ItemsItemDota2MatchCard;
   /** @nullable */
   steamGameCard: GetApiV1SearchPosts200ItemsItemSteamGameCard;
   author: GetApiV1SearchPosts200ItemsItemAuthor;
@@ -17732,6 +17843,7 @@ export type ListGamingAccounts200ItemsItem = {
   showMatches: boolean;
   publicStatsProfile: boolean;
   syncAchievements: boolean;
+  syncDota2: boolean;
   showOnGamePages: boolean;
   createdAt: string;
 };
@@ -18047,6 +18159,7 @@ export type CompleteGamingLink200 = {
   showMatches: boolean;
   publicStatsProfile: boolean;
   syncAchievements: boolean;
+  syncDota2: boolean;
   showOnGamePages: boolean;
   createdAt: string;
 };
@@ -18359,6 +18472,152 @@ export type ListOwnCs2Matches429 = {
   error: ListOwnCs2Matches429Error;
 };
 
+export type ListOwnDota2MatchesParams = {
+  /**
+   * @minLength 1
+   * @maxLength 64
+   */
+  linkId?: string;
+  /**
+   * @maxLength 512
+   * @pattern ^[A-Za-z0-9_-]+$
+   */
+  cursor?: string;
+  /**
+   * @minimum 1
+   * @maximum 50
+   */
+  limit?: number;
+};
+
+export type ListOwnDota2Matches200ItemsItem = {
+  linkId: string;
+  card: Dota2MatchCard;
+};
+
+export type ListOwnDota2Matches200Status = typeof ListOwnDota2Matches200Status[keyof typeof ListOwnDota2Matches200Status];
+
+
+export const ListOwnDota2Matches200Status = {
+  ok: 'ok',
+  unavailable: 'unavailable',
+} as const;
+
+export type ListOwnDota2Matches200 = {
+  items: ListOwnDota2Matches200ItemsItem[];
+  /** @nullable */
+  nextCursor: string | null;
+  status: ListOwnDota2Matches200Status;
+};
+
+export type ListOwnDota2Matches400ErrorCode = typeof ListOwnDota2Matches400ErrorCode[keyof typeof ListOwnDota2Matches400ErrorCode];
+
+
+export const ListOwnDota2Matches400ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type ListOwnDota2Matches400Error = {
+  code: ListOwnDota2Matches400ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type ListOwnDota2Matches400 = {
+  error: ListOwnDota2Matches400Error;
+};
+
+export type ListOwnDota2Matches401ErrorCode = typeof ListOwnDota2Matches401ErrorCode[keyof typeof ListOwnDota2Matches401ErrorCode];
+
+
+export const ListOwnDota2Matches401ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type ListOwnDota2Matches401Error = {
+  code: ListOwnDota2Matches401ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type ListOwnDota2Matches401 = {
+  error: ListOwnDota2Matches401Error;
+};
+
+export type ListOwnDota2Matches403ErrorCode = typeof ListOwnDota2Matches403ErrorCode[keyof typeof ListOwnDota2Matches403ErrorCode];
+
+
+export const ListOwnDota2Matches403ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type ListOwnDota2Matches403Error = {
+  code: ListOwnDota2Matches403ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type ListOwnDota2Matches403 = {
+  error: ListOwnDota2Matches403Error;
+};
+
+export type ListOwnDota2Matches429ErrorCode = typeof ListOwnDota2Matches429ErrorCode[keyof typeof ListOwnDota2Matches429ErrorCode];
+
+
+export const ListOwnDota2Matches429ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type ListOwnDota2Matches429Error = {
+  code: ListOwnDota2Matches429ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type ListOwnDota2Matches429 = {
+  error: ListOwnDota2Matches429Error;
+};
+
 export type UpdateGamingAccountBodyVisibility = typeof UpdateGamingAccountBodyVisibility[keyof typeof UpdateGamingAccountBodyVisibility];
 
 
@@ -18375,6 +18634,7 @@ export type UpdateGamingAccountBody = {
   showMatches?: boolean;
   publicStatsProfile?: boolean;
   syncAchievements?: boolean;
+  syncDota2?: boolean;
   showOnGamePages?: boolean;
 };
 
@@ -18407,6 +18667,7 @@ export type UpdateGamingAccount200 = {
   showMatches: boolean;
   publicStatsProfile: boolean;
   syncAchievements: boolean;
+  syncDota2: boolean;
   showOnGamePages: boolean;
   createdAt: string;
 };
@@ -18939,6 +19200,58 @@ export type GetUserGaming200AccountsItemFaceit = {
   lifetime: GetUserGaming200AccountsItemFaceitLifetime;
 } | null;
 
+export type GetUserGaming200AccountsItemDota2RecentTopHeroesItem = {
+  id: number;
+  name: string;
+  matches: number;
+  wins: number;
+};
+
+/**
+ * @nullable
+ */
+export type GetUserGaming200AccountsItemDota2Recent = {
+  matches: number;
+  wins: number;
+  kills: number;
+  deaths: number;
+  assists: number;
+  topHeroes: GetUserGaming200AccountsItemDota2RecentTopHeroesItem[];
+} | null;
+
+export type GetUserGaming200AccountsItemDota2SyncStatus = typeof GetUserGaming200AccountsItemDota2SyncStatus[keyof typeof GetUserGaming200AccountsItemDota2SyncStatus];
+
+
+export const GetUserGaming200AccountsItemDota2SyncStatus = {
+  never: 'never',
+  queued: 'queued',
+  running: 'running',
+  ok: 'ok',
+  failed: 'failed',
+  provider_private: 'provider_private',
+} as const;
+
+/**
+ * @nullable
+ */
+export type GetUserGaming200AccountsItemDota2Sync = {
+  status: GetUserGaming200AccountsItemDota2SyncStatus;
+  /** @nullable */
+  lastSyncedAt: string | null;
+  /** @nullable */
+  nextRefreshAt: string | null;
+} | null;
+
+/**
+ * @nullable
+ */
+export type GetUserGaming200AccountsItemDota2 = {
+  /** @nullable */
+  recent: GetUserGaming200AccountsItemDota2Recent;
+  /** @nullable */
+  sync: GetUserGaming200AccountsItemDota2Sync;
+} | null;
+
 export type GetUserGaming200AccountsItemSyncStatus = typeof GetUserGaming200AccountsItemSyncStatus[keyof typeof GetUserGaming200AccountsItemSyncStatus];
 
 
@@ -19010,6 +19323,9 @@ export type GetUserGaming200AccountsItem = {
   steam: GetUserGaming200AccountsItemSteam;
   /** @nullable */
   faceit: GetUserGaming200AccountsItemFaceit;
+  /** @nullable */
+  dota2: GetUserGaming200AccountsItemDota2;
+  offersDota2: boolean;
   /** @nullable */
   sync: GetUserGaming200AccountsItemSync;
   /** @nullable */
@@ -20343,6 +20659,183 @@ export type CreateCs2MatchCard503 = {
   error: CreateCs2MatchCard503Error;
 };
 
+export type CreateDota2MatchCardBody = {
+  /** @pattern ^[1-9]\d{0,15}$ */
+  matchId: string;
+};
+
+export type CreateDota2MatchCard201Dota2MatchCard = {
+  card: Dota2MatchCard;
+};
+
+export type CreateDota2MatchCard201 = {
+  token: string;
+  expiresAt: string;
+  dota2MatchCard: CreateDota2MatchCard201Dota2MatchCard;
+};
+
+export type CreateDota2MatchCard400ErrorCode = typeof CreateDota2MatchCard400ErrorCode[keyof typeof CreateDota2MatchCard400ErrorCode];
+
+
+export const CreateDota2MatchCard400ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type CreateDota2MatchCard400Error = {
+  code: CreateDota2MatchCard400ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type CreateDota2MatchCard400 = {
+  error: CreateDota2MatchCard400Error;
+};
+
+export type CreateDota2MatchCard401ErrorCode = typeof CreateDota2MatchCard401ErrorCode[keyof typeof CreateDota2MatchCard401ErrorCode];
+
+
+export const CreateDota2MatchCard401ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type CreateDota2MatchCard401Error = {
+  code: CreateDota2MatchCard401ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type CreateDota2MatchCard401 = {
+  error: CreateDota2MatchCard401Error;
+};
+
+export type CreateDota2MatchCard403ErrorCode = typeof CreateDota2MatchCard403ErrorCode[keyof typeof CreateDota2MatchCard403ErrorCode];
+
+
+export const CreateDota2MatchCard403ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type CreateDota2MatchCard403Error = {
+  code: CreateDota2MatchCard403ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type CreateDota2MatchCard403 = {
+  error: CreateDota2MatchCard403Error;
+};
+
+export type CreateDota2MatchCard404ErrorCode = typeof CreateDota2MatchCard404ErrorCode[keyof typeof CreateDota2MatchCard404ErrorCode];
+
+
+export const CreateDota2MatchCard404ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type CreateDota2MatchCard404Error = {
+  code: CreateDota2MatchCard404ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type CreateDota2MatchCard404 = {
+  error: CreateDota2MatchCard404Error;
+};
+
+export type CreateDota2MatchCard429ErrorCode = typeof CreateDota2MatchCard429ErrorCode[keyof typeof CreateDota2MatchCard429ErrorCode];
+
+
+export const CreateDota2MatchCard429ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type CreateDota2MatchCard429Error = {
+  code: CreateDota2MatchCard429ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type CreateDota2MatchCard429 = {
+  error: CreateDota2MatchCard429Error;
+};
+
+export type CreateDota2MatchCard503ErrorCode = typeof CreateDota2MatchCard503ErrorCode[keyof typeof CreateDota2MatchCard503ErrorCode];
+
+
+export const CreateDota2MatchCard503ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type CreateDota2MatchCard503Error = {
+  code: CreateDota2MatchCard503ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type CreateDota2MatchCard503 = {
+  error: CreateDota2MatchCard503Error;
+};
+
 export type CreateSteamGameCardBody = {
   /**
      * @minimum 1
@@ -21265,5 +21758,351 @@ export type GetSharedCs2Matches429Error = {
 
 export type GetSharedCs2Matches429 = {
   error: GetSharedCs2Matches429Error;
+};
+
+export type GetUserDota2MatchesParams = {
+  /**
+   * @minLength 1
+   * @maxLength 64
+   */
+  linkId?: string;
+  /**
+   * @maxLength 512
+   * @pattern ^[A-Za-z0-9_-]+$
+   */
+  cursor?: string;
+  /**
+   * @minimum 1
+   * @maximum 50
+   */
+  limit?: number;
+};
+
+export type GetUserDota2Matches200ItemsItem = {
+  linkId: string;
+  card: Dota2MatchCard;
+};
+
+export type GetUserDota2Matches200Status = typeof GetUserDota2Matches200Status[keyof typeof GetUserDota2Matches200Status];
+
+
+export const GetUserDota2Matches200Status = {
+  ok: 'ok',
+  unavailable: 'unavailable',
+} as const;
+
+export type GetUserDota2Matches200 = {
+  items: GetUserDota2Matches200ItemsItem[];
+  /** @nullable */
+  nextCursor: string | null;
+  status: GetUserDota2Matches200Status;
+};
+
+export type GetUserDota2Matches400ErrorCode = typeof GetUserDota2Matches400ErrorCode[keyof typeof GetUserDota2Matches400ErrorCode];
+
+
+export const GetUserDota2Matches400ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type GetUserDota2Matches400Error = {
+  code: GetUserDota2Matches400ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type GetUserDota2Matches400 = {
+  error: GetUserDota2Matches400Error;
+};
+
+export type GetUserDota2Matches401ErrorCode = typeof GetUserDota2Matches401ErrorCode[keyof typeof GetUserDota2Matches401ErrorCode];
+
+
+export const GetUserDota2Matches401ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type GetUserDota2Matches401Error = {
+  code: GetUserDota2Matches401ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type GetUserDota2Matches401 = {
+  error: GetUserDota2Matches401Error;
+};
+
+export type GetUserDota2Matches403ErrorCode = typeof GetUserDota2Matches403ErrorCode[keyof typeof GetUserDota2Matches403ErrorCode];
+
+
+export const GetUserDota2Matches403ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type GetUserDota2Matches403Error = {
+  code: GetUserDota2Matches403ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type GetUserDota2Matches403 = {
+  error: GetUserDota2Matches403Error;
+};
+
+export type GetUserDota2Matches404ErrorCode = typeof GetUserDota2Matches404ErrorCode[keyof typeof GetUserDota2Matches404ErrorCode];
+
+
+export const GetUserDota2Matches404ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type GetUserDota2Matches404Error = {
+  code: GetUserDota2Matches404ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type GetUserDota2Matches404 = {
+  error: GetUserDota2Matches404Error;
+};
+
+export type GetUserDota2Matches429ErrorCode = typeof GetUserDota2Matches429ErrorCode[keyof typeof GetUserDota2Matches429ErrorCode];
+
+
+export const GetUserDota2Matches429ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type GetUserDota2Matches429Error = {
+  code: GetUserDota2Matches429ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type GetUserDota2Matches429 = {
+  error: GetUserDota2Matches429Error;
+};
+
+export type GetSharedDota2MatchesParams = {
+  /**
+   * @maxLength 512
+   * @pattern ^[A-Za-z0-9_-]+$
+   */
+  cursor?: string;
+  /**
+   * @minimum 1
+   * @maximum 50
+   */
+  limit?: number;
+};
+
+export type GetSharedDota2Matches200ItemsItem = {
+  matchId: string;
+  startedAt: string;
+  sameTeam: boolean;
+  viewerCard: Dota2MatchCard;
+  targetCard: Dota2MatchCard;
+};
+
+export type GetSharedDota2Matches200Status = typeof GetSharedDota2Matches200Status[keyof typeof GetSharedDota2Matches200Status];
+
+
+export const GetSharedDota2Matches200Status = {
+  ok: 'ok',
+  unavailable: 'unavailable',
+} as const;
+
+export type GetSharedDota2Matches200 = {
+  items: GetSharedDota2Matches200ItemsItem[];
+  /** @nullable */
+  nextCursor: string | null;
+  status: GetSharedDota2Matches200Status;
+  total: number;
+  totalIsCapped: boolean;
+};
+
+export type GetSharedDota2Matches400ErrorCode = typeof GetSharedDota2Matches400ErrorCode[keyof typeof GetSharedDota2Matches400ErrorCode];
+
+
+export const GetSharedDota2Matches400ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type GetSharedDota2Matches400Error = {
+  code: GetSharedDota2Matches400ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type GetSharedDota2Matches400 = {
+  error: GetSharedDota2Matches400Error;
+};
+
+export type GetSharedDota2Matches401ErrorCode = typeof GetSharedDota2Matches401ErrorCode[keyof typeof GetSharedDota2Matches401ErrorCode];
+
+
+export const GetSharedDota2Matches401ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type GetSharedDota2Matches401Error = {
+  code: GetSharedDota2Matches401ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type GetSharedDota2Matches401 = {
+  error: GetSharedDota2Matches401Error;
+};
+
+export type GetSharedDota2Matches403ErrorCode = typeof GetSharedDota2Matches403ErrorCode[keyof typeof GetSharedDota2Matches403ErrorCode];
+
+
+export const GetSharedDota2Matches403ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type GetSharedDota2Matches403Error = {
+  code: GetSharedDota2Matches403ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type GetSharedDota2Matches403 = {
+  error: GetSharedDota2Matches403Error;
+};
+
+export type GetSharedDota2Matches404ErrorCode = typeof GetSharedDota2Matches404ErrorCode[keyof typeof GetSharedDota2Matches404ErrorCode];
+
+
+export const GetSharedDota2Matches404ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type GetSharedDota2Matches404Error = {
+  code: GetSharedDota2Matches404ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type GetSharedDota2Matches404 = {
+  error: GetSharedDota2Matches404Error;
+};
+
+export type GetSharedDota2Matches429ErrorCode = typeof GetSharedDota2Matches429ErrorCode[keyof typeof GetSharedDota2Matches429ErrorCode];
+
+
+export const GetSharedDota2Matches429ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type GetSharedDota2Matches429Error = {
+  code: GetSharedDota2Matches429ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type GetSharedDota2Matches429 = {
+  error: GetSharedDota2Matches429Error;
 };
 

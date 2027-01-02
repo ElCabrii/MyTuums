@@ -83,7 +83,7 @@ const createdPost = (form: ReturnType<typeof postForm.parse>): CreatedPost => ({
       traits: [],
     },
   },
-  // The API answers at most one card on a post; this one has all three, to decode each.
+  // The API answers at most one card on a post; this one has all four, to decode each.
   cs2MatchCard: {
     matchId: "1-6f0c2f5e",
     matchStartedAt: "2026-12-01T09:00:00.000Z",
@@ -101,6 +101,26 @@ const createdPost = (form: ReturnType<typeof postForm.parse>): CreatedPost => ({
       headshotPercent: 47,
       mvps: 3,
       adr: null,
+    },
+  },
+  dota2MatchCard: {
+    card: {
+      matchId: "8612345678",
+      startedAt: "2026-12-01T09:00:00.000Z",
+      durationSeconds: 2_050,
+      hero: { id: 90, name: "Keeper of the Light" },
+      // A number that no client has a name for.
+      gameMode: 99,
+      isRanked: false,
+      side: "radiant",
+      result: "win",
+      kills: 12,
+      deaths: 3,
+      assists: 8,
+      lastHits: 210,
+      denies: 14,
+      goldPerMinute: 612,
+      experiencePerMinute: 701,
     },
   },
   // Every nullable field of it null: an unmatched game whose owner has achievements off.

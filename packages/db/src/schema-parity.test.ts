@@ -320,12 +320,12 @@ const NEW_TABLES = {
   },
   user_gaming_account: {
     columns:
-      "link_id, user_id, provider, display_name, visibility, show_ranks, show_library, show_matches, public_stats_profile, revision, consented_at, consent_version, achievements_consented_at, achievements_consent_version, game_pages_consented_at, game_pages_consent_version, created_at",
+      "link_id, user_id, provider, display_name, visibility, show_ranks, show_library, show_matches, public_stats_profile, revision, consented_at, consent_version, achievements_consented_at, achievements_consent_version, game_pages_consented_at, game_pages_consent_version, dota2_consented_at, dota2_consent_version, created_at",
     reason: "a linked gaming account: the owner's consent and who may see what",
   },
   post_match_card: {
     columns: "post_id, link_id, version, game, match_id, match_started_at, card, created_at",
-    reason: "the Riot match a post shows, copied once; deleted with its link and after 13 months",
+    reason: "the match a post shows, copied once; deleted with its link and after 13 months",
   },
   post_steam_game_card: {
     columns:
@@ -470,7 +470,7 @@ void test("a gaming sign-in and a linked account allow the same providers, and a
     ]),
     [
       ["gaming_link_attempt_provider", providers],
-      ["post_match_card_game", ["lol", "tft", "cs2"]],
+      ["post_match_card_game", ["lol", "tft", "cs2", "dota2"]],
       ["user_gaming_account_provider", providers],
     ],
   );

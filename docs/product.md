@@ -227,9 +227,9 @@ and nothing can bring erased content back.
   member's account is deleted, its 30 days of [grace](#account-deletion) are the
   wait, and the group goes with the next run if nobody else left it, was invited or
   wrote in the last 30 days.
-- **A Riot or CS2 match shown in a post**: deleted 13 months after the match, however new the
+- **A Riot, CS2 or Dota 2 match shown in a post**: deleted 13 months after the match, however new the
   post is; the post stays. It goes at once when the post is deleted or the account it
-  came from is unlinked. That is why a match needs a text or an image beside it.
+  came from is unlinked, and a Dota 2 match also when its owner turns Dota 2 off. That is why a match needs a text or an image beside it.
 - **A Steam game shown in a post**: kept as long as the post and the link, even if the library
   becomes private on Steam. Turning Achievements off deletes its achievement counts at once
   and leaves the game and its play time.
@@ -722,6 +722,11 @@ couple of minutes, as the message after Save says, and a large library takes lon
 owner's open pages show the first counts without a reload. Turning them off hides them at once and
 deletes them within minutes, and at once from the games in the owner's posts.
 
+A Steam link also has a switch for Dota 2 matches, off like the others and a consent of its own, which says before Save
+what saving agrees to. Ranked and unranked matches are then read from Steam, and only the owner sees them until "Show matches", which cannot be
+turned on without it, is on too. Turning Dota 2 off turns that off as well, hides the matches at once, deletes them within minutes, and at once from the
+owner's posts. The switch is missing while Dota 2 is closed in MyTuums-Gaming, except for someone who has it on.
+
 The owner can ask for a sync, which Gaming allows every 15 minutes, and can unlink at any
 time: the synced data is then deleted, and an account linked again starts with its settings off, "Show on game pages" included. A library that stays private on Steam is deleted after
 7 days, or 8 if Steam cannot be read; the link and the Steam name stay until the unlink. Unlinking also removes the
@@ -770,10 +775,18 @@ per round when FACEIT gives it, and a link to FACEIT's page of it. After a draw 
 FACEIT does not tell. The level is a word, "Level 8", never FACEIT's icon, and "Data from FACEIT." stands
 beside the data. While FACEIT linking is closed, Settings says "Coming soon" to whoever tries.
 
+A Steam account with Dota 2 on has a second card, named "Dota 2", beside the one of its library: wins among the last 50 matches at most, the average kills,
+deaths and assists, and the three most played heroes. It opens the matches in the same dialog, "Played together" included, for a viewer
+who has Dota 2 on too. Each match has the hero, result, kills, deaths, assists, last hits, denies, gold and experience per minute, side, mode,
+length and date, and says "Ranked" when it was. There is no rank, because Valve gives none, and no picture. "Data from Steam." stands beside the
+data. When Steam keeps the matches private, the card tells its owner alone, and which setting of Dota 2 to change; the matches already stored
+are deleted at that reading, and those in posts stay.
+
 On the page of Counter-Strike 2, "Your accounts" also has a line for the reader's own FACEIT account, with its level and Elo or, without them, how
 many matches it played. It never says "0 hours" or "In your library", which only Steam knows.
 
-Someone with a linked FACEIT account can add one of their CS2 matches to a post under the rules of a Riot match below.
+Someone with a linked FACEIT account can add one of their CS2 matches to a post under the rules of a Riot match below, and someone with Dota 2 on
+one of their Dota 2 matches.
 
 Someone with a linked Riot account can add one of their own matches to a post, a reply or a
 quote, beside a text or images and never beside a video. The post and its quotes show the

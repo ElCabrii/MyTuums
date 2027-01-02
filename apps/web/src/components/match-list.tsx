@@ -10,14 +10,18 @@ import { localizeGamingError } from "@/lib/gaming-error";
 import { m } from "@/paraglide/messages.js";
 import { getLocale } from "@/paraglide/runtime.js";
 
-/** What the lists of Riot and CS2 matches share: a profile's, two people's, and the composer's. */
+/** What the lists of Riot, CS2 and Dota 2 matches share: a profile's, two people's, and the composer's. */
 
-type MatchProvider = "riot" | "faceit";
+type MatchProvider = "riot" | "faceit" | "steam";
+
+/** Whether the viewer's own account can have matches of this provider. A Steam one needs Dota 2 on. */
+const holdsMatches = (account: GamingAccount, provider: MatchProvider) =>
+  account.provider === provider && (provider !== "steam" || account.syncDota2);
 
 const routeApi = getRouteApi("/@{$username}");
 
 /**
- * The matches of one account of a profile and, for a viewer who linked an account of the same
+ * The matches of one account of a profile and, for a viewer with such an account of the same
  * provider too, those the two people played together on any of their accounts. The address
  * holds the tab, so Back finds it.
  */
@@ -40,7 +44,7 @@ export function MatchTabs({
   // The tabs must not appear above matches somebody already reads.
   if (!isOwnProfile && mine.isPending) return <MatchesSkeleton />;
   const canCompare =
-    !isOwnProfile && mine.data?.items.some((account) => account.provider === provider) === true;
+    !isOwnProfile && mine.data?.items.some((account) => holdsMatches(account, provider)) === true;
   if (!canCompare) {
     return (
       <div className="space-y-4">
@@ -195,6 +199,6 @@ export function accountNames(
   accounts: GamingAccount[] = [],
   provider: MatchProvider,
 ): Map<string, string> {
-  const own = accounts.filter((account) => account.provider === provider);
+  const own = accounts.filter((account) => holdsMatches(account, provider));
   return new Map(own.length > 1 ? own.map(({ linkId, displayName }) => [linkId, displayName]) : []);
 }

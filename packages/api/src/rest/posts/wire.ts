@@ -3,7 +3,7 @@ import type { LinkCardView } from "../../link-card.js";
 import type { PostAttachment } from "../../post-media.js";
 import type { createPost } from "../../post-service.js";
 import type { getThread, listPosts, RankingMetadata } from "../../posts.js";
-import { wirePostCs2MatchCard, wirePostMatchCard } from "../match-card.js";
+import { wirePostCs2MatchCard, wirePostDota2MatchCard, wirePostMatchCard } from "../match-card.js";
 import { wirePostSteamGameCard } from "../steam-game-card.js";
 import { wireUserCard } from "../user-card.js";
 
@@ -38,6 +38,7 @@ function wireStoredMatchCard(stored: PostMatchCard | null) {
   return {
     matchCard: card?.version === 1 ? wirePostMatchCard(card) : null,
     cs2MatchCard: card?.version === 2 ? wirePostCs2MatchCard(card) : null,
+    dota2MatchCard: card?.version === 3 ? wirePostDota2MatchCard(card) : null,
   };
 }
 

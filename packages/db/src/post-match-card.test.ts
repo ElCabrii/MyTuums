@@ -4,7 +4,10 @@ import { after, before, test } from "node:test";
 import { createPgTestDatabase, type PgTestDatabase } from "./testing/index.js";
 import { insertPost, insertUser } from "./test-support.js";
 
-/** Migration 0019: a posted match card never changes, and never outlives its link or its post. */
+/**
+ * Migrations 0019 and 0028: a posted match card never changes, and never outlives its link, its post
+ * or, for a Dota 2 one, the consent.
+ */
 
 let database: PgTestDatabase;
 let pool: PgTestDatabase["pool"];
@@ -73,6 +76,30 @@ void test("an unlink deletes the cards of that link alone, and no post", async (
   await insertCard(second, ended);
   await insertCard(other, kept);
   await pool.query("delete from user_gaming_account where link_id = $1", [ended]);
+  assert.deepEqual(await left(first, second, other), [false, false, true]);
+});
+
+void test("turning Dota 2 off deletes the cards of that link alone, and no post; other settings delete none", async () => {
+  const author = await insertUser(pool);
+  const [first, second, other] = [
+    await insertPost(pool, { authorId: author }),
+    await insertPost(pool, { authorId: author }),
+    await insertPost(pool, { authorId: author }),
+  ];
+  const [withdrawn, kept] = [await publishLink(author), await publishLink(author)];
+  const set = (change: string, linkIds = [withdrawn]) =>
+    pool.query(`update user_gaming_account set ${change} where link_id = any($1)`, [linkIds]);
+  await set("provider = 'steam', dota2_consented_at = now(), dota2_consent_version = 'v1'", [
+    withdrawn,
+    kept,
+  ]);
+  await insertCard(first, withdrawn, "dota2");
+  await insertCard(second, withdrawn, "dota2");
+  await insertCard(other, kept, "dota2");
+
+  await set("show_matches = false, dota2_consented_at = dota2_consented_at + interval '1 day'");
+  assert.deepEqual(await left(first, second, other), [true, true, true]);
+  await set("dota2_consented_at = null, dota2_consent_version = null");
   assert.deepEqual(await left(first, second, other), [false, false, true]);
 });
 

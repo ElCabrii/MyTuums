@@ -2,6 +2,7 @@ import type { ComponentType } from "react";
 import { getRouteApi } from "@tanstack/react-router";
 import { useAtomValue } from "jotai";
 import { userGamingAtomFamily, type ProfileGamingAccount } from "@/atoms/gaming";
+import { Dota2AccountCard } from "@/components/dota2-account-card";
 import { FaceitAccountCard } from "@/components/faceit-account-card";
 import { RiotAccountCard } from "@/components/riot-account-card";
 import { SteamAccountCard } from "@/components/steam-account-card";
@@ -23,19 +24,39 @@ export interface ProviderCardProps {
 
 interface ProviderCard {
   Card: ComponentType<ProviderCardProps>;
+  /** The search field that names the account whose dialog is open. */
   field: "library" | "matches";
+  shows: (
+    account: ProfileGamingAccount,
+    rail: Pick<ProviderCardProps, "isOwnProfile" | "isOutage" | "isDialogRequested">,
+  ) => boolean;
 }
 
+const isOf = (provider: ProfileGamingAccount["provider"]) => (account: ProfileGamingAccount) =>
+  account.provider === provider;
+
 /**
- * One card per provider, and the search field that names the account whose dialog is
- * open. A new integration joins the profile here, never as a profile tab. An account of
- * a provider without a card, such as one a newer server knows, is left out.
+ * Every card an account can have. A new integration joins the profile here, never as a profile
+ * tab. An account without a card, such as one of a provider that a newer server knows, is left out.
  */
-const PROVIDER_CARDS = new Map<ProfileGamingAccount["provider"], ProviderCard>([
-  ["steam", { Card: SteamAccountCard, field: "library" }],
-  ["riot", { Card: RiotAccountCard, field: "matches" }],
-  ["faceit", { Card: FaceitAccountCard, field: "matches" }],
-]);
+const PROVIDER_CARDS: ProviderCard[] = [
+  { Card: SteamAccountCard, field: "library", shows: isOf("steam") },
+  {
+    Card: Dota2AccountCard,
+    field: "matches",
+    // Its owner also reads why there are no matches. An outage takes them from everyone: others then
+    // keep the card only under an open dialog, as it has nothing else to show them.
+    shows: (
+      { provider, showsMatches, dota2, offersDota2 },
+      { isOwnProfile, isOutage, isDialogRequested },
+    ) =>
+      provider === "steam" &&
+      showsMatches &&
+      (offersDota2 || !!dota2?.recent || (isOutage && (isOwnProfile || isDialogRequested))),
+  },
+  { Card: RiotAccountCard, field: "matches", shows: isOf("riot") },
+  { Card: FaceitAccountCard, field: "matches", shows: isOf("faceit") },
+];
 
 /**
  * The gaming accounts beside a profile's posts. It reads its own query and stays
@@ -54,24 +75,30 @@ export function ProfileGamingRail({
   if (!gaming.data || (gaming.isError && lostToError(gaming))) return null;
 
   const { accounts, status } = gaming.data;
-  const cards = accounts.flatMap((account) => {
-    const providerCard = PROVIDER_CARDS.get(account.provider);
-    return providerCard ? [{ account, ...providerCard }] : [];
-  });
+  const isOutage = status === "unavailable";
+  const cards = accounts.flatMap((account) =>
+    PROVIDER_CARDS.map((card) => ({
+      ...card,
+      account,
+      isDialogRequested: search[card.field] === account.linkId,
+    })).filter(({ shows, isDialogRequested }) =>
+      shows(account, { isOwnProfile, isOutage, isDialogRequested }),
+    ),
+  );
   if (cards.length === 0) return null;
 
   return (
     <section aria-label={m.profile_gaming_title()} className="space-y-3">
       <h2 className="text-foreground text-sm font-bold">{m.profile_gaming_title()}</h2>
       <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-1">
-        {cards.map(({ account, Card, field }) => (
-          <li key={account.linkId} className="min-w-0">
+        {cards.map(({ account, Card, field, isDialogRequested }) => (
+          <li key={`${account.linkId} ${field}`} className="min-w-0">
             <Card
               username={username}
               isOwnProfile={isOwnProfile}
-              isOutage={status === "unavailable"}
+              isOutage={isOutage}
               account={account}
-              isDialogRequested={search[field] === account.linkId}
+              isDialogRequested={isDialogRequested}
               onDialogOpenChange={(open) =>
                 void navigate({
                   // Whatever was open leaves nothing of its own in the address.
@@ -91,7 +118,7 @@ export function ProfileGamingRail({
           </li>
         ))}
       </ul>
-      {status === "unavailable" && (
+      {isOutage && (
         <p className="text-muted-foreground text-xs">{m.profile_gaming_unavailable()}</p>
       )}
     </section>

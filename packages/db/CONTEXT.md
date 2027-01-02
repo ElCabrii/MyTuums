@@ -71,15 +71,15 @@ stay text.
   runs before the unchanged `ON DELETE CASCADE` foreign keys and covers every
   deletion path, not only the purge.
 - **`gaming_sync_intent` is written only by triggers** (migrations
-  `0017_gaming_triggers` and `0020_steam_achievements`) and, for a link only Gaming has, by the daily drift check
+  `0017_gaming_triggers`, `0020_steam_achievements` and `0028_dota2_match_card`) and, for a link only Gaming has, by the daily drift check
   (`packages/api/src/gaming-reconcile.ts`), one row per link with the latest state
   MyTuums-Gaming must reach. A worker may lease, reschedule and delete a row, and
   deletes it only while `revision` and `desired_state` are the ones it sent.
   - A new `user_gaming_account` sends revision 1. Changing `public_stats_profile`,
-    `show_library` or `achievements_consented_at` always raises `revision`; the other columns
-    send nothing. `0020_steam_achievements` replaced both triggers of `0017`: copy from there.
+    `show_library`, `achievements_consented_at` or `dota2_consented_at` always raises `revision`; the other columns
+    send nothing. `0028_dota2_match_card` replaced the trigger and the function of the payload last: copy from there.
   - `achievements_consented_at` is the consent and the setting: a CHECK keeps it with its
-    version, on Steam links only. The payload always says `syncAchievements`.
+    version, on Steam links only. The payload always says `syncAchievements`. `dota2_consented_at` and `syncDota2` are the same.
   - `game_pages_consented_at` (migration `0021_game_pages_consent`) is a consent and a setting in the
     same way, but Core alone decides who sees a game page: it raises no `revision` and queues nothing.
   - `user.banned` and `user.deletion_requested_at` pause: any change to either
@@ -100,7 +100,9 @@ stay text.
   does. A new way to empty a post must set that column. `removed_at` keeps the card, because
   a removal can be undone. `pruneExpiredPostMatchCards` (`packages/api`) deletes the rest 13
   months after `match_started_at`. A CS2 map from FACEIT (`game = 'cs2'`, since migration
-  `0027_faceit_provider`) is `version` 2, with the end of the map in `match_started_at`.
+  `0027_faceit_provider`) is `version` 2, with the end of the map in `match_started_at`. A Dota 2 match (`game = 'dota2'`, since
+  migration `0028_dota2_match_card`) is `version` 3. When `dota2_consented_at` becomes null, `post_match_card_dota2_withdrawn` deletes
+  those of the link in that transaction, so their insert must hold the link `FOR SHARE`, as for a Steam game below.
 - **`scripts/purge-faceit.ts` removes everything of FACEIT's**, for when FACEIT ends our access (docs/operations.md). It deletes
   attempts before links, and leaves the cards and the intents to the cascade and the triggers above.
 - **`post_steam_game_card` goes with its link and its post in the same way, and loses its achievement
@@ -180,7 +182,9 @@ is both: the generated index needs the hand-written function above it. So is
 `0024_user_banned_not_null.sql`: the backfill of `user.banned`, then the generated constraint, and
 `0026_user_search_trgm.sql`: the generated indexes, then the statistics of the name index, and
 `0027_faceit_provider.sql`: the generated statements, reordered to lock the attempts, then the links, then
-the match cards, as publishing a link, posting a card and an unlink do, so that they do not deadlock with it.
+the match cards, as publishing a link, posting a card and an unlink do, so that they do not deadlock with it, and
+`0028_dota2_match_card.sql`: the generated statements, reordered in the same way, then the revision trigger and
+the payload function of `0020` again, and the withdrawal trigger.
 
 **`post_search_idx` and `post_search_stats` go together.** Drizzle Kit does not see the
 statistics, so a migration that rebuilds `post` or changes the indexed expression must

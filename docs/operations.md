@@ -754,6 +754,18 @@ the revision as applied. An older Core drops the setting the same way, so after 
 a release before `0.13.0`, deploy `0.13.0` or later again and run the update above. Until then a
 withdrawal (`syncAchievements: false`) sent during the rollback has not reached Gaming, which keeps the counts.
 
+Dota 2 (contract `1.8.0`, Core `0.21.0`, migration `0028_dota2_match_card`) goes the same way: Gaming first. An older Gaming
+ignores `syncDota2` and still counts the revision as applied, so a consent or, worse, a withdrawal is lost, and the matches stay
+in Gaming. There is no hard floor for either side, but before a rollback of Core below `0.21.0`, or of Gaming below contract `1.8.0`, set
+`DOTA2_STATUS` to `coming-soon` in Gaming: an older Core shows no posted Dota 2 match and offers no way to turn it off. Once both
+are rolled forward again, send every Steam link's settings once more:
+
+```sql
+update user_gaming_account set revision = revision + 1 where provider = 'steam';
+```
+
+Until Gaming has Dota 2 open, Core's release changes nothing: Settings does not show the switch.
+
 A jobs Worker from a release before the email address change cannot read a queued `email_changed` notice and
 marks it failed, so the old address is never told. A normal deploy is safe, because jobs goes out before the
 application. Before an `--allow-rollback` past that release, let the `moderation_email` rows with
@@ -801,6 +813,23 @@ Never narrow the provider CHECKs or the one on `post_match_card.game` again.
 The release that adds FACEIT linking in Core changes nothing until that flag is `live`: Settings offers FACEIT, and starting
 a link answers `PROVIDER_DISABLED`, which reads "Coming soon". Run both purge scripts below once on preview, with a real
 link there, before the flag is `live` in production.
+
+### If Dota 2 ends
+
+If Valve ends our access, or the feature is withdrawn, no purge script is needed. Every step on a hosted environment needs the
+owner's go-ahead.
+
+1. Set `DOTA2_STATUS=coming-soon` on the Gaming Workers that have it and deploy. Nothing is read or shown from then on, except matches already in posts.
+2. In Core's database, withdraw every consent:
+
+   ```sql
+   update user_gaming_account
+   set dota2_consented_at = null, dota2_consent_version = null, show_matches = false
+   where dota2_consented_at is not null;
+   ```
+
+The triggers delete every posted Dota 2 match in that transaction and queue one intent per link. Gaming deletes its rows as they
+arrive, 25 links a minute. The library, the links and the achievements are not touched.
 
 ### If FACEIT ends our access
 

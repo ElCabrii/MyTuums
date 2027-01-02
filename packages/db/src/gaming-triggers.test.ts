@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { randomBytes, randomUUID } from "node:crypto";
 import { after, before, test } from "node:test";
+import type { GamingSyncPayload } from "./schema/app.js";
 import { createPgTestDatabase, type PgTestDatabase } from "./testing/index.js";
 import { insertUser } from "./test-support.js";
 
-/** Migrations 0017 and 0020: what Gaming must learn is recorded with the change itself. */
+/** Migrations 0017, 0020 and 0028: what Gaming must learn is recorded with the change itself. */
 
 let database: PgTestDatabase;
 let pool: PgTestDatabase["pool"];
@@ -51,7 +52,7 @@ async function insertAttempt(
 interface Intent {
   desired_state: string;
   revision: number;
-  payload: { publicProfile?: boolean; syncLibrary?: boolean; syncAchievements?: boolean };
+  payload: GamingSyncPayload;
   attempts: number;
   next_attempt_at: Date;
   lease_until: Date | null;
@@ -87,6 +88,7 @@ void test("a new link sends its settings once, as revision 1", async () => {
     publicProfile: false,
     syncLibrary: true,
     syncAchievements: false,
+    syncDota2: false,
   });
 });
 
@@ -110,6 +112,7 @@ void test("a synced preference always gets a newer revision; a Core-only one sen
     publicProfile: true,
     syncLibrary: true,
     syncAchievements: false,
+    syncDota2: false,
   });
   assert.ok(isDueNow(optedIn));
 
@@ -126,32 +129,42 @@ void test("a synced preference always gets a newer revision; a Core-only one sen
   assert.deepEqual(await stateOf(linkId), { state: "active", revision: 4 });
 });
 
-void test("achievements are on only with a dated consent, on Steam, and Gaming hears of each change", async () => {
-  const linkId = await publish(await insertUser(pool));
-  const save = (set: string) =>
-    pool.query(`update user_gaming_account set ${set} where link_id = $1`, [linkId]);
-  const isSent = async (syncAchievements: boolean, revision: number) => {
-    const intent = await intentOf(linkId);
-    assert.deepEqual(
-      [intent?.payload.syncAchievements, intent?.revision],
-      [syncAchievements, revision],
-    );
-    assert.ok(isDueNow(intent));
-  };
-  await save("achievements_consented_at = now(), achievements_consent_version = 'v1'");
-  await isSent(true, 2);
-  await claim(linkId);
-  await save("achievements_consented_at = null, achievements_consent_version = null");
-  await isSent(false, 3);
+/** The two consents Gaming hears of. The third, game pages, is Core's alone. */
+for (const [setting, column] of [
+  ["syncAchievements", "achievements"],
+  ["syncDota2", "dota2"],
+] as const) {
+  void test(`${setting} is on only with a dated consent, on Steam, and Gaming hears of each change`, async () => {
+    const linkId = await publish(await insertUser(pool));
+    const save = (set: string) =>
+      pool.query(`update user_gaming_account set ${set} where link_id = $1`, [linkId]);
+    const isSent = async (isOn: boolean, revision: number) => {
+      const intent = await intentOf(linkId);
+      assert.deepEqual(intent?.payload, {
+        publicProfile: false,
+        syncLibrary: true,
+        syncAchievements: false,
+        syncDota2: false,
+        [setting]: isOn,
+      });
+      assert.equal(intent?.revision, revision);
+      assert.ok(isDueNow(intent));
+    };
+    await save(`${column}_consented_at = now(), ${column}_consent_version = 'v1'`);
+    await isSent(true, 2);
+    await claim(linkId);
+    await save(`${column}_consented_at = null, ${column}_consent_version = null`);
+    await isSent(false, 3);
 
-  for (const set of [
-    "achievements_consented_at = now()",
-    "achievements_consent_version = 'v1'",
-    "provider = 'riot', achievements_consented_at = now(), achievements_consent_version = 'v1'",
-  ]) {
-    await assert.rejects(save(set), /user_gaming_account_achievements/, set);
-  }
-});
+    for (const set of [
+      `${column}_consented_at = now()`,
+      `${column}_consent_version = 'v1'`,
+      `provider = 'riot', ${column}_consented_at = now(), ${column}_consent_version = 'v1'`,
+    ]) {
+      await assert.rejects(save(set), new RegExp(`user_gaming_account_${column}`), set);
+    }
+  });
+}
 
 void test("game pages need a dated consent, on Steam, and Gaming never hears of it", async () => {
   const linkId = await publish(await insertUser(pool));

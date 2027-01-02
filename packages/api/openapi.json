@@ -254,6 +254,94 @@
           "adr"
         ]
       },
+      "Dota2MatchCard": {
+        "type": "object",
+        "properties": {
+          "matchId": {
+            "type": "string"
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "durationSeconds": {
+            "type": "integer"
+          },
+          "hero": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "integer"
+              },
+              "name": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "name"
+            ]
+          },
+          "gameMode": {
+            "type": "integer"
+          },
+          "isRanked": {
+            "type": "boolean"
+          },
+          "side": {
+            "type": "string",
+            "enum": [
+              "radiant",
+              "dire"
+            ]
+          },
+          "result": {
+            "type": "string",
+            "enum": [
+              "win",
+              "loss"
+            ]
+          },
+          "kills": {
+            "type": "integer"
+          },
+          "deaths": {
+            "type": "integer"
+          },
+          "assists": {
+            "type": "integer"
+          },
+          "lastHits": {
+            "type": "integer"
+          },
+          "denies": {
+            "type": "integer"
+          },
+          "goldPerMinute": {
+            "type": "integer"
+          },
+          "experiencePerMinute": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "matchId",
+          "startedAt",
+          "durationSeconds",
+          "hero",
+          "gameMode",
+          "isRanked",
+          "side",
+          "result",
+          "kills",
+          "deaths",
+          "assists",
+          "lastHits",
+          "denies",
+          "goldPerMinute",
+          "experiencePerMinute"
+        ]
+      },
       "PostPage": {
         "type": "object",
         "properties": {
@@ -449,6 +537,18 @@
             "required": [
               "matchId",
               "matchStartedAt",
+              "card"
+            ]
+          },
+          "dota2MatchCard": {
+            "type": "object",
+            "nullable": true,
+            "properties": {
+              "card": {
+                "$ref": "#/components/schemas/Dota2MatchCard"
+              }
+            },
+            "required": [
               "card"
             ]
           },
@@ -800,6 +900,18 @@
                   "card"
                 ]
               },
+              "dota2MatchCard": {
+                "type": "object",
+                "nullable": true,
+                "properties": {
+                  "card": {
+                    "$ref": "#/components/schemas/Dota2MatchCard"
+                  }
+                },
+                "required": [
+                  "card"
+                ]
+              },
               "steamGameCard": {
                 "type": "object",
                 "nullable": true,
@@ -901,6 +1013,7 @@
               "attachments",
               "matchCard",
               "cs2MatchCard",
+              "dota2MatchCard",
               "steamGameCard",
               "author"
             ]
@@ -925,6 +1038,7 @@
           "attachments",
           "matchCard",
           "cs2MatchCard",
+          "dota2MatchCard",
           "steamGameCard",
           "author",
           "likeCount",
@@ -1284,6 +1398,18 @@
               "card"
             ]
           },
+          "dota2MatchCard": {
+            "type": "object",
+            "nullable": true,
+            "properties": {
+              "card": {
+                "$ref": "#/components/schemas/Dota2MatchCard"
+              }
+            },
+            "required": [
+              "card"
+            ]
+          },
           "steamGameCard": {
             "type": "object",
             "nullable": true,
@@ -1632,6 +1758,18 @@
                   "card"
                 ]
               },
+              "dota2MatchCard": {
+                "type": "object",
+                "nullable": true,
+                "properties": {
+                  "card": {
+                    "$ref": "#/components/schemas/Dota2MatchCard"
+                  }
+                },
+                "required": [
+                  "card"
+                ]
+              },
               "steamGameCard": {
                 "type": "object",
                 "nullable": true,
@@ -1733,6 +1871,7 @@
               "attachments",
               "matchCard",
               "cs2MatchCard",
+              "dota2MatchCard",
               "steamGameCard",
               "author"
             ]
@@ -1761,6 +1900,7 @@
           "attachments",
           "matchCard",
           "cs2MatchCard",
+          "dota2MatchCard",
           "steamGameCard",
           "author",
           "likeCount",
@@ -1942,6 +2082,18 @@
               "card"
             ]
           },
+          "dota2MatchCard": {
+            "type": "object",
+            "nullable": true,
+            "properties": {
+              "card": {
+                "$ref": "#/components/schemas/Dota2MatchCard"
+              }
+            },
+            "required": [
+              "card"
+            ]
+          },
           "steamGameCard": {
             "type": "object",
             "nullable": true,
@@ -2080,6 +2232,7 @@
           "attachments",
           "matchCard",
           "cs2MatchCard",
+          "dota2MatchCard",
           "steamGameCard",
           "author",
           "likeCount",
@@ -2258,6 +2411,18 @@
               "card"
             ]
           },
+          "dota2MatchCard": {
+            "type": "object",
+            "nullable": true,
+            "properties": {
+              "card": {
+                "$ref": "#/components/schemas/Dota2MatchCard"
+              }
+            },
+            "required": [
+              "card"
+            ]
+          },
           "steamGameCard": {
             "type": "object",
             "nullable": true,
@@ -2386,6 +2551,7 @@
           "attachments",
           "matchCard",
           "cs2MatchCard",
+          "dota2MatchCard",
           "steamGameCard",
           "author",
           "likeCount",
@@ -4916,6 +5082,18 @@
                               "card"
                             ]
                           },
+                          "dota2MatchCard": {
+                            "type": "object",
+                            "nullable": true,
+                            "properties": {
+                              "card": {
+                                "$ref": "#/components/schemas/Dota2MatchCard"
+                              }
+                            },
+                            "required": [
+                              "card"
+                            ]
+                          },
                           "steamGameCard": {
                             "type": "object",
                             "nullable": true,
@@ -5230,6 +5408,18 @@
                                   "card"
                                 ]
                               },
+                              "dota2MatchCard": {
+                                "type": "object",
+                                "nullable": true,
+                                "properties": {
+                                  "card": {
+                                    "$ref": "#/components/schemas/Dota2MatchCard"
+                                  }
+                                },
+                                "required": [
+                                  "card"
+                                ]
+                              },
                               "steamGameCard": {
                                 "type": "object",
                                 "nullable": true,
@@ -5331,6 +5521,7 @@
                               "attachments",
                               "matchCard",
                               "cs2MatchCard",
+                              "dota2MatchCard",
                               "steamGameCard",
                               "author"
                             ]
@@ -5355,6 +5546,7 @@
                           "attachments",
                           "matchCard",
                           "cs2MatchCard",
+                          "dota2MatchCard",
                           "steamGameCard",
                           "author",
                           "likeCount",
@@ -35572,6 +35764,9 @@
                           "syncAchievements": {
                             "type": "boolean"
                           },
+                          "syncDota2": {
+                            "type": "boolean"
+                          },
                           "showOnGamePages": {
                             "type": "boolean"
                           },
@@ -35590,6 +35785,7 @@
                           "showMatches",
                           "publicStatsProfile",
                           "syncAchievements",
+                          "syncDota2",
                           "showOnGamePages",
                           "createdAt"
                         ]
@@ -36177,6 +36373,9 @@
                     "syncAchievements": {
                       "type": "boolean"
                     },
+                    "syncDota2": {
+                      "type": "boolean"
+                    },
                     "showOnGamePages": {
                       "type": "boolean"
                     },
@@ -36195,6 +36394,7 @@
                     "showMatches",
                     "publicStatsProfile",
                     "syncAchievements",
+                    "syncDota2",
                     "showOnGamePages",
                     "createdAt"
                   ]
@@ -36756,11 +36956,286 @@
         }
       }
     },
+    "/api/v1/me/gaming-accounts/dota2-matches": {
+      "get": {
+        "operationId": "listOwnDota2Matches",
+        "summary": "The signed-in user's recent Dota 2 matches on Steam",
+        "description": "Ranked and unranked matches of the last 13 months. Answers 200 with `status: unavailable` during a Gaming outage.",
+        "tags": [
+          "gaming"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "required": false,
+            "name": "linkId",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "maxLength": 512,
+              "pattern": "^[A-Za-z0-9_-]+$"
+            },
+            "required": false,
+            "name": "cursor",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50,
+              "default": 10
+            },
+            "required": false,
+            "name": "limit",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One page, newest first; empty without a Steam link that has `syncDota2` on",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "linkId": {
+                            "type": "string"
+                          },
+                          "card": {
+                            "$ref": "#/components/schemas/Dota2MatchCard"
+                          }
+                        },
+                        "required": [
+                          "linkId",
+                          "card"
+                        ]
+                      }
+                    },
+                    "nextCursor": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "ok",
+                        "unavailable"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "nextCursor",
+                    "status"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed input (including a NUL character)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "BAD_REQUEST",
+                            "UNAUTHORIZED",
+                            "FORBIDDEN",
+                            "NOT_FOUND",
+                            "CONFLICT",
+                            "PRECONDITION_FAILED",
+                            "TOO_MANY_REQUESTS",
+                            "PAYLOAD_TOO_LARGE",
+                            "NOT_IMPLEMENTED",
+                            "SERVICE_UNAVAILABLE",
+                            "INTERNAL_SERVER_ERROR"
+                          ]
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "nullable": true
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "BAD_REQUEST",
+                            "UNAUTHORIZED",
+                            "FORBIDDEN",
+                            "NOT_FOUND",
+                            "CONFLICT",
+                            "PRECONDITION_FAILED",
+                            "TOO_MANY_REQUESTS",
+                            "PAYLOAD_TOO_LARGE",
+                            "NOT_IMPLEMENTED",
+                            "SERVICE_UNAVAILABLE",
+                            "INTERNAL_SERVER_ERROR"
+                          ]
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "nullable": true
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Legal consent, onboarding or a ban is outstanding",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "BAD_REQUEST",
+                            "UNAUTHORIZED",
+                            "FORBIDDEN",
+                            "NOT_FOUND",
+                            "CONFLICT",
+                            "PRECONDITION_FAILED",
+                            "TOO_MANY_REQUESTS",
+                            "PAYLOAD_TOO_LARGE",
+                            "NOT_IMPLEMENTED",
+                            "SERVICE_UNAVAILABLE",
+                            "INTERNAL_SERVER_ERROR"
+                          ]
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "nullable": true
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "BAD_REQUEST",
+                            "UNAUTHORIZED",
+                            "FORBIDDEN",
+                            "NOT_FOUND",
+                            "CONFLICT",
+                            "PRECONDITION_FAILED",
+                            "TOO_MANY_REQUESTS",
+                            "PAYLOAD_TOO_LARGE",
+                            "NOT_IMPLEMENTED",
+                            "SERVICE_UNAVAILABLE",
+                            "INTERNAL_SERVER_ERROR"
+                          ]
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "nullable": true
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/me/gaming-accounts/{linkId}": {
       "patch": {
         "operationId": "updateGamingAccount",
         "summary": "Change a linked gaming account's settings",
-        "description": "`syncAchievements: true` is the owner's consent to have their Steam achievement counts read and stored, so ask for it first. `false` hides the counts at once and has them deleted within minutes. `showOnGamePages: true` is likewise the consent to be shown to followers on the pages of their games, which also needs `showLibrary`; `false` hides them at once.",
+        "description": "`syncAchievements: true` is the owner's consent to have their Steam achievement counts read and stored, so ask for it first. `false` hides the counts at once and has them deleted within minutes. `syncDota2: true` is likewise the consent to have their Dota 2 matches read and stored; `false` removes them from their posts and turns `showMatches` off at once, and has them deleted within minutes. Offer it only while `offersDota2` says so, or to turn it off. `showOnGamePages: true` is likewise the consent to be shown to followers on the pages of their games, which also needs `showLibrary`; `false` hides them at once.",
         "tags": [
           "gaming"
         ],
@@ -36804,6 +37279,9 @@
                     "type": "boolean"
                   },
                   "syncAchievements": {
+                    "type": "boolean"
+                  },
+                  "syncDota2": {
                     "type": "boolean"
                   },
                   "showOnGamePages": {
@@ -36860,6 +37338,9 @@
                     "syncAchievements": {
                       "type": "boolean"
                     },
+                    "syncDota2": {
+                      "type": "boolean"
+                    },
                     "showOnGamePages": {
                       "type": "boolean"
                     },
@@ -36878,6 +37359,7 @@
                     "showMatches",
                     "publicStatsProfile",
                     "syncAchievements",
+                    "syncDota2",
                     "showOnGamePages",
                     "createdAt"
                   ]
@@ -36886,7 +37368,7 @@
             }
           },
           "400": {
-            "description": "Malformed input, or `syncAchievements` or `showOnGamePages` for an account that is not Steam's",
+            "description": "Malformed input, or `syncAchievements`, `syncDota2` or `showOnGamePages` for an account that is not Steam's",
             "content": {
               "application/json": {
                 "schema": {
@@ -37892,6 +38374,106 @@
                               "lifetime"
                             ]
                           },
+                          "dota2": {
+                            "type": "object",
+                            "nullable": true,
+                            "properties": {
+                              "recent": {
+                                "type": "object",
+                                "nullable": true,
+                                "properties": {
+                                  "matches": {
+                                    "type": "integer"
+                                  },
+                                  "wins": {
+                                    "type": "integer"
+                                  },
+                                  "kills": {
+                                    "type": "integer"
+                                  },
+                                  "deaths": {
+                                    "type": "integer"
+                                  },
+                                  "assists": {
+                                    "type": "integer"
+                                  },
+                                  "topHeroes": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "properties": {
+                                        "id": {
+                                          "type": "integer"
+                                        },
+                                        "name": {
+                                          "type": "string"
+                                        },
+                                        "matches": {
+                                          "type": "integer"
+                                        },
+                                        "wins": {
+                                          "type": "integer"
+                                        }
+                                      },
+                                      "required": [
+                                        "id",
+                                        "name",
+                                        "matches",
+                                        "wins"
+                                      ]
+                                    }
+                                  }
+                                },
+                                "required": [
+                                  "matches",
+                                  "wins",
+                                  "kills",
+                                  "deaths",
+                                  "assists",
+                                  "topHeroes"
+                                ]
+                              },
+                              "sync": {
+                                "type": "object",
+                                "nullable": true,
+                                "properties": {
+                                  "status": {
+                                    "type": "string",
+                                    "enum": [
+                                      "never",
+                                      "queued",
+                                      "running",
+                                      "ok",
+                                      "failed",
+                                      "provider_private"
+                                    ]
+                                  },
+                                  "lastSyncedAt": {
+                                    "type": "string",
+                                    "nullable": true,
+                                    "format": "date-time"
+                                  },
+                                  "nextRefreshAt": {
+                                    "type": "string",
+                                    "nullable": true,
+                                    "format": "date-time"
+                                  }
+                                },
+                                "required": [
+                                  "status",
+                                  "lastSyncedAt",
+                                  "nextRefreshAt"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "recent",
+                              "sync"
+                            ]
+                          },
+                          "offersDota2": {
+                            "type": "boolean"
+                          },
                           "sync": {
                             "type": "object",
                             "nullable": true,
@@ -37998,6 +38580,8 @@
                           "showsLevel",
                           "steam",
                           "faceit",
+                          "dota2",
+                          "offersDota2",
                           "sync",
                           "publicPath",
                           "games"
@@ -40541,6 +41125,360 @@
         }
       }
     },
+    "/api/v1/me/gaming-accounts/{linkId}/dota2-match-cards": {
+      "post": {
+        "operationId": "createDota2MatchCard",
+        "summary": "Get one of the signed-in user's Dota 2 matches ready to post",
+        "description": "Answers the card and a signed token for `createPost`, valid for ten minutes. Nothing is stored until the post is created.",
+        "tags": [
+          "gaming"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "required": true,
+            "name": "linkId",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "matchId": {
+                    "type": "string",
+                    "pattern": "^[1-9]\\d{0,15}$"
+                  }
+                },
+                "required": [
+                  "matchId"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The card and its token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "token": {
+                      "type": "string"
+                    },
+                    "expiresAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "dota2MatchCard": {
+                      "type": "object",
+                      "properties": {
+                        "card": {
+                          "$ref": "#/components/schemas/Dota2MatchCard"
+                        }
+                      },
+                      "required": [
+                        "card"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "token",
+                    "expiresAt",
+                    "dota2MatchCard"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed input (including a NUL character)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "BAD_REQUEST",
+                            "UNAUTHORIZED",
+                            "FORBIDDEN",
+                            "NOT_FOUND",
+                            "CONFLICT",
+                            "PRECONDITION_FAILED",
+                            "TOO_MANY_REQUESTS",
+                            "PAYLOAD_TOO_LARGE",
+                            "NOT_IMPLEMENTED",
+                            "SERVICE_UNAVAILABLE",
+                            "INTERNAL_SERVER_ERROR"
+                          ]
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "nullable": true
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "BAD_REQUEST",
+                            "UNAUTHORIZED",
+                            "FORBIDDEN",
+                            "NOT_FOUND",
+                            "CONFLICT",
+                            "PRECONDITION_FAILED",
+                            "TOO_MANY_REQUESTS",
+                            "PAYLOAD_TOO_LARGE",
+                            "NOT_IMPLEMENTED",
+                            "SERVICE_UNAVAILABLE",
+                            "INTERNAL_SERVER_ERROR"
+                          ]
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "nullable": true
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Cross-origin write refused, consent/onboarding/ban outstanding, or the account is being deleted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "BAD_REQUEST",
+                            "UNAUTHORIZED",
+                            "FORBIDDEN",
+                            "NOT_FOUND",
+                            "CONFLICT",
+                            "PRECONDITION_FAILED",
+                            "TOO_MANY_REQUESTS",
+                            "PAYLOAD_TOO_LARGE",
+                            "NOT_IMPLEMENTED",
+                            "SERVICE_UNAVAILABLE",
+                            "INTERNAL_SERVER_ERROR"
+                          ]
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "nullable": true
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such linked Steam account with `syncDota2` on, or no such match",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "BAD_REQUEST",
+                            "UNAUTHORIZED",
+                            "FORBIDDEN",
+                            "NOT_FOUND",
+                            "CONFLICT",
+                            "PRECONDITION_FAILED",
+                            "TOO_MANY_REQUESTS",
+                            "PAYLOAD_TOO_LARGE",
+                            "NOT_IMPLEMENTED",
+                            "SERVICE_UNAVAILABLE",
+                            "INTERNAL_SERVER_ERROR"
+                          ]
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "nullable": true
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "BAD_REQUEST",
+                            "UNAUTHORIZED",
+                            "FORBIDDEN",
+                            "NOT_FOUND",
+                            "CONFLICT",
+                            "PRECONDITION_FAILED",
+                            "TOO_MANY_REQUESTS",
+                            "PAYLOAD_TOO_LARGE",
+                            "NOT_IMPLEMENTED",
+                            "SERVICE_UNAVAILABLE",
+                            "INTERNAL_SERVER_ERROR"
+                          ]
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "nullable": true
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Gaming is unavailable (`GAMING_UNAVAILABLE`), or writes are paused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "BAD_REQUEST",
+                            "UNAUTHORIZED",
+                            "FORBIDDEN",
+                            "NOT_FOUND",
+                            "CONFLICT",
+                            "PRECONDITION_FAILED",
+                            "TOO_MANY_REQUESTS",
+                            "PAYLOAD_TOO_LARGE",
+                            "NOT_IMPLEMENTED",
+                            "SERVICE_UNAVAILABLE",
+                            "INTERNAL_SERVER_ERROR"
+                          ]
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "nullable": true
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/me/gaming-accounts/{linkId}/steam-game-cards": {
       "post": {
         "operationId": "createSteamGameCard",
@@ -42055,6 +42993,679 @@
                         "required": [
                           "matchId",
                           "finishedAt",
+                          "sameTeam",
+                          "viewerCard",
+                          "targetCard"
+                        ]
+                      }
+                    },
+                    "nextCursor": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "ok",
+                        "unavailable"
+                      ]
+                    },
+                    "total": {
+                      "type": "integer"
+                    },
+                    "totalIsCapped": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "nextCursor",
+                    "status",
+                    "total",
+                    "totalIsCapped"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed input (including a NUL character)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "BAD_REQUEST",
+                            "UNAUTHORIZED",
+                            "FORBIDDEN",
+                            "NOT_FOUND",
+                            "CONFLICT",
+                            "PRECONDITION_FAILED",
+                            "TOO_MANY_REQUESTS",
+                            "PAYLOAD_TOO_LARGE",
+                            "NOT_IMPLEMENTED",
+                            "SERVICE_UNAVAILABLE",
+                            "INTERNAL_SERVER_ERROR"
+                          ]
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "nullable": true
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "BAD_REQUEST",
+                            "UNAUTHORIZED",
+                            "FORBIDDEN",
+                            "NOT_FOUND",
+                            "CONFLICT",
+                            "PRECONDITION_FAILED",
+                            "TOO_MANY_REQUESTS",
+                            "PAYLOAD_TOO_LARGE",
+                            "NOT_IMPLEMENTED",
+                            "SERVICE_UNAVAILABLE",
+                            "INTERNAL_SERVER_ERROR"
+                          ]
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "nullable": true
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Legal consent, onboarding or a ban is outstanding",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "BAD_REQUEST",
+                            "UNAUTHORIZED",
+                            "FORBIDDEN",
+                            "NOT_FOUND",
+                            "CONFLICT",
+                            "PRECONDITION_FAILED",
+                            "TOO_MANY_REQUESTS",
+                            "PAYLOAD_TOO_LARGE",
+                            "NOT_IMPLEMENTED",
+                            "SERVICE_UNAVAILABLE",
+                            "INTERNAL_SERVER_ERROR"
+                          ]
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "nullable": true
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such user, or hidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "BAD_REQUEST",
+                            "UNAUTHORIZED",
+                            "FORBIDDEN",
+                            "NOT_FOUND",
+                            "CONFLICT",
+                            "PRECONDITION_FAILED",
+                            "TOO_MANY_REQUESTS",
+                            "PAYLOAD_TOO_LARGE",
+                            "NOT_IMPLEMENTED",
+                            "SERVICE_UNAVAILABLE",
+                            "INTERNAL_SERVER_ERROR"
+                          ]
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "nullable": true
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "BAD_REQUEST",
+                            "UNAUTHORIZED",
+                            "FORBIDDEN",
+                            "NOT_FOUND",
+                            "CONFLICT",
+                            "PRECONDITION_FAILED",
+                            "TOO_MANY_REQUESTS",
+                            "PAYLOAD_TOO_LARGE",
+                            "NOT_IMPLEMENTED",
+                            "SERVICE_UNAVAILABLE",
+                            "INTERNAL_SERVER_ERROR"
+                          ]
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "nullable": true
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/users/{username}/gaming/dota2-matches": {
+      "get": {
+        "operationId": "getUserDota2Matches",
+        "summary": "The recent Dota 2 matches a profile shows the caller",
+        "description": "Answers 200 with `status: unavailable` during a Gaming outage.",
+        "tags": [
+          "gaming"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 3,
+              "maxLength": 20
+            },
+            "required": true,
+            "name": "username",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "required": false,
+            "name": "linkId",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "maxLength": 512,
+              "pattern": "^[A-Za-z0-9_-]+$"
+            },
+            "required": false,
+            "name": "cursor",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50,
+              "default": 10
+            },
+            "required": false,
+            "name": "limit",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One page, newest first; empty when no match is shown to this viewer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "linkId": {
+                            "type": "string"
+                          },
+                          "card": {
+                            "$ref": "#/components/schemas/Dota2MatchCard"
+                          }
+                        },
+                        "required": [
+                          "linkId",
+                          "card"
+                        ]
+                      }
+                    },
+                    "nextCursor": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "ok",
+                        "unavailable"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "nextCursor",
+                    "status"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed input (including a NUL character)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "BAD_REQUEST",
+                            "UNAUTHORIZED",
+                            "FORBIDDEN",
+                            "NOT_FOUND",
+                            "CONFLICT",
+                            "PRECONDITION_FAILED",
+                            "TOO_MANY_REQUESTS",
+                            "PAYLOAD_TOO_LARGE",
+                            "NOT_IMPLEMENTED",
+                            "SERVICE_UNAVAILABLE",
+                            "INTERNAL_SERVER_ERROR"
+                          ]
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "nullable": true
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "BAD_REQUEST",
+                            "UNAUTHORIZED",
+                            "FORBIDDEN",
+                            "NOT_FOUND",
+                            "CONFLICT",
+                            "PRECONDITION_FAILED",
+                            "TOO_MANY_REQUESTS",
+                            "PAYLOAD_TOO_LARGE",
+                            "NOT_IMPLEMENTED",
+                            "SERVICE_UNAVAILABLE",
+                            "INTERNAL_SERVER_ERROR"
+                          ]
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "nullable": true
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Legal consent, onboarding or a ban is outstanding",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "BAD_REQUEST",
+                            "UNAUTHORIZED",
+                            "FORBIDDEN",
+                            "NOT_FOUND",
+                            "CONFLICT",
+                            "PRECONDITION_FAILED",
+                            "TOO_MANY_REQUESTS",
+                            "PAYLOAD_TOO_LARGE",
+                            "NOT_IMPLEMENTED",
+                            "SERVICE_UNAVAILABLE",
+                            "INTERNAL_SERVER_ERROR"
+                          ]
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "nullable": true
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such user, or hidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "BAD_REQUEST",
+                            "UNAUTHORIZED",
+                            "FORBIDDEN",
+                            "NOT_FOUND",
+                            "CONFLICT",
+                            "PRECONDITION_FAILED",
+                            "TOO_MANY_REQUESTS",
+                            "PAYLOAD_TOO_LARGE",
+                            "NOT_IMPLEMENTED",
+                            "SERVICE_UNAVAILABLE",
+                            "INTERNAL_SERVER_ERROR"
+                          ]
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "nullable": true
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "BAD_REQUEST",
+                            "UNAUTHORIZED",
+                            "FORBIDDEN",
+                            "NOT_FOUND",
+                            "CONFLICT",
+                            "PRECONDITION_FAILED",
+                            "TOO_MANY_REQUESTS",
+                            "PAYLOAD_TOO_LARGE",
+                            "NOT_IMPLEMENTED",
+                            "SERVICE_UNAVAILABLE",
+                            "INTERNAL_SERVER_ERROR"
+                          ]
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "nullable": true
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/users/{username}/gaming/shared-dota2-matches": {
+      "get": {
+        "operationId": "getSharedDota2Matches",
+        "summary": "The Dota 2 matches the caller and a profile's owner were both in",
+        "description": "Answers 200 with `status: unavailable` during a Gaming outage.",
+        "tags": [
+          "gaming"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 3,
+              "maxLength": 20
+            },
+            "required": true,
+            "name": "username",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "maxLength": 512,
+              "pattern": "^[A-Za-z0-9_-]+$"
+            },
+            "required": false,
+            "name": "cursor",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50,
+              "default": 10
+            },
+            "required": false,
+            "name": "limit",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One page, newest first; empty on the caller's own profile, without a Steam account of the caller that has `syncDota2` on, and when no match is shown to them",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "matchId": {
+                            "type": "string"
+                          },
+                          "startedAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "sameTeam": {
+                            "type": "boolean"
+                          },
+                          "viewerCard": {
+                            "$ref": "#/components/schemas/Dota2MatchCard"
+                          },
+                          "targetCard": {
+                            "$ref": "#/components/schemas/Dota2MatchCard"
+                          }
+                        },
+                        "required": [
+                          "matchId",
+                          "startedAt",
                           "sameTeam",
                           "viewerCard",
                           "targetCard"

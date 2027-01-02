@@ -20,7 +20,7 @@ import { deactivated, privateUserHidden, visibleUser } from "./visibility.js";
 /**
  * Linked gaming accounts. Core keeps the consent and who may see what; the
  * private MyTuums-Gaming service keeps the provider identity and the synced
- * data. Database triggers (0017, 0020) queue everything Gaming must learn, so nothing
+ * data. Database triggers (0017, 0020, 0028) queue everything Gaming must learn, so nothing
  * here writes `gaming_sync_intent`, and no Gaming call runs in a transaction.
  */
 
@@ -35,9 +35,10 @@ const GAMING_CONSENT_VERSION = {
   faceit: "2026-12-30.1",
 } satisfies Record<Provider, string>;
 
-/** The texts beside the Achievements and "Show on game pages" switches, under the same rule. */
+/** The texts beside the Achievements, "Show on game pages" and Dota 2 switches, under the same rule. */
 const ACHIEVEMENTS_CONSENT_VERSION = "2026-12-28.1";
 const GAME_PAGES_CONSENT_VERSION = "2026-12-27.1";
+const DOTA2_CONSENT_VERSION = "2027-01-01.1";
 
 /** Every field Steam's positive assertion carries; Gaming then checks each value. */
 const STEAM_PROOF_FIELDS = [
@@ -390,7 +391,11 @@ export type GamingAccountSettings = Partial<
     GamingAccountRow,
     "visibility" | "showRanks" | "showLibrary" | "showMatches" | "publicStatsProfile"
   >
-> & { syncAchievements?: boolean | undefined; showOnGamePages?: boolean | undefined };
+> & {
+  syncAchievements?: boolean | undefined;
+  syncDota2?: boolean | undefined;
+  showOnGamePages?: boolean | undefined;
+};
 
 /** Turning achievements on is the consent. Asked again while they are on, the first one stands. */
 const achievementsConsent = (isOn: boolean) => ({
@@ -412,14 +417,29 @@ const gamePagesConsent = (isOn: boolean) => ({
     : null,
 });
 
+/**
+ * The same for reading Dota 2 matches. They start hidden every time: off also turns "Show matches"
+ * off, and on does so unless the same save turns it on.
+ */
+const dota2Consent = (isOn: boolean, { showMatches }: GamingAccountSettings) => ({
+  dota2ConsentedAt: isOn ? sql`coalesce(${userGamingAccount.dota2ConsentedAt}, now())` : null,
+  dota2ConsentVersion: isOn
+    ? sql`coalesce(${userGamingAccount.dota2ConsentVersion}, ${DOTA2_CONSENT_VERSION})`
+    : null,
+  showMatches: isOn
+    ? (showMatches ??
+      sql`${userGamingAccount.showMatches} and ${userGamingAccount.dota2ConsentedAt} is not null`)
+    : false,
+});
+
 /** `revision` is left alone: a trigger raises it when Gaming must hear about the change. */
 export async function updateGamingAccount(
   db: PgDatabase,
   args: { userId: string; linkId: string; settings: GamingAccountSettings },
 ): Promise<GamingAccountRow> {
-  const { syncAchievements, showOnGamePages, ...settings } = args.settings;
+  const { syncAchievements, syncDota2, showOnGamePages, ...settings } = args.settings;
   const ofLink = ownLink(args.userId, args.linkId);
-  if (syncAchievements !== undefined || showOnGamePages !== undefined) {
+  if ([syncAchievements, syncDota2, showOnGamePages].some((value) => value !== undefined)) {
     const [link] = await db
       .select({ provider: userGamingAccount.provider })
       .from(userGamingAccount)
@@ -433,6 +453,7 @@ export async function updateGamingAccount(
     .set({
       ...settings,
       ...(syncAchievements !== undefined && achievementsConsent(syncAchievements)),
+      ...(syncDota2 !== undefined && dota2Consent(syncDota2, settings)),
       ...(showOnGamePages !== undefined && gamePagesConsent(showOnGamePages)),
     })
     .where(ofLink)
@@ -557,6 +578,10 @@ async function saveDisplayNames(
 const hasAchievements = (account: Pick<GamingAccountRow, "achievementsConsentedAt">) =>
   account.achievementsConsentedAt !== null;
 
+/** The same for an account's Dota 2 matches. Only a Steam account can have the consent. */
+export const hasDota2 = (account: Pick<GamingAccountRow, "dota2ConsentedAt">) =>
+  account.dota2ConsentedAt !== null;
+
 /** A profile's gaming cards. A Gaming outage still shows which accounts are linked. */
 export async function readUserGaming(
   db: PgDatabase,
@@ -583,7 +608,9 @@ export async function readUserGaming(
       const showsLibrary = isSteam && (isOwner || account.showLibrary);
       const isFaceit = provider === "faceit";
       const showsLevel = isFaceit && (isOwner || account.showRanks);
-      const showsMatches = (isRiot || isFaceit) && (isOwner || account.showMatches);
+      const showsMatches =
+        (isRiot || isFaceit || hasDota2(account)) && (isOwner || account.showMatches);
+      const dota2 = isSteam && showsMatches ? data?.dota2 : null;
       return {
         linkId,
         provider,
@@ -601,6 +628,10 @@ export async function readUserGaming(
               }
             : null,
         faceit: (showsLevel && data?.faceit) || null,
+        // Its sync state says whether Steam keeps the matches private, so only the owner gets it.
+        dota2: dota2 ? { recent: dota2.recent, sync: isOwner ? dota2.sync : null } : null,
+        // Gaming leaves `dota2` out while it has Dota 2 closed, or is too old to know it.
+        offersDota2: isOwner && isSteam && data?.dota2 !== undefined,
         sync: ((showsLibrary || showsLevel || (isFaceit && showsMatches)) && data?.sync) || null,
         // Gaming may not have heard yet that the public profile was turned off.
         publicPath: (isFaceit && publicStatsProfile && data?.publicPath) || null,

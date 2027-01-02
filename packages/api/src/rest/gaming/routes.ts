@@ -18,35 +18,43 @@ import {
 import { createGamingClient } from "../../gaming-client.js";
 import {
   createCs2MatchCardToken,
+  createDota2MatchCardToken,
   createMatchCardToken,
   readOwnCs2Matches,
+  readOwnDota2Matches,
   readOwnMatches,
   readSharedCs2Matches,
+  readSharedDota2Matches,
   readSharedMatches,
   readUserCs2Matches,
+  readUserDota2Matches,
   readUserMatches,
 } from "../../gaming-matches.js";
 import { RATE_LIMITS } from "../../rate-limit.js";
-import { wirePostCs2MatchCard, wirePostMatchCard } from "../match-card.js";
+import { wirePostCs2MatchCard, wirePostDota2MatchCard, wirePostMatchCard } from "../match-card.js";
 import { memberGates, type RestEnv } from "../middleware.js";
 import { wirePostSteamGameCard } from "../steam-game-card.js";
 import {
   completeGamingLinkRoute,
   createCs2MatchCardRoute,
+  createDota2MatchCardRoute,
   createMatchCardRoute,
   createSteamGameCardRoute,
   followedGamePlayersRoute,
   listGamingAccountsRoute,
   ownCs2MatchesRoute,
+  ownDota2MatchesRoute,
   ownGameDataRoute,
   ownMatchesRoute,
   refreshGamingAccountRoute,
   removeGamingAccountRoute,
   sharedCs2MatchesRoute,
+  sharedDota2MatchesRoute,
   sharedMatchesRoute,
   startGamingLinkRoute,
   updateGamingAccountRoute,
   userCs2MatchesRoute,
+  userDota2MatchesRoute,
   userGamingRoute,
   userMatchesRoute,
   userSteamLibraryRoute,
@@ -56,8 +64,10 @@ import {
   wireGamingAccount,
   wireOwnGameData,
   wireRecentCs2Matches,
+  wireRecentDota2Matches,
   wireRecentMatches,
   wireSharedCs2Matches,
+  wireSharedDota2Matches,
   wireSharedMatches,
   wireSteamLibrary,
   wireUserGaming,
@@ -130,6 +140,12 @@ export function registerGamingRoutes(app: OpenAPIHono<RestEnv>) {
     const { db, gaming, userId } = caller(c);
     const page = await readOwnCs2Matches(db, gaming, { userId, ...c.req.valid("query") });
     return c.json(wireRecentCs2Matches(page), 200);
+  });
+
+  app.openapi({ ...ownDota2MatchesRoute, middleware: protectedRead }, async (c) => {
+    const { db, gaming, userId } = caller(c);
+    const page = await readOwnDota2Matches(db, gaming, { userId, ...c.req.valid("query") });
+    return c.json(wireRecentDota2Matches(page), 200);
   });
 
   app.openapi({ ...updateGamingAccountRoute, middleware: protectedLink }, async (c) => {
@@ -234,6 +250,24 @@ export function registerGamingRoutes(app: OpenAPIHono<RestEnv>) {
     );
   });
 
+  app.openapi({ ...createDota2MatchCardRoute, middleware: protectedRead }, async (c) => {
+    const { db, gaming, userId } = caller(c);
+    const { dota2MatchCard, token, expiresAt } = await createDota2MatchCardToken(
+      db,
+      gaming,
+      c.get("services").matchCardToken,
+      { userId, linkId: c.req.valid("param").linkId, matchId: c.req.valid("json").matchId },
+    );
+    return c.json(
+      {
+        token,
+        expiresAt: expiresAt.toISOString(),
+        dota2MatchCard: wirePostDota2MatchCard(dota2MatchCard),
+      },
+      201,
+    );
+  });
+
   app.openapi({ ...createSteamGameCardRoute, middleware: protectedRead }, async (c) => {
     const { db, gaming, userId } = caller(c);
     const { steamGameCard, token, expiresAt } = await createSteamGameCardToken(
@@ -279,5 +313,19 @@ export function registerGamingRoutes(app: OpenAPIHono<RestEnv>) {
     const { username } = c.req.valid("param");
     const page = { username, viewerId: userId, ...c.req.valid("query") };
     return c.json(wireSharedCs2Matches(await readSharedCs2Matches(db, gaming, page)), 200);
+  });
+
+  app.openapi({ ...userDota2MatchesRoute, middleware: protectedRead }, async (c) => {
+    const { db, gaming, userId } = caller(c);
+    const { username } = c.req.valid("param");
+    const page = { username, viewerId: userId, ...c.req.valid("query") };
+    return c.json(wireRecentDota2Matches(await readUserDota2Matches(db, gaming, page)), 200);
+  });
+
+  app.openapi({ ...sharedDota2MatchesRoute, middleware: protectedRead }, async (c) => {
+    const { db, gaming, userId } = caller(c);
+    const { username } = c.req.valid("param");
+    const page = { username, viewerId: userId, ...c.req.valid("query") };
+    return c.json(wireSharedDota2Matches(await readSharedDota2Matches(db, gaming, page)), 200);
   });
 }

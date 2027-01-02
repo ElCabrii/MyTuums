@@ -1,5 +1,10 @@
 import { expect, it } from "vitest";
-import { readPostMatchCard, type PostCs2MatchCard, type PostMatchCard } from "./match-card.js";
+import {
+  readPostMatchCard,
+  type PostCs2MatchCard,
+  type PostDota2MatchCard,
+  type PostMatchCard,
+} from "./match-card.js";
 
 /**
  * A row as version 1 stored it. Never edit it to follow the contract: rows like this
@@ -59,5 +64,37 @@ const STORED_V2: PostCs2MatchCard = {
 it("reads a stored version 2 card, and hides a damaged one", () => {
   expect(readPostMatchCard(STORED_V2)).toEqual(STORED_V2);
   const damaged = { ...STORED_V2, card: { ...STORED_V2.card, kills: -1 } };
+  expect(readPostMatchCard(damaged)).toBeNull();
+});
+
+/** A row as version 3 stored it, under the same rule. */
+const STORED_V3: PostDota2MatchCard = {
+  version: 3,
+  game: "dota2",
+  matchId: "8612345678",
+  matchStartedAt: "2027-01-01T20:00:00.000Z",
+  card: {
+    v: 1,
+    matchId: "8612345678",
+    startedAt: "2027-01-01T20:00:00.000Z",
+    durationSeconds: 2050,
+    hero: { id: 90, name: "Keeper of the Light" },
+    gameMode: 22,
+    isRanked: true,
+    side: "dire",
+    result: "loss",
+    kills: 2,
+    deaths: 9,
+    assists: 17,
+    lastHits: 48,
+    denies: 3,
+    goldPerMinute: 288,
+    experiencePerMinute: 402,
+  },
+};
+
+it("reads a stored version 3 card, and hides a damaged one", () => {
+  expect(readPostMatchCard(STORED_V3)).toEqual(STORED_V3);
+  const damaged = { ...STORED_V3, card: { ...STORED_V3.card, kills: -1 } };
   expect(readPostMatchCard(damaged)).toBeNull();
 });

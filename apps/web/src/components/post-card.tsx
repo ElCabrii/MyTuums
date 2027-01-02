@@ -5,7 +5,7 @@ import { Bookmark, Heart, MessageCircle, MoreHorizontal, Repeat2, Share } from "
 import { UserAvatar } from "@/components/user-avatar";
 import { ProfileLink } from "@/components/profile-link";
 import { firstLinkUrl, LinkedText } from "@/components/linked-text";
-import { PostCs2MatchCard, PostMatchCard } from "@/components/match-summary";
+import { PostCs2MatchCard, PostDota2MatchCard, PostMatchCard } from "@/components/match-summary";
 import { PostAttachmentGrid } from "@/components/post-attachment-grid";
 import { PostSteamGameCard } from "@/components/post-steam-game-card";
 import { PostTimestamps } from "@/components/post-timestamps";
@@ -138,6 +138,9 @@ function QuotedPostCard({
       {quoted.matchCard && <PostMatchCard card={quoted.matchCard.card} className="mt-2" />}
       {quoted.cs2MatchCard && (
         <PostCs2MatchCard card={quoted.cs2MatchCard.card} isLinked className="mt-2" />
+      )}
+      {quoted.dota2MatchCard && (
+        <PostDota2MatchCard card={quoted.dota2MatchCard.card} className="mt-2" />
       )}
       {quoted.steamGameCard && (
         <PostSteamGameCard card={quoted.steamGameCard} isLinked className="mt-2" />
@@ -625,6 +628,9 @@ export const PostCard = memo(function PostCard({
               {post.matchCard && <PostMatchCard card={post.matchCard.card} className="mb-3" />}
               {post.cs2MatchCard && (
                 <PostCs2MatchCard card={post.cs2MatchCard.card} isLinked className="mb-3" />
+              )}
+              {post.dota2MatchCard && (
+                <PostDota2MatchCard card={post.dota2MatchCard.card} className="mb-3" />
               )}
               {post.steamGameCard && (
                 <PostSteamGameCard card={post.steamGameCard} isLinked className="mb-3" />

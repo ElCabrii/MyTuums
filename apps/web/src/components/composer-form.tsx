@@ -17,7 +17,7 @@ import {
 import { ComposerCardDialog } from "@/components/composer-card-dialog";
 import { ComposerMediaDialog } from "@/components/composer-media-dialog";
 import { ComposerVideo } from "@/components/composer-video";
-import { PostCs2MatchCard, PostMatchCard } from "@/components/match-summary";
+import { PostCs2MatchCard, PostDota2MatchCard, PostMatchCard } from "@/components/match-summary";
 import { PostSteamGameCard } from "@/components/post-steam-game-card";
 import { UserAvatar } from "@/components/user-avatar";
 import { Button } from "@/components/ui/button";
@@ -354,6 +354,8 @@ export function ComposerForm({
               <PostMatchCard card={card.matchCard.card} className="pr-11" />
             ) : card.cs2MatchCard ? (
               <PostCs2MatchCard card={card.cs2MatchCard.card} isLinked={false} className="pr-11" />
+            ) : card.dota2MatchCard ? (
+              <PostDota2MatchCard card={card.dota2MatchCard.card} className="pr-11" />
             ) : (
               <PostSteamGameCard card={card.steamGameCard} isLinked={false} className="pr-11" />
             )}
@@ -432,18 +434,20 @@ export function ComposerForm({
             />
           )}
           {onAttachmentsChange &&
-            (["riot", "faceit", "steam"] as const).map((provider) => (
-              <ComposerCardDialog
-                key={provider}
-                provider={provider}
-                disabled={isPending}
-                hasVideo={selectedVideo !== null || videoIsValidating}
-                onSelect={(next) => {
-                  setCardDraft(next);
-                  setAttachmentError(null);
-                }}
-              />
-            ))}
+            (["matchCard", "cs2MatchCard", "dota2MatchCard", "steamGameCard"] as const).map(
+              (kind) => (
+                <ComposerCardDialog
+                  key={kind}
+                  kind={kind}
+                  disabled={isPending}
+                  hasVideo={selectedVideo !== null || videoIsValidating}
+                  onSelect={(next) => {
+                    setCardDraft(next);
+                    setAttachmentError(null);
+                  }}
+                />
+              ),
+            )}
           {toolbarExtra}
         </div>
         <div className="ml-auto flex items-center gap-3">
